@@ -37,9 +37,9 @@ export type DeedFilter = { district?: string; cls?: string; min?: string; max?: 
 export const PROPERTY_TYPES = ['قطعة أرض', 'شقة', 'فيلا', 'بيت', 'معرض/محل', 'مركز تجاري', 'مرفق', 'أرض زراعية'] as const;
 export const FILTER_KEYS = ['district', 'cls', 'min', 'max', 'from', 'to', 'pmin', 'pmax', 'vmin', 'vmax', 'ref', 'type'] as const;
 const num = (v?: string) => (v && /^\d+(\.\d+)?$/.test(v) ? v : null);
-export function deedQuery(f: DeedFilter, limit = 1000) {
+export function deedQuery(f: DeedFilter, limit = 1000, select?: string) {
   const p = new URLSearchParams();
-  p.set('select', 'ref,deal_date,property_class,property_type,area_m2,price_sar,price_per_m2,is_valid_for_pricing,quality_flag,source_file,district_id,property_count,plan_no,plot_no,districts(name_ar,name_en)');
+  p.set('select', select ?? 'ref,deal_date,property_class,property_type,area_m2,price_sar,price_per_m2,is_valid_for_pricing,quality_flag,source_file,district_id,property_count,plan_no,plot_no,districts(name_ar,name_en)');
   const ids = (f.district ?? '').split(',').filter((x) => /^\d+$/.test(x)).slice(0, 20);
   if (ids.length === 1) p.set('district_id', `eq.${ids[0]}`);
   else if (ids.length > 1) p.set('district_id', `in.(${ids.join(',')})`);
@@ -60,4 +60,15 @@ export function deedQuery(f: DeedFilter, limit = 1000) {
   p.set('order', 'deal_date.desc,ref.desc');
   p.set('limit', String(limit));
   return `deeds?${p.toString().replace(/\+/g, "%20")}`;
+}
+
+// Exact number of rows matching a PostgREST path (uses the Content-Range header).
+export async function qCount(path: string, revalidate = 3600): Promise<number | null> {
+  if (!URL_BASE || !KEY) return null;
+  const res = await fetch(`${URL_BASE}/rest/v1/${path}`, {
+    headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, Prefer: 'count=exact', Range: '0-0', 'Range-Unit': 'items' },
+    next: { revalidate },
+  });
+  const m = /\/(\d+)$/.exec(res.headers.get('content-range') ?? '');
+  return m ? Number(m[1]) : null;
 }

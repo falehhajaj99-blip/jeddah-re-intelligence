@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { allDistricts, deedQuery, q, type Deed, type DeedFilter } from '@/lib/db';
+import { allDistricts, deedQuery, q, qCount, type Deed, type DeedFilter } from '@/lib/db';
 import { getLang, dname } from '@/lib/i18n';
 import FilterBar from './FilterBar';
 import DealsTable from './DealsTable';
@@ -10,9 +10,41 @@ export const revalidate = 3600;
 export default async function Transactions({ searchParams }: { searchParams: Promise<DeedFilter> }) {
   const f = await searchParams; const lang = await getLang(); const ar = lang === 'ar';
   const from = f.from ?? '2025-01-01';
-  const [districts, rows, last] = await Promise.all([allDistricts(), q<Deed[]>(deedQuery({ ...f, from })), q<{ deal_date: string }[]>('deeds?select=deal_date&order=deal_date.desc&limit=1')]);
-  const init = Object.fromEntries(Object.entries({ ...f, from }).filter(([, v]) => typeof v === 'string' && v)) as Record<string, string>;
-  const ppsm = rows.filter((r) => r.is_valid_for_pricing && r.price_per_m2).map((r) => Number(r.price_per_m2));
+  const cur: Record<string, string> = Object.fromEntries(Object.entries({ ...f, from }).filter(([, v]) => typeof v === 'string' && v)) as Record<string, string>;
+  const [districts, rows, last, total, valid] = await Promise.all([
+    allDistricts(), q<Deed[]>(deedQuery(cur)), q<{ deal_date: string }[]>('deeds?select=deal_date&order=deal_date.desc&limit=1'),
+    qCount(deedQuery(cur, 1, 'ref')),
+    q<{ price_per_m2: number }[]>(deedQuery(cur, 20000, 'price_per_m2') + '&is_valid_for_pricing=is.true'),
+  ]);
+  const init = cur;
+  const ppsm = valid.map((r) => Number(r.price_per_m2)).filter((x) => x > 0);
+  const dataEnd = last[0]?.deal_date ?? '2026-03-31';
+
+  // active filters as removable chips, and (when nothing matches) how many deals each removal would bring back
+  const dmap = new Map(districts.map((d) => [String(d.id), d]));
+  const href = (drop: string[], extra: Record<string, string> = {}) => {
+    const p = new URLSearchParams(Object.entries({ ...cur, ...extra }).filter(([k]) => !drop.includes(k)));
+    return `/transactions?${p.toString()}`;
+  };
+  type Chip = { label: string; drop: string[]; extra?: Record<string, string> };
+  const chips: Chip[] = [];
+  for (const id of (cur.district ?? '').split(',').filter((x) => dmap.has(x))) {
+    const rest = (cur.district ?? '').split(',').filter((x) => x !== id).join(',');
+    chips.push({ label: dname(lang, dmap.get(id)!), drop: rest ? [] : ['district'], extra: rest ? { district: rest } : {} });
+  }
+  if (cur.cls) chips.push({ label: cur.cls.split(',').map((c) => ({ residential: ar ? 'سكني' : 'Residential', commercial: ar ? 'تجاري' : 'Commercial', agricultural: ar ? 'زراعي' : 'Agricultural' } as Record<string, string>)[c] ?? c).join('، '), drop: ['cls'] });
+  if (cur.type) chips.push({ label: cur.type.split(',').join('، '), drop: ['type'] });
+  if (cur.min || cur.max) chips.push({ label: `${cur.min ?? '0'}–${cur.max ?? '∞'} ${ar ? 'م²' : 'm²'}`, drop: ['min', 'max'] });
+  if (cur.pmin || cur.pmax) chips.push({ label: `${cur.pmin ?? '0'}–${cur.pmax ?? '∞'} ${ar ? 'ر.س/م²' : 'SAR/m²'}`, drop: ['pmin', 'pmax'] });
+  if (cur.vmin || cur.vmax) chips.push({ label: `${cur.vmin ?? '0'}–${cur.vmax ?? '∞'} ${ar ? 'مليون ر.س' : 'SAR m'}`, drop: ['vmin', 'vmax'] });
+  if (cur.ref) chips.push({ label: `${ar ? 'صك' : 'Deed'} ${cur.ref}…`, drop: ['ref'] });
+  chips.push({ label: `${cur.from ?? ''} → ${cur.to ?? (ar ? 'الآن' : 'now')}`, drop: ['to'], extra: { from: '2021-01-01' } });
+  const relax = total === 0
+    ? await Promise.all(chips.map(async (c) => {
+        const p = Object.fromEntries(Object.entries({ ...cur, ...(c.extra ?? {}) }).filter(([k]) => !c.drop.includes(k)));
+        return { ...c, n: await qCount(deedQuery(p, 1, 'ref')) };
+      }))
+    : [];
   const qs = new URLSearchParams(Object.entries({ ...f, from }).filter(([, v]) => v) as [string, string][]).toString();
   const cls = { residential: ar ? 'سكني' : 'Residential', commercial: ar ? 'تجاري' : 'Commercial', agricultural: ar ? 'زراعي' : 'Agricultural', other: ar ? 'أخرى' : 'Other' } as Record<string, string>;
   const L = ar ? { eb: 'قاعدة الصفقات', h: 'البحث عن صفقات مقارنة', sub: 'صكوك البيع في جدة من وزارة العدل. اختر الحي والمساحة لبناء مجموعة أدلة.', d: 'الحي', all: 'كل الأحياء', c: 'التصنيف', min: 'أقل مساحة م²', max: 'أكبر مساحة م²', from: 'من تاريخ', go: 'بحث', csv: 'تصدير CSV', n: 'صفقات مطابقة', med: 'الوسيط ر.س/م²', iqr: 'الربيع الأدنى إلى الأعلى', ref: 'رقم الصك', date: 'التاريخ', area: 'المساحة م²', price: 'السعر ر.س', p: 'ر.س/م²', flag: 'مستبعد من التسعير', cap: 'يعرض أحدث 1,000 صفقة.' }
@@ -20,9 +52,25 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
   return (
     <>
       <header><div className="eyebrow">{L.eb}</div><h1>{L.h}</h1><p className="sub">{L.sub}</p></header>
-      <FilterBar districts={districts.filter((d) => d.name_ar !== 'أخرى')} init={init} ar={ar} dataEnd={last[0]?.deal_date ?? '2026-03-31'} />
+      <FilterBar districts={districts.filter((d) => d.name_ar !== 'أخرى')} init={init} ar={ar} dataEnd={dataEnd} />
+      <div className="activef">
+        <span className="note">{ar ? 'الفلاتر الحالية:' : 'Active filters:'}</span>
+        {chips.map((c) => <Link key={c.label} className="chip" href={href(c.drop, c.extra)} scroll={false} title={ar ? 'إزالة' : 'Remove'}><bdi>{c.label}</bdi><span aria-hidden="true">×</span></Link>)}
+        <span className="note">{ar ? `البيانات متاحة حتى ${dataEnd}` : `Data available to ${dataEnd}`}</span>
+      </div>
+      {total === 0 && (
+        <div className="alert empty">
+          <b>{ar ? 'لا توجد صفقات تطابق كل هذه الفلاتر معاً.' : 'No deals match all of these filters together.'}</b>
+          <span>{ar ? 'هذا ما ستجده إذا أزلت فلتراً واحداً:' : 'Here is what you get by removing one filter:'}</span>
+          <div className="relax">{relax.filter((r) => (r.n ?? 0) > 0).map((r) => (
+            <Link key={r.label} className="btn ghost" href={href(r.drop, r.extra)} scroll={false}>{ar ? 'بدون' : 'Without'} «<bdi>{r.label}</bdi>»: <b>{n0(r.n)}</b> {ar ? 'صفقة' : 'deals'}</Link>
+          ))}</div>
+          {cur.from && cur.from > dataEnd && <span>{ar ? `الفترة المختارة تبدأ بعد آخر بيانات متاحة (${dataEnd}).` : `The chosen period starts after the latest data (${dataEnd}).`}</span>}
+          {cur.type && <span>{ar ? 'تذكير: نوع العقار مسجّل فقط في صفقات الربع الأول إلى الثالث من 2023.' : 'Reminder: property type is only recorded for Q1–Q3 2023 deals.'}</span>}
+        </div>
+      )}
       <div className="grid4">
-        <div className="card kpi"><span className="l">{L.n}</span><span className="v">{n0(rows.length)}</span><span className="note">{rows.length === 1000 ? L.cap : ''}</span></div>
+        <div className="card kpi"><span className="l">{L.n}</span><span className="v">{n0(total ?? rows.length)}</span><span className="note">{(total ?? 0) > rows.length ? (ar ? `الجدول يعرض أحدث ${n0(rows.length)}؛ الإحصاءات تشمل الكل` : `Table shows the latest ${n0(rows.length)}; statistics use all`) : ''}</span></div>
         <div className="card kpi"><span className="l">{L.med}</span><span className="v">{n0(median(ppsm))}</span><span className="note">n = {ppsm.length}</span></div>
         <div className="card kpi"><span className="l">{L.iqr}</span><span className="v" style={{ fontSize: 20 }}><bdi dir="ltr">{n0(quantile(ppsm, 0.25))} – {n0(quantile(ppsm, 0.75))}</bdi></span></div>
         <div className="card kpi"><span className="l">{L.csv}</span><a className="btn ghost" href={`/api/deeds?${qs}`} style={{ alignSelf: 'flex-start' }}>↓ CSV</a><span className="note">{ar ? 'حتى 5,000 صفقة بالفلاتر الحالية' : 'Up to 5,000 deeds with current filters'}</span></div>

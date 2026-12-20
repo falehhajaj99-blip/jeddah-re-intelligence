@@ -252,3 +252,8 @@ input,select,.btn{font-size:16px}
   .dsheet .grab{display:block;width:44px;height:5px;border-radius:3px;background:#D5D1C6;margin:4px auto 0;flex:none}
   .minimap{height:200px}
 }
+.activef{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.activef .chip{text-decoration:none;gap:6px}.activef .chip span{opacity:.7}.activef .chip:hover{background:#CFE6E2}
+.activef .note:last-child{margin-inline-start:auto}
+.alert.empty{display:flex;flex-direction:column;gap:8px}
+.relax{display:flex;flex-wrap:wrap;gap:8px}.relax .btn{font-size:13px;min-height:38px}
