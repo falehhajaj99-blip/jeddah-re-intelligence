@@ -1,0 +1,53 @@
+import type { Metadata } from 'next';
+import './globals.css';
+import Nav from '@/components/Nav';
+import { getLang, t } from '@/lib/i18n';
+import { cityQuarters } from '@/lib/db';
+
+export const metadata: Metadata = {
+  title: 'Jeddah Real Estate Intelligence',
+  description: 'Institutional real estate intelligence for Jeddah, built on Ministry of Justice deed data.',
+  robots: { index: false, follow: false },
+};
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const lang = await getLang();
+  let latest = '–';
+  try { const qs = await cityQuarters(); latest = qs.at(-1)?.quarter ?? '–'; } catch { /* shown as dash */ }
+  const groups = [
+    { title: t(lang, 'intelligence'), items: [
+      { href: '/', label: t(lang, 'dashboard'), tag: 'P03' },
+      { href: '/map', label: t(lang, 'map'), tag: 'P02' },
+      { href: '/transactions', label: t(lang, 'transactions'), tag: 'P03' },
+      { href: '/opportunities', label: t(lang, 'opportunities'), tag: 'P04' },
+      { href: '/feasibility', label: t(lang, 'feasibility'), tag: 'P04' },
+      { href: '/analyst', label: t(lang, 'analyst'), tag: 'P04' },
+    ] },
+    { title: t(lang, 'organisation'), items: [
+      { href: '/workspace', label: t(lang, 'workspace'), tag: 'P05' },
+      { href: '/data', label: t(lang, 'data'), tag: 'P02' },
+    ] },
+  ];
+  return (
+    <html lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" />
+      </head>
+      <body>
+        <div className="shell">
+          <aside className="side">
+            <div className="brand">{t(lang, 'brand')}<small>{lang === 'ar' ? 'منصة مؤسسية · جدة' : 'Institutional · Jeddah'}</small></div>
+            <Nav groups={groups} />
+            <div className="sidefoot">
+              {t(lang, 'dataThrough')}<b>{latest} · MoJ</b>
+              {t(lang, 'disclaimer')}
+              <a className="langbtn" href={`/lang?to=${lang === 'ar' ? 'en' : 'ar'}`} style={{ display: 'block', textAlign: 'center', textDecoration: 'none' }}>{t(lang, 'switchLang')}</a>
+            </div>
+          </aside>
+          <main>{children}</main>
+        </div>
+      </body>
+    </html>
+  );
+}

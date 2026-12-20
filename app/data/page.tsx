@@ -1,0 +1,39 @@
+import { q, type Dataset, type IngestRun } from '@/lib/db';
+import { getLang } from '@/lib/i18n';
+import { n0 } from '@/lib/format';
+
+export const revalidate = 3600;
+
+export default async function DataHub() {
+  const ar = (await getLang()) === 'ar'; const T = (a: string, e: string) => (ar ? a : e);
+  const [ds, runs, tot] = await Promise.all([
+    q<Dataset[]>('datasets?select=*&order=grade,id'),
+    q<IngestRun[]>('ingest_runs?select=*&order=source_file.desc,run_at.desc&limit=60'),
+    q<{ quarter: string; deals: number }[]>('city_quarter_stats?select=quarter,deals'),
+  ]);
+  const total = tot.reduce((s, r) => s + r.deals, 0);
+  const last = new Map<string, IngestRun>(); for (const r of runs) if (!last.has(r.source_file)) last.set(r.source_file, r);
+  const latest = [...last.values()];
+  const flagged = latest.filter((r) => r.status === 'loaded').reduce((s, r) => s + (r.rows_flagged ?? 0), 0);
+  const cls: Record<string, string> = { live: 'ok', planned: 'wait', to_source: 'wait', licence_needed: 'no', partnership_needed: 'no', no_access: 'no' };
+  return (
+    <>
+      <header><div className="eyebrow">{T('مركز البيانات', 'Data hub')}</div><h1>{T('ما نملكه، ومصدره، ومدى الثقة به', 'What we hold, where it came from, and how far to trust it')}</h1><p className="sub">{T('كل رقم في المنصة يعود إلى مجموعة بيانات في هذه الصفحة.', 'Every figure on the platform traces back to a dataset on this page.')}</p></header>
+      <div className="grid4">
+        <div className="card kpi"><span className="l">{T('صكوك جدة المحفوظة', 'Jeddah sale deeds held')}</span><span className="v">{n0(total)}</span></div>
+        <div className="card kpi"><span className="l">{T('اجتازت فحوص الجودة', 'Passed quality checks')}</span><span className="v">{((1 - flagged / total) * 100).toFixed(1)}%</span><span className="note">{n0(flagged)} {T('مستبعدة من التسعير', 'excluded from pricing')}</span></div>
+        <div className="card kpi"><span className="l">{T('مجموعات بيانات حية', 'Datasets live')}</span><span className="v">{ds.filter((d) => d.status === 'live').length} / {ds.length}</span></div>
+      </div>
+      <section className="card"><h2>{T('فهرس البيانات', 'Dataset catalogue')}</h2>
+        <table className="t"><thead><tr><th>{T('الدرجة', 'Grade')}</th><th>{T('البيانات', 'Dataset')}</th><th>{T('الترخيص والاستخدام', 'Licence and use')}</th><th>{T('التحديث', 'Updates')}</th><th>{T('الدقة', 'Resolution')}</th><th>{T('الحالة', 'Status')}</th></tr></thead>
+          <tbody>{ds.map((d) => <tr key={d.id}><td><span className="pill">{d.grade}</span></td><td><b style={{ fontWeight: 500 }}>{ar ? d.name_ar ?? d.name_en : d.name_en}</b><div className="note">{d.source}</div></td><td>{d.licence}</td><td>{d.update_frequency ?? '–'}</td><td>{d.resolution ?? '–'}</td><td><span className={`pill ${cls[d.status] ?? ''}`}>{d.status.replace('_', ' ')}</span>{d.coverage_to && <div className="note">{d.coverage_from} → {d.coverage_to}</div>}</td></tr>)}</tbody></table>
+        <p className="note">{T('A: رسمية وكاملة للفترة. B: رسمية مع فجوات أو قيود وصول. C: مفتوحة أو من طرف ثالث وغير متحقق منها. D: تقدير أو غير متوفرة بعد.', 'A: official, complete for the period. B: official, with gaps or access limits. C: open or third-party, unverified. D: estimate or not yet held.')}</p>
+      </section>
+      <section className="card"><h2>{T('سجل الإدخال', 'Ingest log')}</h2>
+        <p className="note">{T('كل ملف ربع سنوي يُجلب من بيانات وزارة العدل ويُفحص قبل التحميل. يُرفض الملف تلقائياً إذا كانت أغلب تواريخه خارج الربع المعلن.', 'Each quarterly file is pulled from the Ministry of Justice data and checked before loading. A file is rejected automatically when most of its dates fall outside its stated quarter.')}</p>
+        <table className="t"><thead><tr><th>{T('الملف', 'File')}</th><th>{T('الحالة', 'Status')}</th><th className="num">{T('صفوف جدة', 'Jeddah rows')}</th><th className="num">{T('حُمّلت', 'Loaded')}</th><th className="num">{T('مُعلَّمة', 'Flagged')}</th><th>{T('ملاحظة', 'Note')}</th></tr></thead>
+          <tbody>{latest.map((r) => <tr key={r.id}><td style={{ fontFamily: 'IBM Plex Mono, monospace' }}>{r.source_file}</td><td><span className={`pill ${r.status === 'loaded' ? 'ok' : 'no'}`}>{r.status}</span></td><td className="num">{n0(r.rows_read)}</td><td className="num">{n0(r.rows_loaded)}</td><td className="num">{n0(r.rows_flagged)}</td><td className="note">{r.message}</td></tr>)}</tbody></table>
+      </section>
+    </>
+  );
+}
