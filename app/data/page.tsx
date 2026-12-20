@@ -13,7 +13,8 @@ export default async function DataHub() {
   ]);
   const total = tot.reduce((s, r) => s + r.deals, 0);
   const last = new Map<string, IngestRun>(); for (const r of runs) if (!last.has(r.source_file)) last.set(r.source_file, r);
-  const latest = [...last.values()];
+  const latest = [...last.values()].filter((r) => r.source_file !== 'daily_refresh');
+  const lastCheck = last.get('daily_refresh');
   const flagged = latest.filter((r) => r.status === 'loaded').reduce((s, r) => s + (r.rows_flagged ?? 0), 0);
   const cls: Record<string, string> = { live: 'ok', planned: 'wait', to_source: 'wait', licence_needed: 'no', partnership_needed: 'no', no_access: 'no' };
   return (
@@ -22,6 +23,7 @@ export default async function DataHub() {
       <div className="grid4">
         <div className="card kpi"><span className="l">{T('صكوك جدة المحفوظة', 'Jeddah sale deeds held')}</span><span className="v">{n0(total)}</span></div>
         <div className="card kpi"><span className="l">{T('اجتازت فحوص الجودة', 'Passed quality checks')}</span><span className="v">{((1 - flagged / total) * 100).toFixed(1)}%</span><span className="note">{n0(flagged)} {T('مستبعدة من التسعير', 'excluded from pricing')}</span></div>
+        <div className="card kpi"><span className="l">{T('آخر فحص تلقائي', 'Last automatic check')}</span><span className="v" style={{ fontSize: 18 }}>{lastCheck ? new Date(lastCheck.run_at).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–'}</span><span className="note">{T('يومياً 3:00 صباحاً بتوقيت الرياض. وزارة العدل تنشر ربع سنوياً.', 'Daily at 3:00 AM Riyadh time. MoJ publishes quarterly.')}</span></div>
         <div className="card kpi"><span className="l">{T('مجموعات بيانات حية', 'Datasets live')}</span><span className="v">{ds.filter((d) => d.status === 'live').length} / {ds.length}</span></div>
       </div>
       <section className="card"><h2>{T('فهرس البيانات', 'Dataset catalogue')}</h2>
@@ -32,7 +34,7 @@ export default async function DataHub() {
       <section className="card"><h2>{T('سجل الإدخال', 'Ingest log')}</h2>
         <p className="note">{T('كل ملف ربع سنوي يُجلب من بيانات وزارة العدل ويُفحص قبل التحميل. يُرفض الملف تلقائياً إذا كانت أغلب تواريخه خارج الربع المعلن.', 'Each quarterly file is pulled from the Ministry of Justice data and checked before loading. A file is rejected automatically when most of its dates fall outside its stated quarter.')}</p>
         <table className="t"><thead><tr><th>{T('الملف', 'File')}</th><th>{T('الحالة', 'Status')}</th><th className="num">{T('صفوف جدة', 'Jeddah rows')}</th><th className="num">{T('حُمّلت', 'Loaded')}</th><th className="num">{T('مُعلَّمة', 'Flagged')}</th><th>{T('ملاحظة', 'Note')}</th></tr></thead>
-          <tbody>{latest.map((r) => <tr key={r.id}><td style={{ fontFamily: 'IBM Plex Mono, monospace' }}>{r.source_file}</td><td><span className={`pill ${r.status === 'loaded' ? 'ok' : 'no'}`}>{r.status}</span></td><td className="num">{n0(r.rows_read)}</td><td className="num">{n0(r.rows_loaded)}</td><td className="num">{n0(r.rows_flagged)}</td><td className="note">{r.message}</td></tr>)}</tbody></table>
+          <tbody>{latest.map((r) => <tr key={r.id}><td style={{ fontFamily: 'IBM Plex Mono, monospace' }}>{r.source_file}</td><td><span className={`pill ${r.status === 'loaded' || r.status === 'checked' ? 'ok' : r.status === 'not_published' ? 'wait' : 'no'}`}>{r.status}</span></td><td className="num">{n0(r.rows_read)}</td><td className="num">{n0(r.rows_loaded)}</td><td className="num">{n0(r.rows_flagged)}</td><td className="note">{r.message}</td></tr>)}</tbody></table>
       </section>
     </>
   );

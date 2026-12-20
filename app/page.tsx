@@ -40,7 +40,7 @@ export default async function Dashboard() {
         <div className="card kpi"><span className="l">{L.k4}</span><span className="v">{n0(y24.inst)}</span><span className="d">SAR {bn(y24.instV)}bn</span></div>
       </div>
       <div className="row">
-        <section className="card" style={{ flex: '999 1 560px' }}><h2>{L.chart}</h2><QuarterChart data={qs} missing={missing} label={L.chart} /></section>
+        <section className="card" style={{ flex: '999 1 560px' }}><h2>{ar ? 'الأداء الفصلي' : 'Quarterly performance'}</h2><QuarterChart data={qs} missing={missing} label={L.chart} /></section>
         <section className="card" style={{ flex: '1 1 280px' }}>
           <h2>{L.inst}</h2>
           <table className="t"><thead><tr><th>{L.year}</th><th className="num">{L.deals}</th><th className="num">{L.val}</th></tr></thead>
@@ -51,7 +51,7 @@ export default async function Dashboard() {
       <section className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between' }}><h2>{L.top}</h2><Link href="/map">{L.open}</Link></div>
         <table className="t"><thead><tr><th>{L.dist}</th><th className="num">{L.deals}</th><th className="num">{L.val}</th><th className="num">{L.med}</th><th className="num">{L.chg}</th></tr></thead>
-          <tbody>{ds.slice(0, 12).map((d) => <tr key={d.id}><td><Link href={`/transactions?district=${d.id}`}>{dname(lang, d)}</Link></td><td className="num">{n0(d.deals25)}</td><td className="num">{(d.val25 / 1e9).toFixed(2)}</td><td className="num">{n0(d.med25)}</td><td className={`num ${d.price_mom >= 0 ? 'pos' : 'neg'}`}>{pct(d.price_mom)}</td></tr>)}</tbody></table>
+          <tbody>{ds.slice(0, 12).map((d) => <tr key={d.id}><td><Link href={`/transactions?district=${d.id}`}>{dname(lang, d)}</Link> <Link href={`/map?d=${d.id}`} className="note" title={L.open}>◎</Link></td><td className="num">{n0(d.deals25)}</td><td className="num">{(d.val25 / 1e9).toFixed(2)}</td><td className="num">{n0(d.med25)}</td><td className={`num ${d.price_mom >= 0 ? 'pos' : 'neg'}`}>{pct(d.price_mom)}</td></tr>)}</tbody></table>
         <p className="note">{L.foot}</p>
       </section>
     </>

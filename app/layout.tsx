@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import './globals.css';
 import Nav from '@/components/Nav';
 import { getLang, t } from '@/lib/i18n';
-import { cityQuarters } from '@/lib/db';
+import { cityQuarters, allDistricts, type DistrictRef } from '@/lib/db';
+import CommandPalette from '@/components/CommandPalette';
 
 export const metadata: Metadata = {
   title: 'Jeddah Real Estate Intelligence',
@@ -13,7 +14,8 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const lang = await getLang();
   let latest = '–';
-  try { const qs = await cityQuarters(); latest = qs.at(-1)?.quarter ?? '–'; } catch { /* shown as dash */ }
+  let districts: DistrictRef[] = [];
+  try { const [qs, ds] = await Promise.all([cityQuarters(), allDistricts()]); latest = qs.at(-1)?.quarter ?? '–'; districts = ds.filter((d) => d.name_ar !== 'أخرى'); } catch { /* shown as dash */ }
   const groups = [
     { title: t(lang, 'intelligence'), items: [
       { href: '/', label: t(lang, 'dashboard'), tag: 'P03' },
@@ -22,6 +24,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       { href: '/opportunities', label: t(lang, 'opportunities'), tag: 'P04' },
       { href: '/feasibility', label: t(lang, 'feasibility'), tag: 'P04' },
       { href: '/analyst', label: t(lang, 'analyst'), tag: 'P04' },
+      { href: '/research', label: t(lang, 'research'), tag: 'NEW' },
     ] },
     { title: t(lang, 'organisation'), items: [
       { href: '/workspace', label: t(lang, 'workspace'), tag: 'P05' },
@@ -38,6 +41,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <div className="shell">
           <aside className="side">
             <div className="brand">{t(lang, 'brand')}<small>{lang === 'ar' ? 'منصة مؤسسية · جدة' : 'Institutional · Jeddah'}</small></div>
+            <CommandPalette ar={lang === 'ar'} districts={districts} pages={groups.flatMap((g) => g.items.map((i) => ({ href: i.href, label: i.label })))} />
             <Nav groups={groups} />
             <div className="sidefoot">
               {t(lang, 'dataThrough')}<b>{latest} · MoJ</b>

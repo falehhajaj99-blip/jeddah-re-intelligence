@@ -14,6 +14,7 @@ const D = {
   opportunities: { ar: 'الفرص الاستثمارية', en: 'Opportunities' },
   feasibility: { ar: 'الجدوى المالية', en: 'Feasibility' },
   analyst: { ar: 'المحلل الذكي', en: 'AI analyst' },
+  research: { ar: 'أبحاث السوق', en: 'Market research' },
   workspace: { ar: 'مساحة العمل', en: 'Workspace' },
   data: { ar: 'مركز البيانات', en: 'Data hub' },
   intelligence: { ar: 'الذكاء', en: 'Intelligence' },
