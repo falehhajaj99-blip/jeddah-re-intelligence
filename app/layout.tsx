@@ -1,3 +1,4 @@
+import BgFx from '@/components/BgFx';
 import type { Metadata } from 'next';
 import './globals.css';
 import Nav from '@/components/Nav';
@@ -40,6 +41,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" />
       </head>
       <body>
+        <BgFx />
         <input type="checkbox" id="navt" className="navt" aria-hidden="true" />
         <div className="shell">
           <aside className="side">

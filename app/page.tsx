@@ -3,12 +3,15 @@ import { cityQuarters, districtScores } from '@/lib/db';
 import { getLang, dname } from '@/lib/i18n';
 import { n0, bn, pct } from '@/lib/format';
 import QuarterChart from '@/components/QuarterChart';
+import MarketCharts, { type Overview } from '@/components/MarketCharts';
+import { q } from '@/lib/db';
 
 export const revalidate = 3600;
 
 export default async function Dashboard() {
   const lang = await getLang(); const ar = lang === 'ar';
-  const [qs, ds] = await Promise.all([cityQuarters(), districtScores()]);
+  const [qs, ds, ov] = await Promise.all([cityQuarters(), districtScores(), q<Overview>('rpc/market_overview').catch(() => null)]);
+  const movers = ds.filter((d) => d.deals25 >= 40 && d.med24 > 0 && d.med25 > 0 && d.name_ar !== 'أخرى').map((d) => ({ id: d.id, name: dname(lang, d), med24: d.med24, med25: d.med25, deals25: d.deals25 }));
   const years = new Map<string, { deals: number; value: number; inst: number; instV: number; quarters: number }>();
   for (const r of qs) {
     const y = r.quarter.slice(0, 4); const a = years.get(y) ?? { deals: 0, value: 0, inst: 0, instV: 0, quarters: 0 };
@@ -47,6 +50,7 @@ export default async function Dashboard() {
             <tbody>{[...years.entries()].map(([y, a]) => <tr key={y}><td>{y}{a.quarters < 4 ? ` (${a.quarters}Q)` : ''}</td><td className="num">{n0(a.inst)}</td><td className="num">{bn(a.instV)}</td></tr>)}</tbody></table>
         </section>
       </div>
+      {ov && <MarketCharts o={ov} movers={movers} ar={ar} />}
       <div className="alert" role="note">{L.alert} <Link href="/data">{ar ? 'التفاصيل' : 'Details'}</Link></div>
       <section className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between' }}><h2>{L.top}</h2><Link href="/map">{L.open}</Link></div>
