@@ -3,6 +3,7 @@ import { cityQuarters, districtScores } from '@/lib/db';
 import { getLang, dname } from '@/lib/i18n';
 import { n0, bn, pct } from '@/lib/format';
 import QuarterChart from '@/components/QuarterChart';
+import JeddahHero from '@/components/JeddahHero';
 import MarketCharts, { type Overview } from '@/components/MarketCharts';
 import { q } from '@/lib/db';
 
@@ -35,7 +36,11 @@ export default async function Dashboard() {
   };
   return (
     <>
-      <header><div className="eyebrow">{L.eb}</div><h1>{L.h}</h1><p className="sub">{L.sub}</p></header>
+      <JeddahHero ar={ar} eyebrow={L.eb} title={L.h} sub={L.sub} stats={[
+        { l: ar ? 'صكوك بيع في القاعدة' : 'Sale deeds in the database', v: n0(qs.reduce((s, r) => s + r.deals, 0)) },
+        { l: ar ? 'حياً على الخريطة' : 'Districts mapped', v: '178' },
+        { l: ar ? `الوسيط ر.س/م²، ${last.quarter}` : `Median SAR/m², ${last.quarter}`, v: n0(last.median_ppsm) },
+      ]} />
       <div className="grid4">
         <div className="card kpi"><span className="l">{L.k1}</span><span className="v">{n0(y24.deals)}</span><span className="d">{pct(y24.deals / y23.deals - 1)} {L.vs} 2023</span></div>
         <div className="card kpi"><span className="l">{L.k2}</span><span className="v">SAR {bn(y24.value)}bn</span><span className="d">{pct(y24.value / y23.value - 1)} {L.vs} 2023</span></div>

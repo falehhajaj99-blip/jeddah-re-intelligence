@@ -316,3 +316,22 @@ h1{background:linear-gradient(90deg,#0E1A2B,#0B6E6E);-webkit-background-clip:tex
 .ch .growx{transform-box:fill-box;transform-origin:left;animation:growx .8s cubic-bezier(.2,.7,.2,1) both}
 @keyframes growy{from{transform:scaleY(0)}}@keyframes growx{from{transform:scaleX(0)}}
 @media (prefers-reduced-motion:reduce){.ch .grow,.ch .growx{animation:none}}
+
+/* ---------- v0.6 cover: live Jeddah satellite view ---------- */
+.hero{position:relative;border-radius:18px;overflow:hidden;min-height:360px;display:flex;align-items:flex-end;background:#0E1A2B;color:#fff;box-shadow:0 20px 50px -24px rgba(14,26,43,.55)}
+.herobg{position:absolute!important;inset:0;width:100%;height:100%}
+.heroshade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to top,rgba(14,26,43,.92) 0%,rgba(14,26,43,.55) 45%,rgba(14,26,43,.1) 80%),linear-gradient(to left,rgba(11,110,110,.25),transparent 60%)}
+[dir=ltr] .heroshade{background:linear-gradient(to top,rgba(14,26,43,.92) 0%,rgba(14,26,43,.55) 45%,rgba(14,26,43,.1) 80%),linear-gradient(to right,rgba(11,110,110,.25),transparent 60%)}
+.herotxt{position:relative;padding:28px 30px;display:flex;flex-direction:column;gap:10px;max-width:760px}
+.hero .eyebrow{color:#9CD3CB}
+.hero h1{color:#fff;background:none;-webkit-text-fill-color:#fff;font-size:34px;text-shadow:0 2px 18px rgba(0,0,0,.35)}
+.hero p{margin:0;color:#D5DEE8;font-size:14px}
+.herostats{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.herostats>div{background:rgba(255,255,255,.1);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:8px 12px;display:flex;flex-direction:column;min-width:120px}
+.herostats b{font-family:'IBM Plex Mono',monospace;font-size:18px}.herostats span{font-size:11.5px;color:#C7D3E0}
+.herocta{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.hero .btn.ghost{background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.4)}
+.herocap{position:absolute;top:12px;inset-inline-start:14px;font-size:11px;color:#E6ECF3;background:rgba(14,26,43,.45);padding:4px 9px;border-radius:99px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.hero .maplibregl-ctrl-attrib{background:rgba(14,26,43,.5)!important;color:#ccc}
+.hero .maplibregl-ctrl-bottom-right,.hero .maplibregl-ctrl-bottom-left{z-index:3}
+@media (max-width:700px){.hero{min-height:0;padding-top:150px;border-radius:14px}.herotxt{padding:18px 16px}.hero h1{font-size:25px}.herostats{gap:6px}.herostats>div{min-width:0;flex:1 1 30%;padding:6px 8px}.herostats b{font-size:15px}.herostats span{font-size:10.5px}.herocap{font-size:10px;inset-inline-end:14px}}
