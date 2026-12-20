@@ -4,7 +4,8 @@ import PriceTrend from '@/components/PriceTrend';
 import { getLang, dname } from '@/lib/i18n';
 import FilterBar from './FilterBar';
 import DealsTable from './DealsTable';
-import { n0, median, quantile } from '@/lib/format';
+import { n0, median, quantile, viaNote } from '@/lib/format';
+import Src from '@/components/Src';
 
 export const revalidate = 3600;
 
@@ -73,12 +74,13 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
         </div>
       )}
       <div className="grid4">
-        <div className="card kpi"><span className="l">{L.n}</span><span className="v">{n0(total ?? rows.length)}</span><span className="note">{(total ?? 0) > rows.length ? (ar ? `الجدول يعرض أحدث ${n0(rows.length)}؛ الإحصاءات تشمل الكل` : `Table shows the latest ${n0(rows.length)}; statistics use all`) : ''}</span></div>
-        <div className="card kpi"><span className="l">{L.med}</span><span className="v">{n0(median(ppsm))}</span><span className="note">n = {ppsm.length}</span></div>
-        <div className="card kpi"><span className="l">{L.iqr}</span><span className="v" style={{ fontSize: 20 }}><bdi dir="ltr">{n0(quantile(ppsm, 0.25))} – {n0(quantile(ppsm, 0.75))}</bdi></span></div>
+        <div className="card kpi"><span className="l">{L.n}</span><span className="v">{n0(total ?? rows.length)}</span><span className="note">{(total ?? 0) > rows.length ? (ar ? `الجدول يعرض أحدث ${n0(rows.length)}؛ الإحصاءات تشمل الكل` : `Table shows the latest ${n0(rows.length)}; statistics use all`) : ''}</span><Src k="moj" ar={ar} how={ar ? 'عدد الصكوك المطابقة' : 'count of matching deeds'} /></div>
+        <div className="card kpi"><span className="l">{L.med}</span><span className="v">{n0(median(ppsm))}</span><span className="note">n = {ppsm.length}</span><Src k="calc" ar={ar} how={ar ? 'السعر ÷ المساحة' : 'price ÷ area'} /></div>
+        <div className="card kpi"><span className="l">{L.iqr}</span><span className="v" style={{ fontSize: 20 }}><bdi dir="ltr">{n0(quantile(ppsm, 0.25))} – {n0(quantile(ppsm, 0.75))}</bdi></span><Src k="calc" ar={ar} /></div>
         <div className="card kpi"><span className="l">{L.csv}</span><a className="btn ghost" href={`/api/deeds?${qs}`} style={{ alignSelf: 'flex-start' }}>↓ CSV</a><span className="note">{ar ? 'حتى 5,000 صفقة بالفلاتر الحالية' : 'Up to 5,000 deeds with current filters'}</span></div>
       </div>
       <PriceTrend data={trend} ar={ar} missing={st.missing} from={cur.from} to={cur.to} title={(ar ? 'اتجاه سعر المتر: ' : 'Price per m² trend: ') + (chips.length > 1 ? chips.slice(0, -1).map((c) => c.label).join(' · ') : (ar ? 'كل جدة' : 'all Jeddah'))} />
+      <Src k="calc" ar={ar} how={ar ? 'الوسيط والنطاق محسوبان من الصكوك' : 'median and range calculated from deeds'} via={viaNote(st, ar)} />
       <section className="card">
         <p className="note" style={{ margin: 0 }}>{ar ? 'اضغط على أي صفقة لعرض تفاصيلها ومقارنتها بالصفقات المشابهة وموقع الحي.' : 'Tap any deal to see its details, how it compares with similar deals, and where the district is.'}</p>
         <DealsTable rows={rows} ar={ar} />

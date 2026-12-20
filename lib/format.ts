@@ -16,3 +16,9 @@ export const quantile = (xs: number[], p: number) => {
 // "2026-Q3" -> "Q3 2026" / "ر3 2026"
 export const qName = (q: string, ar: boolean) => { const [y, n] = q.split('-Q'); return ar ? `ر${n} ${y}` : `Q${n} ${y}`; };
 export const period = (from: string, to: string, ar: boolean) => `${qName(from, ar)} – ${qName(to, ar)}`;
+
+/** "via" note when part of the data comes from the KSA Land Data open copy of the Ministry's portal data */
+export const viaNote = (st: { sources: { id: string; from: string; to: string }[] }, ar: boolean) => {
+  const k = st.sources.find((s) => s.id === 'moj_sales_ksald' && s.from);
+  return k ? (ar ? `صفقات ${k.from} إلى ${k.to} عبر نسخة KSA Land Data المفتوحة لبيانات الوزارة` : `deals ${k.from} to ${k.to} via the KSA Land Data open copy of the Ministry's data`) : undefined;
+};

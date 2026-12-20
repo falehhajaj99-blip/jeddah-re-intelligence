@@ -554,3 +554,10 @@ h1{background:linear-gradient(90deg,var(--sand) 30%,var(--gold));-webkit-backgro
 .t.ctab thead th.num{font-family:inherit;font-size:11px}.t.ctab .num{font-size:12px}
 .dcell{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}.mapico{text-decoration:none;color:var(--muted);font-size:14px;flex:none}.mapico:hover{color:var(--gold)}.t.ctab td .muted{font-size:10.5px}
 .t.ctab th{white-space:nowrap}
+/* source line next to every figure */
+.src{display:inline-flex;align-items:baseline;gap:6px;font-size:11px;line-height:1.45;color:#9C9A86;text-decoration:none;margin-top:2px}
+.src:hover{color:var(--gold)}
+.src i{width:6px;height:6px;flex:none;border-radius:50%;background:var(--sgreen);transform:translateY(-1px)}
+.src-calc i{background:var(--gold)}.src-score i,.src-asm i{background:var(--down)}.src-geo i{background:#8C8676}
+.kpi .src{margin-top:6px}
+.herostats .src{color:#CFC6AE}

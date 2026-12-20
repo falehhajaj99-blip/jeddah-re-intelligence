@@ -3,6 +3,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import Src from '@/components/Src';
 import type { Map as MLMap, MapMouseEvent, Marker } from 'maplibre-gl';
 
 export type DistrictProps = {
@@ -86,6 +87,7 @@ function SalesWidget({ pts, ar }: { pts: QPoint[]; ar: boolean }) {
           );
         })}
       </svg>
+      <Src k="moj" ar={ar} />
       {pts.some((p) => p.deals == null) && <div className="wnote">{ar ? 'غ.م = ربع غير متاح في البيانات المفتوحة.' : 'n/a = quarter not available in the open data.'}</div>}
     </div>
   );
@@ -125,11 +127,12 @@ function MixWidget({ mix, ar, P }: { mix: MixRow[]; ar: boolean; P: string }) {
           </div>
         </>
       ) : <div className="wnote">{ar ? 'لا بيانات.' : 'No data.'}</div>}
+      <Src k="moj" ar={ar} how={ar ? 'مجموع أسعار الصكوك' : 'sum of deed prices'} />
     </div>
   );
 }
 
-export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [] }: { fc: DistrictFC; ar: boolean; cur: string; prev: string; q8?: QPoint[]; mix?: MixRow[] }) {
+export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [], via }: { fc: DistrictFC; ar: boolean; cur: string; prev: string; q8?: QPoint[]; mix?: MixRow[]; via?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const libRef = useRef<typeof import('maplibre-gl') | null>(null);
@@ -532,11 +535,13 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [] 
             <span><b>{mn(s.val)}</b>{ar ? 'ر.س قيمة' : 'SAR value'}</span>
             <span><b>{s.score ?? '–'}</b>{ar ? 'الدرجة' : 'score'}</span>
           </div>
+          <Src k="calc" ar={ar} via={via} />
           <div className="flast">
             <div className="fl">{ar ? 'آخر صفقة مسجلة' : 'Latest recorded deal'}</div>
             {deals == null ? <div className="skel" style={{ height: 34 }} /> : latest ? (
               <div className="fv"><b>{(latest.price_sar / 1e6).toFixed(2)}</b> {ar ? 'مليون ر.س' : 'SAR m'} · {n0(latest.area_m2)} {ar ? 'م²' : 'm²'} · <bdi dir="ltr">{latest.deal_date}</bdi></div>
             ) : <div className="fv">{ar ? 'لا صفقات مسجلة.' : 'No recorded deals.'}</div>}
+            {latest && <Src k="moj" ar={ar} how={ar ? `صك ${latest.ref}` : `deed ${latest.ref}`} />}
           </div>
           <div className="fact">
             <button className="btn" onClick={() => setSheet(true)}>{ar ? 'كل التفاصيل' : 'Full details'}</button>
@@ -569,6 +574,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [] 
                 <div className="k"><div className="l">{ar ? 'تغير النشاط' : 'Activity'}</div><div className={`v ${(s.act ?? 0) >= 0 ? 'pos' : 'neg'}`}><bdi dir="ltr">{pc(s.act)}</bdi></div></div>
                 <div className="k"><div className="l">{ar ? 'درجة الفرصة' : 'Score'}</div><div className="v">{s.score ?? '–'}</div><div className="u">/ 100</div></div>
               </div>
+              <Src k="calc" ar={ar} how={ar ? 'الدرجة منهجية المنصة وليست بيانات رسمية' : 'the score is a platform method, not official data'} via={via} />
               <div>
                 <div className="eyebrow" style={{ marginBottom: 6 }}>{ar ? 'الوسيط السنوي ر.س/م²' : 'Median by year, SAR/m²'}</div>
                 {trend == null ? <div className="skel" style={{ height: 96 }} /> : trend.length === 0 ? <p className="note">{ar ? 'لا صفقات مسجلة.' : 'No recorded deals.'}</p> : (

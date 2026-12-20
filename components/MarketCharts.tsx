@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
+import Src from './Src';
 
 export type Overview = {
   from: string; quarters: string[]; n: number; year_quarters: Record<string, string[]>;
@@ -20,7 +21,7 @@ function Readout({ text, hint }: { text: string | null; hint: string }) {
   return <div className="note" style={{ minHeight: 20, margin: 0 }}>{text ?? hint}</div>;
 }
 
-export default function MarketCharts({ o, movers, ar, cur, prev }: { o: Overview; movers: Mover[]; ar: boolean; cur: string; prev: string }) {
+export default function MarketCharts({ o, movers, ar, cur, prev, via }: { o: Overview; movers: Mover[]; ar: boolean; cur: string; prev: string; via?: string }) {
   const T = (a: string, e: string) => (ar ? a : e);
   const clsName: Record<string, string> = { residential: T('سكني', 'Residential'), commercial: T('تجاري', 'Commercial'), agricultural: T('زراعي', 'Agricultural') };
   const hint = T('مرّر أو اضغط على أي عمود لعرض الأرقام', 'Hover or tap any bar for the figures');
@@ -116,7 +117,7 @@ export default function MarketCharts({ o, movers, ar, cur, prev }: { o: Overview
             </table>
           </div>
           <p className="note">{T('* سنة غير مكتملة: ', '* Incomplete year: ')}{years.filter((y) => (o.year_quarters?.[y]?.length ?? 4) < 4).map((y) => `${y} (${o.year_quarters?.[y]?.length} ${T('أرباع', 'quarters')})`).join(T('، ', ', '))}. {T('النسب تبقى صحيحة لأنها حصص داخل السنة. الوسيط بالريال لكل م².', 'Shares stay valid because they are within each year. Median in SAR/m².')}</p>
-        </section>
+        <Src k="calc" ar={ar} via={via} /></section>
 
         <section className="card ch">
           <h2>{T('توزيع أسعار المتر', 'Where prices per m² fall')}</h2>
@@ -152,7 +153,7 @@ export default function MarketCharts({ o, movers, ar, cur, prev }: { o: Overview
             </table>
           </div>
           <div className="insight">{T(`أكثر نطاق سعري تداولاً: ${bandLbl(modal)} ر.س/م² بنسبة ${p1(bandTot(modal) / totB)} من ${n0(totB)} صفقة.`, `Most traded band: ${bandLbl(modal)} SAR/m², ${p1(bandTot(modal) / totB)} of ${n0(totB)} deals.`)}</div>
-        </section>
+        <Src k="calc" ar={ar} via={via} /></section>
 
         <section className="card ch">
           <h2>{T('حجم الصفقة: حصة العدد مقابل حصة القيمة', 'Deal size: share of deals vs share of value')}</h2>
@@ -174,7 +175,7 @@ export default function MarketCharts({ o, movers, ar, cur, prev }: { o: Overview
           </svg>
           <Readout hint={hint} text={hC != null ? (() => { const r = o.value_bands.find((x) => x.b === hC)!; return `${r.lbl} ${T('ر.س', 'SAR')}: ${n0(r.deals)} ${T('صفقة', 'deals')} (${p1(r.deals / vd)})، ${(r.value_sar / 1e9).toFixed(2)} ${T('مليار', 'bn')} (${p1(r.value_sar / vv)})`; })() : null} />
           <div className="insight">{T(`الصفقات ≥ 10 ملايين تمثل ${p1(bigD)} فقط من العدد لكنها ${p1(bigV)} من القيمة: هذا هو السوق المؤسسي.`, `Deals of SAR 10m+ are only ${p1(bigD)} of the count but ${p1(bigV)} of the value: that is the institutional market.`)}</div>
-        </section>
+        <Src k="calc" ar={ar} via={via} /></section>
 
         <section className="card ch">
           <h2>{T('المساحة مقابل سعر المتر', 'Plot size vs price per m²')}</h2>
@@ -193,7 +194,7 @@ export default function MarketCharts({ o, movers, ar, cur, prev }: { o: Overview
           </svg>
           <Readout hint={hint} text={hD != null ? (() => { const r = o.area_bands.find((x) => x.b === hD)!; return `${r.lbl} ${T('م²', 'm²')}: ${n0(r.deals)} ${T('صفقة', 'deals')}، ${T('الوسيط', 'median')} ${n0(r.median)} ${T('ر.س/م²', 'SAR/m²')}`; })() : null} />
           <div className="insight">{T(`أعلى سعر للمتر في فئة ${topMed.lbl} م² (${n0(topMed.median)} ر.س/م²). الوحدات الصغيرة غالباً شقق مبنية، والأراضي الكبيرة أرخص للمتر.`, `Highest price per m² is in the ${topMed.lbl} m² band (${n0(topMed.median)} SAR/m²). Small units are mostly built apartments; larger land is cheaper per m².`)}</div>
-        </section>
+        <Src k="calc" ar={ar} via={via} /></section>
       </div>
 
       <section className="card ch">
@@ -214,7 +215,7 @@ export default function MarketCharts({ o, movers, ar, cur, prev }: { o: Overview
         </svg>
         <Readout hint={hint} text={hE != null ? (() => { const m = mv.find((x) => x.id === hE)!; return `${m.name}: ${n0(m.med_prev)} → ${n0(m.med_cur)} ${T('ر.س/م²', 'SAR/m²')} (${sg(m.chg)})، ${n0(m.deals_cur)} ${T(`صفقة في ${cur}`, `deals in ${cur}`)}`; })() : null} />
         <p className="note">{T(`${up} من ${mv.length} حياً ارتفع وسيطها. يشمل فقط الأحياء التي لها 40 صفقة أو أكثر في ${cur}. التغير في الوسيط قد يعكس اختلاف نوع العقارات المباعة وليس السعر فقط.`, `${up} of ${mv.length} districts saw their median rise. Only districts with 40+ deals in ${cur}. A change in the median can reflect a different mix of properties sold, not only price.`)} <Link href="/map">{T('عرض على الخريطة', 'Open the map')}</Link></p>
-      </section>
+      <Src k="calc" ar={ar} via={via} /></section>
     </>
   );
 }

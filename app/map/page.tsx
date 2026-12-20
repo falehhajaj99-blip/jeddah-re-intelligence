@@ -1,5 +1,5 @@
 import { cityQuarters, dataStatus, q } from '@/lib/db';
-import { period, qName } from '@/lib/format';
+import { period, qName, viaNote } from '@/lib/format';
 import { getLang } from '@/lib/i18n';
 import { Suspense } from 'react';
 import MapClient, { type DistrictFC, type MixRow, type QPoint } from './MapClient';
@@ -36,7 +36,7 @@ export default async function MapPage() {
           ? `${fc.features.length} حياً فوق صور الأقمار الصناعية ومبانٍ ثلاثية الأبعاد. اضغط على دبوس السعر لعرض بطاقة الحي وآخر صفقة، أو اختر "خريطة عادية" لإخفاء الحدود والألوان.`
           : `${fc.features.length} districts on satellite imagery with 3D buildings. Tap a price pin for the district card and latest deal, or pick "Normal map" to hide borders and colours.`}</p>
       </header>
-      <Suspense><MapClient fc={fc} ar={ar} cur={period(st.cur_from, st.cur_to, ar)} prev={period(st.prev_from, st.prev_to, ar)} q8={q8} mix={mix} /></Suspense>
+      <Suspense><MapClient fc={fc} ar={ar} cur={period(st.cur_from, st.cur_to, ar)} prev={period(st.prev_from, st.prev_to, ar)} q8={q8} mix={mix} via={viaNote(st, ar)} /></Suspense>
     </div>
   );
 }

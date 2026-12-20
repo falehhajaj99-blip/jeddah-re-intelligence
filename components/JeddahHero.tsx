@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 
 // Cover banner: a live, slowly orbiting 3D satellite view of central Jeddah and the Corniche.
-export default function JeddahHero({ ar, eyebrow, title, sub, stats }: { ar: boolean; eyebrow: string; title: string; sub: string; stats: { l: string; v: string }[] }) {
+export default function JeddahHero({ ar, eyebrow, title, sub, stats, note }: { ar: boolean; eyebrow: string; title: string; sub: string; stats: { l: string; v: string }[]; note?: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let map: import('maplibre-gl').Map | null = null; let dead = false; let raf = 0;
@@ -43,6 +43,7 @@ export default function JeddahHero({ ar, eyebrow, title, sub, stats }: { ar: boo
         <h1>{title}</h1>
         <p>{sub}</p>
         <div className="herostats">{stats.map((s) => <div key={s.l}><b>{s.v}</b><span>{s.l}</span></div>)}</div>
+        {note}
         <div className="herocta">
           <Link className="btn" href="/map">{ar ? 'افتح الخريطة' : 'Open the map'}</Link>
           <Link className="btn ghost" href="/transactions">{ar ? 'ابحث عن صفقات مشابهة' : 'Find comparable deals'}</Link>

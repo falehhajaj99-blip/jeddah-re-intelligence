@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { appraise, withScenario, type Inputs, type Scenario } from '@/lib/feasibility';
+import Src from '@/components/Src';
 
 const pct = (v: number | null) => (v == null ? 'n/a' : `${(v * 100).toFixed(1)}%`);
 const m = (v: number) => (v / 1e6).toFixed(1);
@@ -32,6 +33,7 @@ export default function FeasClient({ init, ar, district }: { init: Inputs; ar: b
       <div className="row">
         <section className="card" style={{ flex: '1 1 320px' }}>
           <div className="eyebrow">{ar ? 'الافتراضات' : 'Assumptions'}</div>
+          <Src k="asm" ar={ar} how={ar ? 'عدا سعر الأرض: وسيط صكوك وزارة العدل في الحي' : 'except land price: district median from Ministry deeds'} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             {fields.map(([k, l, step]) => <label key={k} className="f">{l}<input type="number" step={step} value={p[k]} onChange={(e) => setP({ ...p, [k]: Number(e.target.value) || 0 })} style={{ fontFamily: 'IBM Plex Mono, monospace' }} /></label>)}
           </div>

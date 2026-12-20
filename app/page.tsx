@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { cityQuarters, dataStatus, districtScores } from '@/lib/db';
 import { getLang, dname } from '@/lib/i18n';
-import { n0, bn, pct, period, qName } from '@/lib/format';
+import { n0, bn, pct, period, qName, viaNote } from '@/lib/format';
+import Src from '@/components/Src';
 import QuarterChart from '@/components/QuarterChart';
 import JeddahHero from '@/components/JeddahHero';
 import MarketCharts, { type Overview } from '@/components/MarketCharts';
@@ -29,6 +30,7 @@ export default async function Dashboard() {
   }
   const last = qs.at(-1)!; const lastYoY = qs.find((r) => r.quarter === `${+last.quarter.slice(0, 4) - 1}${last.quarter.slice(4)}`);
   const missing = st.missing;
+  const via = viaNote(st, ar);
   const ksald = st.sources.find((s) => s.id === 'moj_sales_ksald' && s.from);
   const qnote = (qq: string[]) => (qq.length < 4 ? (ar ? ` (${qq.length} أرباع متاحة)` : ` (${qq.length} quarters available)`) : '');
   const L = ar ? {
@@ -52,28 +54,30 @@ export default async function Dashboard() {
         { l: ar ? 'صكوك بيع في القاعدة' : 'Sale deeds in the database', v: n0(qs.reduce((s, r) => s + r.deals, 0)) },
         { l: ar ? `صفقات ${P}` : `Deals, ${P}`, v: n0(cur.deals) },
         { l: ar ? `الوسيط ر.س/م²، ${qName(last.quarter, true)}` : `Median SAR/m², ${qName(last.quarter, false)}`, v: n0(last.median_ppsm) },
-      ]} />
+      ]} note={<Src k="moj" ar={ar} via={via} />} />
       <div className="grid4">
-        <div className="card kpi"><span className="l">{L.k1}</span><span className="v">{n0(cur.deals)}</span><span className={`d ${(rate(cur.deals, cur.n, prev.deals, prev.n) ?? 0) < 0 ? 'neg' : ''}`}>{pct(rate(cur.deals, cur.n, prev.deals, prev.n))} {L.vsq}</span></div>
-        <div className="card kpi"><span className="l">{L.k2}</span><span className="v">SAR {bn(cur.value)}bn</span><span className={`d ${(rate(cur.value, cur.n, prev.value, prev.n) ?? 0) < 0 ? 'neg' : ''}`}>{pct(rate(cur.value, cur.n, prev.value, prev.n))} {L.vsq}</span></div>
-        <div className="card kpi"><span className="l">{L.k3}</span><span className="v">{n0(last.median_ppsm)}</span><span className={`d ${lastYoY && last.median_ppsm < lastYoY.median_ppsm ? 'neg' : ''}`}>{lastYoY ? `${pct(last.median_ppsm / lastYoY.median_ppsm - 1)} ${ar ? 'مقارنة بـ' : 'vs'} ${qName(lastYoY.quarter, ar)}` : ''}</span></div>
-        <div className="card kpi"><span className="l">{L.k4}</span><span className="v">{n0(cur.inst)}</span><span className="d">SAR {bn(cur.instV)}bn</span></div>
+        <div className="card kpi"><span className="l">{L.k1}</span><span className="v">{n0(cur.deals)}</span><span className={`d ${(rate(cur.deals, cur.n, prev.deals, prev.n) ?? 0) < 0 ? 'neg' : ''}`}>{pct(rate(cur.deals, cur.n, prev.deals, prev.n))} {L.vsq}</span><Src k="moj" ar={ar} how={ar ? 'عدد الصكوك' : 'count of deeds'} /></div>
+        <div className="card kpi"><span className="l">{L.k2}</span><span className="v">SAR {bn(cur.value)}bn</span><span className={`d ${(rate(cur.value, cur.n, prev.value, prev.n) ?? 0) < 0 ? 'neg' : ''}`}>{pct(rate(cur.value, cur.n, prev.value, prev.n))} {L.vsq}</span><Src k="moj" ar={ar} how={ar ? 'مجموع أسعار الصكوك' : 'sum of deed prices'} /></div>
+        <div className="card kpi"><span className="l">{L.k3}</span><span className="v">{n0(last.median_ppsm)}</span><span className={`d ${lastYoY && last.median_ppsm < lastYoY.median_ppsm ? 'neg' : ''}`}>{lastYoY ? `${pct(last.median_ppsm / lastYoY.median_ppsm - 1)} ${ar ? 'مقارنة بـ' : 'vs'} ${qName(lastYoY.quarter, ar)}` : ''}</span><Src k="calc" ar={ar} how={ar ? 'الوسيط = السعر ÷ المساحة' : 'median of price ÷ area'} /></div>
+        <div className="card kpi"><span className="l">{L.k4}</span><span className="v">{n0(cur.inst)}</span><span className="d">SAR {bn(cur.instV)}bn</span><Src k="moj" ar={ar} how={ar ? 'صكوك بقيمة 10 ملايين فأكثر' : 'deeds of SAR 10m+'} /></div>
       </div>
       <div className="row">
-        <section className="card" style={{ flex: '999 1 560px' }}><h2>{ar ? 'الأداء الفصلي' : 'Quarterly performance'}</h2><QuarterChart data={qs} missing={missing} label={L.chart} /></section>
+        <section className="card" style={{ flex: '999 1 560px' }}><h2>{ar ? 'الأداء الفصلي' : 'Quarterly performance'}</h2><QuarterChart data={qs} missing={missing} label={L.chart} /><Src k="moj" ar={ar} via={via} /></section>
         <section className="card" style={{ flex: '1 1 280px' }}>
           <h2>{L.inst}</h2>
           <table className="t"><thead><tr><th>{L.year}</th><th className="num">{L.deals}</th><th className="num">{L.val}</th></tr></thead>
             <tbody>{[...years.entries()].map(([y, a]) => <tr key={y}><td>{y}{a.quarters < 4 ? ` (${a.quarters}${ar ? ' أرباع' : 'Q'})` : ''}</td><td className="num">{n0(a.inst)}</td><td className="num">{bn(a.instV)}</td></tr>)}</tbody></table>
+          <Src k="moj" ar={ar} />
         </section>
       </div>
-      {ov && <MarketCharts o={ov} movers={movers} ar={ar} cur={P} prev={PP} />}
+      {ov && <MarketCharts o={ov} movers={movers} ar={ar} cur={P} prev={PP} via={via} />}
       {alert && <div className="alert" role="note">{alert} <Link href="/data">{ar ? 'التفاصيل' : 'Details'}</Link></div>}
       <section className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><h2>{L.top}</h2><Link href="/map">{L.open}</Link></div>
         <table className="t"><thead><tr><th>{L.dist}</th><th className="num">{L.deals}</th><th className="num">{L.val}</th><th className="num">{L.med}</th><th className="num">{L.chg}</th></tr></thead>
           <tbody>{ds.slice(0, 12).map((d) => <tr key={d.id}><td><span className="dcell"><Link href={`/map?d=${d.id}`} className="mapico" title={L.open} aria-label={L.open}>◎</Link><Link href={`/transactions?district=${d.id}`}>{dname(lang, d)}</Link></span></td><td className="num">{n0(d.deals_cur)}</td><td className="num">{(d.val_cur / 1e9).toFixed(2)}</td><td className="num">{n0(d.med_cur)}</td><td className={`num ${d.price_mom >= 0 ? 'pos' : 'neg'}`}>{pct(d.price_mom)}</td></tr>)}</tbody></table>
         <p className="note">{L.foot}</p>
+        <Src k="calc" ar={ar} how={ar ? 'الصفقات والقيمة من الصكوك، والوسيط والتغير محسوبان' : 'deals and value from deeds; median and change calculated'} via={via} />
       </section>
     </>
   );
