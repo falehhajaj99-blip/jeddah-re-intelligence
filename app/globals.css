@@ -257,3 +257,11 @@ input,select,.btn{font-size:16px}
 .activef .note:last-child{margin-inline-start:auto}
 .alert.empty{display:flex;flex-direction:column;gap:8px}
 .relax{display:flex;flex-wrap:wrap;gap:8px}.relax .btn{font-size:13px;min-height:38px}
+.ptrend .pth{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.ptk{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.ptk>div{background:#F7F6F1;border-radius:10px;padding:9px 11px;display:flex;flex-direction:column;gap:2px}
+.ptk .l{font-size:11.5px;color:var(--muted)}.ptk b{font-size:19px;font-family:'IBM Plex Mono',monospace}
+.ptwrap{position:relative}
+.pttip{position:absolute;top:6px;pointer-events:none}
+@media (max-width:700px){.pttip{position:static;margin-top:8px}}
+.pttip .pos{color:#7DDCCB}.pttip .neg{color:#F5A27D}

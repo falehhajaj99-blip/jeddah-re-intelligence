@@ -72,3 +72,18 @@ export async function qCount(path: string, revalidate = 3600): Promise<number | 
   const m = /\/(\d+)$/.exec(res.headers.get('content-range') ?? '');
   return m ? Number(m[1]) : null;
 }
+
+export type TrendRow = { quarter: string; deals: number; median: number; p25: number; p75: number; value_sar: number };
+// Quarterly median SAR/m² for the same filters as the deed search, ignoring the date range.
+export function priceTrend(f: DeedFilter) {
+  const p = new URLSearchParams();
+  const ids = (f.district ?? '').split(',').filter((x) => /^\d+$/.test(x));
+  if (ids.length) p.set('p_districts', `{${ids.join(',')}}`);
+  const cls = (f.cls ?? '').split(',').filter((c) => /^(residential|commercial|agricultural)$/.test(c));
+  if (cls.length) p.set('p_classes', `{${cls.join(',')}}`);
+  const types = (f.type ?? '').split(',').filter((t) => (PROPERTY_TYPES as readonly string[]).includes(t));
+  if (types.length) p.set('p_types', `{${types.map((t) => `"${t}"`).join(',')}}`);
+  const put = (k: string, v?: string, mul = 1) => { if (v && /^\d+(\.\d+)?$/.test(v)) p.set(k, String(Number(v) * mul)); };
+  put('p_amin', f.min); put('p_amax', f.max); put('p_pmin', f.pmin); put('p_pmax', f.pmax); put('p_vmin', f.vmin, 1e6); put('p_vmax', f.vmax, 1e6);
+  return q<TrendRow[]>(`rpc/price_trend?${p.toString().replace(/\+/g, '%20')}`);
+}
