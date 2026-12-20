@@ -45,7 +45,7 @@ export default function JeddahHero({ ar, eyebrow, title, sub, stats }: { ar: boo
         <div className="herostats">{stats.map((s) => <div key={s.l}><b>{s.v}</b><span>{s.l}</span></div>)}</div>
         <div className="herocta">
           <Link className="btn" href="/map">{ar ? 'افتح الخريطة' : 'Open the map'}</Link>
-          <Link className="btn ghost" href="/transactions">{ar ? 'ابحث عن صفقات مقارنة' : 'Find comparable deals'}</Link>
+          <Link className="btn ghost" href="/transactions">{ar ? 'ابحث عن صفقات مشابهة' : 'Find comparable deals'}</Link>
         </div>
       </div>
       <span className="herocap">{ar ? 'جدة: الكورنيش ووسط المدينة' : 'Jeddah: Corniche and city centre'} · <bdi dir="ltr">© Esri, Maxar</bdi></span>

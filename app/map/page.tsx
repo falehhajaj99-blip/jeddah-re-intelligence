@@ -30,8 +30,8 @@ export default async function MapPage() {
   return (
     <div className="mappage" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <header>
-        <div className="eyebrow">{ar ? 'خريطة جدة' : 'Jeddah map'}</div>
-        <h1>{ar ? 'خريطة ذكاء الأحياء' : 'District intelligence map'}</h1>
+        <div className="eyebrow">{ar ? 'الخريطة' : 'Jeddah map'}</div>
+        <h1>{ar ? 'خريطة أسعار الأحياء في جدة' : 'District intelligence map'}</h1>
         <p className="sub">{ar
           ? `${fc.features.length} حياً فوق صور الأقمار الصناعية ومبانٍ ثلاثية الأبعاد. اضغط على دبوس السعر لعرض بطاقة الحي وآخر صفقة، أو اختر "خريطة عادية" لإخفاء الحدود والألوان.`
           : `${fc.features.length} districts on satellite imagery with 3D buildings. Tap a price pin for the district card and latest deal, or pick "Normal map" to hide borders and colours.`}</p>

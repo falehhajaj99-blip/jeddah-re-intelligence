@@ -549,3 +549,6 @@ h1{background:linear-gradient(90deg,var(--sand) 30%,var(--gold));-webkit-backgro
   linear-gradient(45deg,var(--gold) 25%,transparent 25%) 0 0/6px 6px,#14532F}
 .card>h2:first-child{display:flex;align-items:center;gap:8px}
 .card>h2:first-child::before{content:'';width:7px;height:7px;flex:none;transform:rotate(45deg);background:var(--gold);border-radius:1px}
+.ctab{font-size:12.5px}.ctab th,.ctab td{padding:6px 8px}.ctab tbody th{font-weight:500}
+.ctab{font-size:12px;font-family:inherit}.ctab th,.ctab td{padding:6px 6px}.ctab thead th{font-family:inherit;font-size:11px;white-space:nowrap}
+.t.ctab thead th.num{font-family:inherit;font-size:11px}.t.ctab .num{font-size:12px}

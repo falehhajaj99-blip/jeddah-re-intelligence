@@ -20,7 +20,7 @@ export default async function Research() {
     <>
       <header>
         <div className="eyebrow">{T('أبحاث السوق', 'Market research')}</div>
-        <h1>{T('ما تقوله بيوت الخبرة عن جدة', 'What the research houses say about Jeddah')}</h1>
+        <h1>{T('ماذا تقول شركات الأبحاث العقارية عن جدة؟', 'What the research houses say about Jeddah')}</h1>
         <p className="sub">{T('أرقام رئيسية فقط من تقارير JLL و CBRE و Knight Frank و Colliers، مع رابط المصدر لكل رقم. لا ننسخ التقارير؛ اقرأ الأصل للتفاصيل.', 'Headline figures only from JLL, CBRE, Knight Frank and Colliers, each linked to its source. We do not copy reports; read the original for detail.')}</p>
       </header>
 

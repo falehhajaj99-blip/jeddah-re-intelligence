@@ -19,7 +19,7 @@ export default async function DataHub() {
   const cls: Record<string, string> = { live: 'ok', planned: 'wait', to_source: 'wait', licence_needed: 'no', partnership_needed: 'no', no_access: 'no' };
   return (
     <>
-      <header><div className="eyebrow">{T('مركز البيانات', 'Data hub')}</div><h1>{T('ما نملكه، ومصدره، ومدى الثقة به', 'What we hold, where it came from, and how far to trust it')}</h1><p className="sub">{T('كل رقم في المنصة يعود إلى مجموعة بيانات في هذه الصفحة.', 'Every figure on the platform traces back to a dataset on this page.')}</p></header>
+      <header><div className="eyebrow">{T('مصادر البيانات', 'Data hub')}</div><h1>{T('ما البيانات التي لدينا، ومن أين جاءت، وما مدى موثوقيتها؟', 'What we hold, where it came from, and how far to trust it')}</h1><p className="sub">{T('كل رقم في المنصة يعود إلى مجموعة بيانات في هذه الصفحة.', 'Every figure on the platform traces back to a dataset on this page.')}</p></header>
       <div className="grid4">
         <div className="card kpi"><span className="l">{T('صكوك جدة المحفوظة', 'Jeddah sale deeds held')}</span><span className="v">{n0(total)}</span></div>
         <div className="card kpi"><span className="l">{T('اجتازت فحوص الجودة', 'Passed quality checks')}</span><span className="v">{((1 - flagged / total) * 100).toFixed(1)}%</span><span className="note">{n0(flagged)} {T('مستبعدة من التسعير', 'excluded from pricing')}</span></div>

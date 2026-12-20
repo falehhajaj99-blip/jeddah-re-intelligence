@@ -13,7 +13,7 @@ export type Mover = { id: number; name: string; med_prev: number; med_cur: numbe
 
 const C: Record<string, string> = { residential: '#D4AF61', commercial: '#4CC07A', agricultural: '#A88B5A' };
 const n0 = (v: number) => Math.round(v).toLocaleString('en-US');
-const p1 = (v: number) => `${(v * 100).toFixed(1)}%`;
+const p1 = (v: number) => (v > 0 && v < 0.0005 ? '<0.1%' : `${(v * 100).toFixed(1)}%`);
 const sg = (v: number) => `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%`;
 
 function Readout({ text, hint }: { text: string | null; hint: string }) {
@@ -85,15 +85,29 @@ export default function MarketCharts({ o, movers, ar, cur, prev }: { o: Overview
                 <g key={y} onMouseEnter={() => setHA(y)} onClick={() => setHA(y)}>
                   {classes.map((c) => {
                     const r = rs.find((x) => x.cls === c); if (!r) return null;
-                    const h = (r[mixK] / tot) * H; const yy = H - acc - h; acc += h;
-                    return <rect key={c} className="cbar grow" x={i * bwA + bwA * 0.18} y={yy} width={bwA * 0.64} height={Math.max(h, 0.5)} fill={C[c]} opacity={hA && hA !== y ? 0.45 : 1} style={{ animationDelay: `${i * 0.06}s` }} />;
+                    const h = (r[mixK] / tot) * (H - 22); const yy = H - acc - h; acc += h;
+                    return (
+                      <g key={c}>
+                        <rect className="cbar grow" x={i * bwA + bwA * 0.14} y={yy} width={bwA * 0.72} height={Math.max(h, 0.5)} fill={C[c]} opacity={hA && hA !== y ? 0.45 : 1} style={{ animationDelay: `${i * 0.06}s` }} />
+                        {h >= 15 && <text x={i * bwA + bwA / 2} y={yy + h / 2 + 4.5} fontSize="13" fontWeight="700" textAnchor="middle" fill="#14200F">{p1(r[mixK] / tot)}</text>}
+                      </g>
+                    );
                   })}
+                  <text x={i * bwA + bwA / 2} y={14} fontSize="12.5" fontWeight="600" textAnchor="middle" fill="#F2EEE3">{mixK === 'deals' ? n0(tot) : `${(tot / 1e9).toFixed(1)}${T(' مليار', 'bn')}`}</text>
                   <text x={i * bwA + bwA / 2} y={H + 16} fontSize="11" textAnchor="middle" fill="#A9AE98">{y}{(o.year_quarters?.[y]?.length ?? 4) < 4 ? '*' : ''}</text>
                 </g>
               );
             })}
           </svg>
           <Readout hint={hint} text={hA ? `${hA}: ` + yr(hA).map((r) => `${clsName[r.cls]} ${p1(r[mixK] / yr(hA).reduce((s, x) => s + x[mixK], 0))} (${mixK === 'deals' ? n0(r.deals) : (r.value_sar / 1e9).toFixed(1) + T(' مليار', 'bn')}، ${T('وسيط', 'median')} ${n0(r.median)})`).join(' · ') : null} />
+          <div className="scroll" style={{ maxHeight: 'none' }}>
+            <table className="t ctab">
+              <thead><tr><th>{T('السنة', 'Year')}</th>{classes.map((c) => <th key={c} className="num">{clsName[c]}</th>)}<th className="num">{mixK === 'deals' ? T('الصفقات', 'Deals') : T('مليار ر.س', 'SAR bn')}</th></tr></thead>
+              <tbody>{years.map((y) => { const rs = yr(y); const tot = rs.reduce((s2, r) => s2 + r[mixK], 0); return (
+                <tr key={y}><th>{y}{(o.year_quarters?.[y]?.length ?? 4) < 4 ? '*' : ''}</th>{classes.map((c) => { const r = rs.find((x) => x.cls === c); return <td key={c} className="num"><bdi dir="ltr">{r ? p1(r[mixK] / tot) : '–'}</bdi></td>; })}<td className="num">{mixK === 'deals' ? n0(tot) : (tot / 1e9).toFixed(2)}</td></tr>
+              ); })}</tbody>
+            </table>
+          </div>
           <p className="note">{T('* سنة غير مكتملة: ', '* Incomplete year: ')}{years.filter((y) => (o.year_quarters?.[y]?.length ?? 4) < 4).map((y) => `${y} (${o.year_quarters?.[y]?.length} ${T('أرباع', 'quarters')})`).join(T('، ', ', '))}. {T('النسب تبقى صحيحة لأنها حصص داخل السنة. الوسيط بالريال لكل م².', 'Shares stay valid because they are within each year. Median in SAR/m².')}</p>
         </section>
 
@@ -108,9 +122,11 @@ export default function MarketCharts({ o, movers, ar, cur, prev }: { o: Overview
                   <rect x={i * bwB} y={0} width={bwB} height={H} fill="transparent" />
                   {classes.map((c) => {
                     const r = o.ppsm_bands.find((x) => x.b === b && x.cls === c); if (!r) return null;
-                    const h = (r.deals / maxB) * (H - 14); const yy = H - acc - h; acc += h;
+                    const h = (r.deals / maxB) * (H - 40); const yy = H - acc - h; acc += h;
                     return <rect key={c} className="cbar grow" x={i * bwB + bwB * 0.12} y={yy} width={bwB * 0.76} height={h} fill={C[c]} rx="2" opacity={hB != null && hB !== b ? 0.45 : 1} style={{ animationDelay: `${i * 0.05}s` }} />;
                   })}
+                  <text x={i * bwB + bwB / 2} y={H - (bandTot(b) / maxB) * (H - 40) - 19} fontSize="12.5" fontWeight="700" textAnchor="middle" fill="#F2EEE3">{p1(bandTot(b) / totB)}</text>
+                  <text x={i * bwB + bwB / 2} y={H - (bandTot(b) / maxB) * (H - 40) - 6} fontSize="11" textAnchor="middle" fill="#A9AE98">{n0(bandTot(b))}</text>
                   <text x={i * bwB + bwB / 2} y={H + 16} fontSize="11" textAnchor="middle" fill="#A9AE98">{bandLbl(b)}</text>
                 </g>
               );
@@ -125,14 +141,15 @@ export default function MarketCharts({ o, movers, ar, cur, prev }: { o: Overview
           <div className="legend"><span><i style={{ background: '#7A6A45' }} />{T('نسبة من عدد الصفقات', 'Share of deals')}</span><span><i style={{ background: '#F2EEE3' }} />{T('نسبة من القيمة', 'Share of value')}</span><span>{period}</span></div>
           <svg viewBox={`0 0 ${W} ${o.value_bands.length * 30}`} style={{ direction: 'ltr' }} onMouseLeave={() => setHC(null)}>
             {o.value_bands.map((r, i) => {
-              const y = i * 30; const L = 70, w = W - L - 60;
+              const y = i * 30; const L = 70, w = W - L - 50;
               return (
                 <g key={r.b} onMouseEnter={() => setHC(r.b)} onClick={() => setHC(r.b)} opacity={hC != null && hC !== r.b ? 0.5 : 1}>
                   <rect x={0} y={y} width={W} height={30} fill="transparent" />
                   <text x={L - 8} y={y + 18} fontSize="11" textAnchor="end" fill="#A9AE98">{r.lbl}</text>
                   <rect className="growx" x={L} y={y + 4} width={(r.deals / vd / maxC) * w} height={10} rx="2" fill="#7A6A45" style={{ animationDelay: `${i * 0.05}s` }} />
                   <rect className="growx" x={L} y={y + 15} width={(r.value_sar / vv / maxC) * w} height={10} rx="2" fill="#F2EEE3" style={{ animationDelay: `${i * 0.05 + 0.1}s` }} />
-                  <text x={L + Math.max(r.deals / vd, r.value_sar / vv) / maxC * w + 6} y={y + 18} fontSize="10.5" fill="#F2EEE3">{p1(r.value_sar / vv)}</text>
+                  <text x={L + (r.deals / vd / maxC) * w + 5} y={y + 13} fontSize="10.5" fill="#B9A77A">{p1(r.deals / vd)}</text>
+                  <text x={L + (r.value_sar / vv / maxC) * w + 5} y={y + 25} fontSize="10.5" fontWeight="600" fill="#F2EEE3">{p1(r.value_sar / vv)}</text>
                 </g>
               );
             })}
@@ -149,6 +166,7 @@ export default function MarketCharts({ o, movers, ar, cur, prev }: { o: Overview
               <g key={r.b} onMouseEnter={() => setHD(r.b)} onClick={() => setHD(r.b)}>
                 <rect x={i * bwD} y={0} width={bwD} height={H} fill="transparent" />
                 <rect className="cbar grow" x={i * bwD + bwD * 0.15} y={H - (r.deals / maxD) * (H - 30)} width={bwD * 0.7} height={(r.deals / maxD) * (H - 30)} rx="3" fill={hD === r.b ? '#4CC07A' : '#3A4436'} style={{ animationDelay: `${i * 0.06}s` }} />
+                <text x={i * bwD + bwD / 2} y={H - 6} fontSize="11" textAnchor="middle" fill="#F2EEE3">{n0(r.deals)}</text>
                 <text x={i * bwD + bwD / 2} y={H + 16} fontSize="10.5" textAnchor="middle" fill="#A9AE98">{r.lbl}</text>
               </g>
             ))}

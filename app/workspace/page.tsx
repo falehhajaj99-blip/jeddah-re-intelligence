@@ -13,7 +13,7 @@ export default async function Workspace() {
   ];
   return (
     <>
-      <header><div className="eyebrow">{ar ? 'مساحة عمل المؤسسة' : 'Institutional workspace'}</div><h1>{ar ? 'فريقك وفرصك المحفوظة' : 'Your team and saved opportunities'}</h1></header>
+      <header><div className="eyebrow">{ar ? 'مساحة عمل الفريق' : 'Institutional workspace'}</div><h1>{ar ? 'فريقك والفرص التي حفظتها' : 'Your team and saved opportunities'}</h1></header>
       <WorkspaceClient ar={ar} districts={districts} />
       <section className="card"><h2>{ar ? 'الاشتراكات (فرضيات تسعير قيد الاختبار)' : 'Plans (pricing hypotheses, not yet validated)'}</h2>
         <div className="grid4">{plans.map(([n, p, d]) => <div key={n} className="kpi" style={{ border: '1px solid rgba(255,255,255,.1)', borderRadius: 10, padding: 14 }}><div className="l">{n}</div><div className="v" style={{ fontSize: 20 }}>{p}</div><div className="note">{d}</div></div>)}</div>

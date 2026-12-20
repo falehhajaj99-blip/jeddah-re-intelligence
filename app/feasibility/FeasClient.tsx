@@ -26,7 +26,7 @@ export default function FeasClient({ init, ar, district }: { init: Inputs; ar: b
   return (
     <>
       <header style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
-        <div><div className="eyebrow">{ar ? 'الجدوى المالية' : 'Financial feasibility'}</div><h1>{ar ? `تطوير سكني${district ? ` · ${district}` : ''}` : `Residential development${district ? ` · ${district}` : ''}`}</h1><p className="sub">{ar ? 'تحليل أولي. غيّر أي افتراض وتتحدث النتائج فوراً.' : 'Preliminary analysis. Change any assumption and every result updates.'}</p></div>
+        <div><div className="eyebrow">{ar ? 'دراسة الجدوى' : 'Financial feasibility'}</div><h1>{ar ? `جدوى مشروع تطوير سكني${district ? ` · ${district}` : ''}` : `Residential development${district ? ` · ${district}` : ''}`}</h1><p className="sub">{ar ? 'تحليل أولي. غيّر أي افتراض وتتحدث النتائج فوراً.' : 'Preliminary analysis. Change any assumption and every result updates.'}</p></div>
         <div className="seg" role="group" aria-label="Scenario">{S.map(([k, l]) => <button key={k} aria-pressed={sc === k} onClick={() => setSc(k)}>{l}</button>)}</div>
       </header>
       <div className="row">

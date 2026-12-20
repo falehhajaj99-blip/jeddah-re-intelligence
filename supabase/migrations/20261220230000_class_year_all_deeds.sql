@@ -1,0 +1,6 @@
+-- market_overview(): class_year deals and value now count ALL registered deeds (matching the dashboard totals);
+-- the median SAR/m² in class_year still uses only deeds valid for pricing. Applied live by replacing the cy CTE:
+--   select left(quarter,4) y, property_class cls, count(*) deals, sum(price_sar) value_sar,
+--     round((percentile_cont(0.5) within group (order by price_per_m2) filter (where is_valid_for_pricing))::numeric) median,
+--     count(distinct quarter) nq
+--   from deeds group by 1,2

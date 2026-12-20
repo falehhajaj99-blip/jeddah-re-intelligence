@@ -27,7 +27,7 @@ export default async function Analyst({ searchParams }: { searchParams: Promise<
 
   return (
     <>
-      <header><div className="eyebrow">{T('المحلل الاستثماري', 'AI investment analyst')}</div><h1>{T('اسأل السوق واحصل على إجابات بمصادرها', 'Ask the market, get answers with sources')}</h1>
+      <header><div className="eyebrow">{T('اسأل المحلل', 'AI investment analyst')}</div><h1>{T('اسأل عن السوق، واحصل على إجابة موثّقة بمصادرها', 'Ask the market, get answers with sources')}</h1>
         <p className="sub">{T('كل إجابة هنا ناتجة عن استعلام مباشر لقاعدة البيانات. الأسئلة الحرة بالذكاء الاصطناعي تُفعَّل عند ربط مفتاح نموذج اللغة.', 'Every answer here comes from a live database query. Free-text questions switch on when a language-model API key is connected.')}</p></header>
       <div className="seg" role="group">
         <Link href="/analyst?q=compare" aria-current={mode === 'compare'}>{T('قارن بين ثلاثة أحياء', 'Compare three districts')}</Link>
