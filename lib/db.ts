@@ -15,8 +15,9 @@ export async function q<T>(path: string, revalidate = 3600): Promise<T> {
 
 export type CityQuarter = { quarter: string; deals: number; value_sar: number; median_ppsm: number; inst_deals: number; inst_value_sar: number | null };
 export type DistrictScore = {
-  id: number; name_ar: string; name_en: string | null; deals25: number; val25: number; med25: number; med24: number;
-  dpq25: number; dpq24: number; price_mom: number; activity_chg: number; p_mom: number; p_liq: number; p_act: number;
+  id: number; name_ar: string; name_en: string | null;
+  deals_cur: number; val_cur: number; med_cur: number; med_prev: number; deals_prev: number; val_prev: number;
+  dpq_cur: number; dpq_prev: number; price_mom: number; activity_chg: number; p_mom: number; p_liq: number; p_act: number;
 };
 export type Deed = {
   ref: string; deal_date: string; property_class: string; property_type: string | null; area_m2: number; price_sar: number;
@@ -28,7 +29,16 @@ export type Dataset = { id: string; name_en: string; name_ar: string | null; sou
 export type IngestRun = { id: number; source_file: string; rows_read: number | null; rows_loaded: number | null; rows_flagged: number | null; status: string; message: string | null; run_at: string };
 
 export const cityQuarters = () => q<CityQuarter[]>('city_quarter_stats?select=*&order=quarter');
-export const districtScores = () => q<DistrictScore[]>('district_scores_2025?select=*&order=val25.desc');
+export const districtScores = () => q<DistrictScore[]>('district_scores?select=*&order=val_cur.desc');
+
+// Rolling periods worked out in the database from whatever is loaded: latest 4 quarters vs the 4 before.
+export type DataStatus = {
+  latest_quarter: string; latest_date: string; first_quarter: string;
+  cur_from: string; cur_to: string; prev_from: string; prev_to: string;
+  cur_quarters: string[]; prev_quarters: string[]; missing: string[]; cur_from_date: string;
+  sources: { id: string; grade: string; from: string; to: string }[];
+};
+export const dataStatus = () => q<DataStatus>('rpc/data_status');
 
 export type DistrictRef = { id: number; name_ar: string; name_en: string | null };
 export const allDistricts = () => q<DistrictRef[]>('districts?select=id,name_ar,name_en&order=name_ar', 86400);

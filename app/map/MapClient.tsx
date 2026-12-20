@@ -6,13 +6,13 @@ import { useSearchParams } from 'next/navigation';
 import type { Map as MLMap, MapMouseEvent, GeoJSONSource } from 'maplibre-gl';
 
 export type DistrictProps = {
-  id: number; ar: string; en: string; deals25: number | null; val25: number | null; med25: number | null; med24: number | null;
-  mom: number | null; dpq25: number | null; act: number | null; score: number | null;
+  id: number; ar: string; en: string; deals: number | null; val: number | null; med: number | null; med_prev: number | null;
+  mom: number | null; dpq: number | null; act: number | null; score: number | null;
 };
 type Geom = { type: 'Polygon' | 'MultiPolygon'; coordinates: number[][][] | number[][][][] };
 export type DistrictFC = { type: 'FeatureCollection'; features: { type: 'Feature'; id: number; geometry: Geom; properties: DistrictProps }[] };
 
-type Metric = 'med25' | 'mom' | 'dpq25' | 'act' | 'score';
+type Metric = 'med' | 'mom' | 'dpq' | 'act' | 'score';
 type Base = 'sat' | 'satl' | 'light';
 const SEQ = ['#FFF1A8', '#FDC35A', '#F5863A', '#D9452B', '#8E1B2E'];
 const DIV = ['#C0392B', '#F08A5D', '#F2EFE6', '#5FB3A8', '#0B6E6E'];
@@ -45,12 +45,12 @@ function quantileBreaks(vals: number[]): number[] {
   return b;
 }
 
-export default function MapClient({ fc, ar }: { fc: DistrictFC; ar: boolean }) {
+export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC; ar: boolean; cur: string; prev: string }) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const hoverId = useRef<number | null>(null);
   const [ready, setReady] = useState(false);
-  const [metric, setMetric] = useState<Metric>('med25');
+  const [metric, setMetric] = useState<Metric>('med');
   const [base, setBase] = useState<Base>('satl');
   const [opacity, setOpacity] = useState(0.6);
   const [threeD, setThreeD] = useState(false);
@@ -67,9 +67,9 @@ export default function MapClient({ fc, ar }: { fc: DistrictFC; ar: boolean }) {
   const name = (p: DistrictProps) => (ar ? p.ar : p.en);
 
   const M: { k: Metric; l: string; div: boolean; fmt: (p: DistrictProps) => string }[] = [
-    { k: 'med25', l: ar ? 'الوسيط ر.س/م²' : 'Median SAR/m²', div: false, fmt: (p) => n0(p.med25) },
+    { k: 'med', l: ar ? 'الوسيط ر.س/م²' : 'Median SAR/m²', div: false, fmt: (p) => n0(p.med) },
     { k: 'mom', l: ar ? 'تغير السعر' : 'Price change', div: true, fmt: (p) => pc(p.mom) },
-    { k: 'dpq25', l: ar ? 'السيولة' : 'Liquidity', div: false, fmt: (p) => (p.dpq25 == null ? '–' : `${p.dpq25} ${ar ? 'صفقة/ربع' : 'deals/qtr'}`) },
+    { k: 'dpq', l: ar ? 'السيولة' : 'Liquidity', div: false, fmt: (p) => (p.dpq == null ? '–' : `${p.dpq} ${ar ? 'صفقة/ربع' : 'deals/qtr'}`) },
     { k: 'act', l: ar ? 'تغير النشاط' : 'Activity change', div: true, fmt: (p) => pc(p.act) },
     { k: 'score', l: ar ? 'درجة الفرصة' : 'Opportunity score', div: false, fmt: (p) => (p.score == null ? '–' : String(p.score)) },
   ];
@@ -111,7 +111,7 @@ export default function MapClient({ fc, ar }: { fc: DistrictFC; ar: boolean }) {
             { id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-saturation': 0.1, 'raster-contrast': 0.08 } },
             { id: 'light', type: 'raster', source: 'light', layout: { visibility: 'none' } },
             { id: 'fill', type: 'fill', source: 'd', paint: { 'fill-color': '#8A94A3', 'fill-opacity': 0.6 } },
-            { id: 'ext', type: 'fill-extrusion', source: 'd', layout: { visibility: 'none' }, paint: { 'fill-extrusion-color': '#8A94A3', 'fill-extrusion-opacity': 0.85, 'fill-extrusion-height': ['*', ['coalesce', ['get', 'deals25'], 0], 6] } },
+            { id: 'ext', type: 'fill-extrusion', source: 'd', layout: { visibility: 'none' }, paint: { 'fill-extrusion-color': '#8A94A3', 'fill-extrusion-opacity': 0.85, 'fill-extrusion-height': ['*', ['coalesce', ['get', 'deals'], 0], 6] } },
             { id: 'line', type: 'line', source: 'd', paint: { 'line-color': '#FFFFFF', 'line-opacity': 0.55, 'line-width': 0.8 } },
             { id: 'roads', type: 'raster', source: 'roads', paint: { 'raster-opacity': 0.7 } },
             { id: 'lbl', type: 'raster', source: 'lbl' },
@@ -265,14 +265,14 @@ export default function MapClient({ fc, ar }: { fc: DistrictFC; ar: boolean }) {
             <label className="opt">{ar ? 'شفافية الألوان' : 'Colour opacity'} <span className="num">{Math.round(opacity * 100)}%</span>
               <input type="range" min={0.15} max={0.9} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} />
             </label>
-            <label className="opt chk"><input type="checkbox" checked={threeD} onChange={(e) => setThreeD(e.target.checked)} />{ar ? 'عرض ثلاثي الأبعاد (الارتفاع = صفقات 2025)' : '3D view (height = 2025 deals)'}</label>
+            <label className="opt chk"><input type="checkbox" checked={threeD} onChange={(e) => setThreeD(e.target.checked)} />{ar ? `عرض ثلاثي الأبعاد (الارتفاع = صفقات ${P})` : `3D view (height = deals, ${P})`}</label>
           </div>
         )}
       </div>
 
       {/* legend */}
       <div className="mlegend">
-        <div className="lt">{cur.l}<span>{cur.div ? (ar ? '2025 مقابل 2024' : '2025 vs 2024') : '2025'}</span></div>
+        <div className="lt">{cur.l}<span>{cur.div ? (ar ? `${P} مقابل ${PP}` : `${P} vs ${PP}`) : P}</span></div>
         <div className="lbar" dir="ltr">{ramp.map((c) => <i key={c} style={{ background: c }} />)}</div>
         <div className="lticks" dir="ltr">{breaks.map((b, i) => <span key={i} style={{ left: `${(i + 1) * 20}%` }}>{cur.div ? pc(b) : n0(b)}</span>)}</div>
         <div className="lnone"><i />{ar ? 'لا صفقات كافية' : 'Not enough deals'}</div>
@@ -282,7 +282,7 @@ export default function MapClient({ fc, ar }: { fc: DistrictFC; ar: boolean }) {
         <div className="maptip" style={{ left: tip.x + 14, top: tip.y + 14 }}>
           <b>{name(tip.p)}</b>
           <span>{cur.l}: <span className="num">{cur.fmt(tip.p)}</span></span>
-          <span className="muted">{ar ? 'صفقات 2025' : '2025 deals'}: {n0(tip.p.deals25)}</span>
+          <span className="muted">{ar ? `صفقات ${P}` : `Deals, ${P}`}: {n0(tip.p.deals)}</span>
         </div>
       )}
       {!ready && <div className="maploading"><span className="spin" />{ar ? 'جارٍ تحميل صور الأقمار الصناعية…' : 'Loading satellite imagery…'}</div>}
@@ -301,10 +301,10 @@ export default function MapClient({ fc, ar }: { fc: DistrictFC; ar: boolean }) {
                 <button className="x" onClick={close} aria-label={ar ? 'إغلاق' : 'Close'}>×</button>
               </div>
               <div className="kgrid">
-                <div className="k"><div className="l">{ar ? 'الوسيط 2025' : 'Median 2025'}</div><div className="v">{n0(s.med25)}</div><div className="u">{ar ? 'ر.س/م²' : 'SAR/m²'}</div></div>
-                <div className="k"><div className="l">{ar ? 'مقابل 2024' : 'vs 2024'}</div><div className={`v ${(s.mom ?? 0) >= 0 ? 'pos' : 'neg'}`}><bdi dir="ltr">{pc(s.mom)}</bdi></div></div>
-                <div className="k"><div className="l">{ar ? 'صفقات 2025' : 'Deals 2025'}</div><div className="v">{n0(s.deals25)}</div></div>
-                <div className="k"><div className="l">{ar ? 'القيمة 2025' : 'Value 2025'}</div><div className="v">{mn(s.val25)}</div><div className="u">{ar ? 'ر.س' : 'SAR'}</div></div>
+                <div className="k"><div className="l">{ar ? `الوسيط، ${P}` : `Median, ${P}`}</div><div className="v">{n0(s.med)}</div><div className="u">{ar ? 'ر.س/م²' : 'SAR/m²'}</div></div>
+                <div className="k"><div className="l">{ar ? `مقابل ${PP}` : `vs ${PP}`}</div><div className={`v ${(s.mom ?? 0) >= 0 ? 'pos' : 'neg'}`}><bdi dir="ltr">{pc(s.mom)}</bdi></div></div>
+                <div className="k"><div className="l">{ar ? `الصفقات، ${P}` : `Deals, ${P}`}</div><div className="v">{n0(s.deals)}</div></div>
+                <div className="k"><div className="l">{ar ? `القيمة، ${P}` : `Value, ${P}`}</div><div className="v">{mn(s.val)}</div><div className="u">{ar ? 'ر.س' : 'SAR'}</div></div>
                 <div className="k"><div className="l">{ar ? 'تغير النشاط' : 'Activity'}</div><div className={`v ${(s.act ?? 0) >= 0 ? 'pos' : 'neg'}`}><bdi dir="ltr">{pc(s.act)}</bdi></div></div>
                 <div className="k"><div className="l">{ar ? 'درجة الفرصة' : 'Score'}</div><div className="v">{s.score ?? '–'}</div><div className="u">/ 100</div></div>
               </div>
@@ -325,7 +325,7 @@ export default function MapClient({ fc, ar }: { fc: DistrictFC; ar: boolean }) {
               <div className="mact">
                 <Link className="btn" href={`/transactions?district=${s.id}`}>{ar ? 'الصفقات المقارنة' : 'Comparables'}</Link>
                 <Link className="btn ghost" href={`/opportunities?d=${s.id}`}>{ar ? 'تفاصيل الدرجة' : 'Score detail'}</Link>
-                {s.med25 != null && <Link className="btn ghost" href={`/feasibility?land=${s.med25}&d=${s.id}`}>{ar ? 'دراسة جدوى' : 'Feasibility'}</Link>}
+                {s.med != null && <Link className="btn ghost" href={`/feasibility?land=${s.med}&d=${s.id}`}>{ar ? 'دراسة جدوى' : 'Feasibility'}</Link>}
               </div>
               <p className="note">{s.score == null
                 ? (ar ? 'الحي خارج أعلى 60 حياً قيمة، لذا لا تُحسب له درجة.' : 'Outside the top 60 districts by value, so no score is computed.')

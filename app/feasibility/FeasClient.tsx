@@ -35,7 +35,7 @@ export default function FeasClient({ init, ar, district }: { init: Inputs; ar: b
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             {fields.map(([k, l, step]) => <label key={k} className="f">{l}<input type="number" step={step} value={p[k]} onChange={(e) => setP({ ...p, [k]: Number(e.target.value) || 0 })} style={{ fontFamily: 'IBM Plex Mono, monospace' }} /></label>)}
           </div>
-          <p className="note" style={{ background: '#F7F6F2', padding: 10, borderRadius: 8 }}>{ar ? 'سعر الأرض الافتراضي من وسيط صفقات الحي في 2025 (وزارة العدل، درجة A). معامل البناء والتكاليف وسعر البيع والتمويل افتراضات توضيحية (درجة D) حتى ترخيص بيانات الأنظمة والتكاليف.' : 'Default land price is the district’s 2025 median from MoJ deeds (Grade A). FAR, costs, sale price and finance are illustrative (Grade D) until zoning and cost data are licensed.'}</p>
+          <p className="note" style={{ background: '#F7F6F2', padding: 10, borderRadius: 8 }}>{ar ? 'سعر الأرض الافتراضي من وسيط صفقات الحي في آخر 12 شهراً متاحة (وزارة العدل). معامل البناء والتكاليف وسعر البيع والتمويل افتراضات توضيحية (درجة D) حتى ترخيص بيانات الأنظمة والتكاليف.' : 'Default land price is the district’s median over the latest 12 months available, from MoJ deeds. FAR, costs, sale price and finance are illustrative (Grade D) until zoning and cost data are licensed.'}</p>
         </section>
         <section style={{ flex: '999 1 520px', display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
           <div className="grid4" style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>

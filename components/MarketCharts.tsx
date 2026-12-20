@@ -3,13 +3,13 @@ import { useState } from 'react';
 import Link from 'next/link';
 
 export type Overview = {
-  from: string; quarters: string[]; n: number;
+  from: string; quarters: string[]; n: number; year_quarters: Record<string, string[]>;
   class_year: { y: string; cls: string; deals: number; value_sar: number; median: number }[];
   ppsm_bands: { b: number; lbl: string; cls: string; deals: number }[];
   value_bands: { b: number; lbl: string; deals: number; value_sar: number }[];
   area_bands: { b: number; lbl: string; deals: number; median: number }[];
 };
-export type Mover = { id: number; name: string; med24: number; med25: number; deals25: number };
+export type Mover = { id: number; name: string; med_prev: number; med_cur: number; deals_cur: number };
 
 const C: Record<string, string> = { residential: '#0B6E6E', commercial: '#C27A1A', agricultural: '#7D8F5B' };
 const n0 = (v: number) => Math.round(v).toLocaleString('en-US');
@@ -20,11 +20,11 @@ function Readout({ text, hint }: { text: string | null; hint: string }) {
   return <div className="note" style={{ minHeight: 20, margin: 0 }}>{text ?? hint}</div>;
 }
 
-export default function MarketCharts({ o, movers, ar }: { o: Overview; movers: Mover[]; ar: boolean }) {
+export default function MarketCharts({ o, movers, ar, cur, prev }: { o: Overview; movers: Mover[]; ar: boolean; cur: string; prev: string }) {
   const T = (a: string, e: string) => (ar ? a : e);
   const clsName: Record<string, string> = { residential: T('سكني', 'Residential'), commercial: T('تجاري', 'Commercial'), agricultural: T('زراعي', 'Agricultural') };
   const hint = T('مرّر أو اضغط على أي عمود لعرض الأرقام', 'Hover or tap any bar for the figures');
-  const period = `${o.quarters[0]} → ${o.quarters.at(-1)}, ${o.quarters.length} ${ar ? 'أرباع' : 'quarters'}`;
+  const period = `${cur} · ${n0(o.n)} ${T('صفقة', 'deals')}`;
 
   // A. class mix by year
   const [mixK, setMixK] = useState<'deals' | 'value_sar'>('value_sar');
@@ -61,7 +61,7 @@ export default function MarketCharts({ o, movers, ar }: { o: Overview; movers: M
 
   // E. movers
   const [hE, setHE] = useState<number | null>(null);
-  const mv = movers.map((m) => ({ ...m, chg: m.med25 / m.med24 - 1 })).filter((m) => isFinite(m.chg)).sort((a, b) => b.chg - a.chg);
+  const mv = movers.map((m) => ({ ...m, chg: m.med_cur / m.med_prev - 1 })).filter((m) => isFinite(m.chg)).sort((a, b) => b.chg - a.chg);
   const shown = [...mv.slice(0, 7), ...mv.slice(-7)];
   const maxE = Math.max(...shown.map((m) => Math.abs(m.chg)));
   const up = mv.filter((m) => m.chg > 0).length;
@@ -88,18 +88,18 @@ export default function MarketCharts({ o, movers, ar }: { o: Overview; movers: M
                     const h = (r[mixK] / tot) * H; const yy = H - acc - h; acc += h;
                     return <rect key={c} className="cbar grow" x={i * bwA + bwA * 0.18} y={yy} width={bwA * 0.64} height={Math.max(h, 0.5)} fill={C[c]} opacity={hA && hA !== y ? 0.45 : 1} style={{ animationDelay: `${i * 0.06}s` }} />;
                   })}
-                  <text x={i * bwA + bwA / 2} y={H + 16} fontSize="11" textAnchor="middle" fill="#5B6573">{y}{y === '2025' ? '*' : y === '2026' ? '†' : ''}</text>
+                  <text x={i * bwA + bwA / 2} y={H + 16} fontSize="11" textAnchor="middle" fill="#5B6573">{y}{(o.year_quarters[y]?.length ?? 4) < 4 ? '*' : ''}</text>
                 </g>
               );
             })}
           </svg>
           <Readout hint={hint} text={hA ? `${hA}: ` + yr(hA).map((r) => `${clsName[r.cls]} ${p1(r[mixK] / yr(hA).reduce((s, x) => s + x[mixK], 0))} (${mixK === 'deals' ? n0(r.deals) : (r.value_sar / 1e9).toFixed(1) + T(' مليار', 'bn')}، ${T('وسيط', 'median')} ${n0(r.median)})`).join(' · ') : null} />
-          <p className="note">{T('* 2025 ثلاثة أرباع (ملف الربع الثاني مرفوض). † 2026 الربع الأول فقط. الوسيط بالريال لكل م².', '* 2025 is three quarters (Q2 file rejected). † 2026 is Q1 only. Median in SAR/m².')}</p>
+          <p className="note">{T('* سنة غير مكتملة: ', '* Incomplete year: ')}{years.filter((y) => (o.year_quarters[y]?.length ?? 4) < 4).map((y) => `${y} (${o.year_quarters[y].length} ${T('أرباع', 'quarters')})`).join(T('، ', ', '))}. {T('النسب تبقى صحيحة لأنها حصص داخل السنة. الوسيط بالريال لكل م².', 'Shares stay valid because they are within each year. Median in SAR/m².')}</p>
         </section>
 
         <section className="card ch">
           <h2>{T('توزيع أسعار المتر', 'Where prices per m² fall')}</h2>
-          <div className="legend">{classes.map((c) => <span key={c}><i style={{ background: C[c] }} />{clsName[c]}</span>)}<span><bdi dir="ltr">{period}</bdi></span></div>
+          <div className="legend">{classes.map((c) => <span key={c}><i style={{ background: C[c] }} />{clsName[c]}</span>)}<span>{period}</span></div>
           <svg viewBox={`0 0 ${W} ${H + 22}`} style={{ direction: 'ltr' }} onMouseLeave={() => setHB(null)}>
             {bands.map((b, i) => {
               let acc = 0;
@@ -122,7 +122,7 @@ export default function MarketCharts({ o, movers, ar }: { o: Overview; movers: M
 
         <section className="card ch">
           <h2>{T('حجم الصفقة: حصة العدد مقابل حصة القيمة', 'Deal size: share of deals vs share of value')}</h2>
-          <div className="legend"><span><i style={{ background: '#9CCBC5' }} />{T('نسبة من عدد الصفقات', 'Share of deals')}</span><span><i style={{ background: '#0E1A2B' }} />{T('نسبة من القيمة', 'Share of value')}</span></div>
+          <div className="legend"><span><i style={{ background: '#9CCBC5' }} />{T('نسبة من عدد الصفقات', 'Share of deals')}</span><span><i style={{ background: '#0E1A2B' }} />{T('نسبة من القيمة', 'Share of value')}</span><span>{period}</span></div>
           <svg viewBox={`0 0 ${W} ${o.value_bands.length * 30}`} style={{ direction: 'ltr' }} onMouseLeave={() => setHC(null)}>
             {o.value_bands.map((r, i) => {
               const y = i * 30; const L = 70, w = W - L - 60;
@@ -143,7 +143,7 @@ export default function MarketCharts({ o, movers, ar }: { o: Overview; movers: M
 
         <section className="card ch">
           <h2>{T('المساحة مقابل سعر المتر', 'Plot size vs price per m²')}</h2>
-          <div className="legend"><span><i style={{ background: '#C9C4B8' }} />{T('عدد الصفقات', 'Deals')}</span><span><i style={{ background: '#0B6E6E', borderRadius: 99 }} />{T('الوسيط ر.س/م²', 'Median SAR/m²')}</span><span><bdi dir="ltr">{period}</bdi></span></div>
+          <div className="legend"><span><i style={{ background: '#C9C4B8' }} />{T('عدد الصفقات', 'Deals')}</span><span><i style={{ background: '#0B6E6E', borderRadius: 99 }} />{T('الوسيط ر.س/م²', 'Median SAR/m²')}</span><span>{period}</span></div>
           <svg viewBox={`0 0 ${W} ${H + 22}`} style={{ direction: 'ltr' }} onMouseLeave={() => setHD(null)}>
             {o.area_bands.map((r, i) => (
               <g key={r.b} onMouseEnter={() => setHD(r.b)} onClick={() => setHD(r.b)}>
@@ -161,7 +161,7 @@ export default function MarketCharts({ o, movers, ar }: { o: Overview; movers: M
       </div>
 
       <section className="card ch">
-        <h2>{T('أكثر الأحياء ارتفاعاً وانخفاضاً في سعر المتر، 2025 مقابل 2024', 'Biggest risers and fallers in price per m², 2025 vs 2024')}</h2>
+        <h2>{T(`أكثر الأحياء ارتفاعاً وانخفاضاً في سعر المتر، ${cur} مقابل ${prev}`, `Biggest risers and fallers in price per m², ${cur} vs ${prev}`)}</h2>
         <svg viewBox={`0 0 760 ${shown.length * 24 + 6}`} style={{ direction: 'ltr', maxWidth: 860, margin: '0 auto' }} onMouseLeave={() => setHE(null)}>
           <line x1={380} x2={380} y1={0} y2={shown.length * 24 + 6} stroke="#C9C4B8" />
           {shown.map((m, i) => {
@@ -176,8 +176,8 @@ export default function MarketCharts({ o, movers, ar }: { o: Overview; movers: M
             );
           })}
         </svg>
-        <Readout hint={hint} text={hE != null ? (() => { const m = mv.find((x) => x.id === hE)!; return `${m.name}: ${n0(m.med24)} → ${n0(m.med25)} ${T('ر.س/م²', 'SAR/m²')} (${sg(m.chg)})، ${n0(m.deals25)} ${T('صفقة في 2025', 'deals in 2025')}`; })() : null} />
-        <p className="note">{T(`${up} من ${mv.length} حياً ارتفع وسيطها. يشمل فقط الأحياء التي لها 40 صفقة أو أكثر في 2025. التغير في الوسيط قد يعكس اختلاف نوع العقارات المباعة وليس السعر فقط.`, `${up} of ${mv.length} districts saw their median rise. Only districts with 40+ deals in 2025. A change in the median can reflect a different mix of properties sold, not only price.`)} <Link href="/map">{T('عرض على الخريطة', 'Open the map')}</Link></p>
+        <Readout hint={hint} text={hE != null ? (() => { const m = mv.find((x) => x.id === hE)!; return `${m.name}: ${n0(m.med_prev)} → ${n0(m.med_cur)} ${T('ر.س/م²', 'SAR/m²')} (${sg(m.chg)})، ${n0(m.deals_cur)} ${T(`صفقة في ${cur}`, `deals in ${cur}`)}`; })() : null} />
+        <p className="note">{T(`${up} من ${mv.length} حياً ارتفع وسيطها. يشمل فقط الأحياء التي لها 40 صفقة أو أكثر في ${cur}. التغير في الوسيط قد يعكس اختلاف نوع العقارات المباعة وليس السعر فقط.`, `${up} of ${mv.length} districts saw their median rise. Only districts with 40+ deals in ${cur}. A change in the median can reflect a different mix of properties sold, not only price.`)} <Link href="/map">{T('عرض على الخريطة', 'Open the map')}</Link></p>
       </section>
     </>
   );

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { allDistricts, deedQuery, priceTrend, q, qCount, type Deed, type DeedFilter, type TrendRow } from '@/lib/db';
+import { allDistricts, dataStatus, deedQuery, priceTrend, q, qCount, type Deed, type DeedFilter, type TrendRow } from '@/lib/db';
 import PriceTrend from '@/components/PriceTrend';
 import { getLang, dname } from '@/lib/i18n';
 import FilterBar from './FilterBar';
@@ -10,7 +10,8 @@ export const revalidate = 3600;
 
 export default async function Transactions({ searchParams }: { searchParams: Promise<DeedFilter> }) {
   const f = await searchParams; const lang = await getLang(); const ar = lang === 'ar';
-  const from = f.from ?? '2025-01-01';
+  const st = await dataStatus();
+  const from = f.from ?? st.cur_from_date;
   const cur: Record<string, string> = Object.fromEntries(Object.entries({ ...f, from }).filter(([, v]) => typeof v === 'string' && v)) as Record<string, string>;
   const [districts, rows, last, total, valid, trend] = await Promise.all([
     allDistricts(), q<Deed[]>(deedQuery(cur)), q<{ deal_date: string }[]>('deeds?select=deal_date&order=deal_date.desc&limit=1'),
@@ -20,7 +21,7 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
   ]);
   const init = cur;
   const ppsm = valid.map((r) => Number(r.price_per_m2)).filter((x) => x > 0);
-  const dataEnd = last[0]?.deal_date ?? '2026-03-31';
+  const dataEnd = last[0]?.deal_date ?? st.latest_date;
 
   // active filters as removable chips, and (when nothing matches) how many deals each removal would bring back
   const dmap = new Map(districts.map((d) => [String(d.id), d]));
@@ -54,7 +55,7 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
   return (
     <>
       <header><div className="eyebrow">{L.eb}</div><h1>{L.h}</h1><p className="sub">{L.sub}</p></header>
-      <FilterBar districts={districts.filter((d) => d.name_ar !== 'أخرى')} init={init} ar={ar} dataEnd={dataEnd} />
+      <FilterBar districts={districts.filter((d) => d.name_ar !== 'أخرى')} init={init} ar={ar} dataEnd={dataEnd} defaultFrom={st.cur_from_date} />
       <div className="activef">
         <span className="note">{ar ? 'الفلاتر الحالية:' : 'Active filters:'}</span>
         {chips.map((c) => <Link key={c.label} className="chip" href={href(c.drop, c.extra)} scroll={false} title={ar ? 'إزالة' : 'Remove'}><bdi>{c.label}</bdi><span aria-hidden="true">×</span></Link>)}
@@ -77,7 +78,7 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
         <div className="card kpi"><span className="l">{L.iqr}</span><span className="v" style={{ fontSize: 20 }}><bdi dir="ltr">{n0(quantile(ppsm, 0.25))} – {n0(quantile(ppsm, 0.75))}</bdi></span></div>
         <div className="card kpi"><span className="l">{L.csv}</span><a className="btn ghost" href={`/api/deeds?${qs}`} style={{ alignSelf: 'flex-start' }}>↓ CSV</a><span className="note">{ar ? 'حتى 5,000 صفقة بالفلاتر الحالية' : 'Up to 5,000 deeds with current filters'}</span></div>
       </div>
-      <PriceTrend data={trend} ar={ar} from={cur.from} to={cur.to} title={(ar ? 'اتجاه سعر المتر: ' : 'Price per m² trend: ') + (chips.length > 1 ? chips.slice(0, -1).map((c) => c.label).join(' · ') : (ar ? 'كل جدة' : 'all Jeddah'))} />
+      <PriceTrend data={trend} ar={ar} missing={st.missing} from={cur.from} to={cur.to} title={(ar ? 'اتجاه سعر المتر: ' : 'Price per m² trend: ') + (chips.length > 1 ? chips.slice(0, -1).map((c) => c.label).join(' · ') : (ar ? 'كل جدة' : 'all Jeddah'))} />
       <section className="card">
         <p className="note" style={{ margin: 0 }}>{ar ? 'اضغط على أي صفقة لعرض تفاصيلها ومقارنتها بالصفقات المشابهة وموقع الحي.' : 'Tap any deal to see its details, how it compares with similar deals, and where the district is.'}</p>
         <DealsTable rows={rows} ar={ar} />

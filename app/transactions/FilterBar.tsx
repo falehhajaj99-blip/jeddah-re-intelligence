@@ -10,7 +10,7 @@ type F = Record<string, string>;
 const keyOf = (o: F) => JSON.stringify(Object.entries(o).filter(([, v]) => v).sort());
 const norm = (s: string) => s.toLowerCase().replace(/^حي\s+/, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
 
-export default function FilterBar({ districts, init, ar, dataEnd }: { districts: D[]; init: F; ar: boolean; dataEnd: string }) {
+export default function FilterBar({ districts, init, ar, dataEnd, defaultFrom }: { districts: D[]; init: F; ar: boolean; dataEnd: string; defaultFrom: string }) {
   const router = useRouter(); const path = usePathname();
   const [f, setF] = useState<F>(init);
   const [qtext, setQtext] = useState('');
@@ -56,10 +56,10 @@ export default function FilterBar({ districts, init, ar, dataEnd }: { districts:
   const back = (months: number) => { const d = new Date(end); d.setMonth(d.getMonth() - months); return d.toISOString().slice(0, 10); };
   const datePresets: [string, string, string][] = [
     [T('آخر 3 أشهر', 'Last 3 months'), back(3), ''], [T('آخر 12 شهراً', 'Last 12 months'), back(12), ''],
-    ['2026', '2026-01-01', '2026-12-31'], ['2025', '2025-01-01', '2025-12-31'], ['2024', '2024-01-01', '2024-12-31'], [T('الكل', 'All'), '2021-01-01', ''],
+    ...[0, 1, 2].map((k): [string, string, string] => { const y = String(end.getFullYear() - k); return [y, `${y}-01-01`, `${y}-12-31`]; }), [T('الكل', 'All'), '2021-01-01', ''],
   ];
   const areaPresets: [string, string, string][] = [['< 500', '', '500'], ['500–1,000', '500', '1000'], ['1,000–5,000', '1000', '5000'], ['5,000–20,000', '5000', '20000'], ['20,000+', '20000', '']];
-  const active = Object.entries(f).filter(([k, v]) => v && k !== 'from').length + (f.from && f.from !== '2025-01-01' ? 1 : 0);
+  const active = Object.entries(f).filter(([k, v]) => v && k !== 'from').length + (f.from && f.from !== defaultFrom ? 1 : 0);
   const types = (f.type ?? '').split(',').filter(Boolean);
   const typeEn: Record<string, string> = { 'قطعة أرض': 'Land plot', 'شقة': 'Apartment', 'فيلا': 'Villa', 'بيت': 'House', 'معرض/محل': 'Shop / showroom', 'مركز تجاري': 'Shopping centre', 'مرفق': 'Facility', 'أرض زراعية': 'Farmland' };
   const togT = (t: string) => {
@@ -163,7 +163,7 @@ export default function FilterBar({ districts, init, ar, dataEnd }: { districts:
 
       <div className="fbot">
         <button type="button" className="btn ghost" onClick={() => setMore((v) => !v)} aria-expanded={more}>{more ? T('فلاتر أقل', 'Fewer filters') : T('فلاتر أكثر: السعر، القيمة، رقم الصك', 'More filters: price, value, deed no.')}</button>
-        {active > 0 && <button type="button" className="btn ghost" onClick={() => { setF({ from: '2025-01-01' }); setQtext(''); }}>{T('مسح الكل', 'Clear all')} ({active})</button>}
+        {active > 0 && <button type="button" className="btn ghost" onClick={() => { setF({ from: defaultFrom }); setQtext(''); }}>{T('مسح الكل', 'Clear all')} ({active})</button>}
         <span className="fstatus">{pending ? <><span className="spin dark" />{T('جارٍ التحديث…', 'Updating…')}</> : T('تُطبَّق الفلاتر تلقائياً', 'Filters apply as you type')}</span>
       </div>
     </section>

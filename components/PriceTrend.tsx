@@ -9,7 +9,7 @@ const qOfDate = (d: string) => `${d.slice(0, 4)}-Q${Math.ceil(+d.slice(5, 7) / 3
 const MIN_DEALS = 5;
 
 type Pt = { q: string; r?: TrendRow };
-export default function PriceTrend({ data, ar, from, to, title }: { data: TrendRow[]; ar: boolean; from?: string; to?: string; title: string }) {
+export default function PriceTrend({ data, ar, from, to, title, missing = [] }: { data: TrendRow[]; ar: boolean; from?: string; to?: string; title: string; missing?: string[] }) {
   const T = (a: string, e: string) => (ar ? a : e);
   const [mode, setMode] = useState<'q' | 'y'>('q');
   const [hov, setHov] = useState<number | null>(null);
@@ -101,7 +101,7 @@ export default function PriceTrend({ data, ar, from, to, title }: { data: TrendR
                 <span>{mode === 'q' ? T('مقابل الربع السابق', 'vs prev. quarter') : T('مقابل السنة السابقة', 'vs prev. year')}: <bdi dir="ltr" className={cls(popOf(hov!))}>{pc(popOf(hov!))}</bdi></span>
                 {mode === 'q' && <span>{T('سنوي', 'Year on year')}: <bdi dir="ltr" className={cls(yoyOf(hov!))}>{pc(yoyOf(hov!))}</bdi></span>}
               </> : <span className="muted">{T(`أقل من ${MIN_DEALS} صفقات، لا يُرسم`, `Under ${MIN_DEALS} deals, not plotted`)}</span>}
-            </> : <span className="muted">{h.q === '2025-Q2' ? T('ملف الوزارة لهذا الربع مكرر من 2024 ومستبعد', 'MoJ file for this quarter duplicates 2024, excluded') : T('لا صفقات', 'No deals')}</span>}
+            </> : <span className="muted">{missing.includes(h.q) ? T('ملف الوزارة لهذا الربع غير صالح (مكرر من ربع سابق) فاستُبعد', 'The MoJ file for this quarter was unusable (it repeated an earlier quarter), so it is excluded') : T('لا صفقات', 'No deals')}</span>}
           </div>
         )}
       </div>

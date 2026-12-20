@@ -1,4 +1,5 @@
-import { districtScores } from '@/lib/db';
+import { dataStatus, districtScores } from '@/lib/db';
+import { period } from '@/lib/format';
 import { getLang } from '@/lib/i18n';
 import OppClient from './OppClient';
 
@@ -6,14 +7,15 @@ export const revalidate = 3600;
 
 export default async function Opportunities({ searchParams }: { searchParams: Promise<{ d?: string }> }) {
   const ar = (await getLang()) === 'ar'; const sp = await searchParams;
-  const data = await districtScores();
+  const [data, ds] = await Promise.all([districtScores(), dataStatus()]);
+  const grades = [...new Set(ds.sources.filter((s) => s.to >= ds.cur_from_date).map((s) => s.grade))].sort().join(' + ');
   return (
     <>
       <header style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
         <div><div className="eyebrow">{ar ? 'الفرص الاستثمارية' : 'Investment opportunities'}</div><h1>{ar ? 'درجات فرص الأحياء' : 'District opportunity scores'}</h1><p className="sub">{ar ? 'جاذبية نسبية من 0 إلى 100 بناءً على البيانات المتاحة. كل درجة تُظهر مدخلاتها ومصادرها.' : 'Relative attractiveness, 0 to 100, on available evidence. Every score opens to its inputs and sources.'}</p></div>
         <span className="pill wait">{ar ? 'الثقة: متوسطة · 3 من 7 أبعاد' : 'Confidence: medium · 3 of 7 dimensions'}</span>
       </header>
-      <OppClient data={data} ar={ar} initial={sp.d ? Number(sp.d) : undefined} />
+      <OppClient data={data} ar={ar} initial={sp.d ? Number(sp.d) : undefined} cur={period(ds.cur_from, ds.cur_to, ar)} prev={period(ds.prev_from, ds.prev_to, ar)} grade={grades} />
     </>
   );
 }

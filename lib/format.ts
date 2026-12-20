@@ -12,3 +12,7 @@ export const quantile = (xs: number[], p: number) => {
   const s = [...xs].sort((a, b) => a - b); const i = (s.length - 1) * p; const lo = Math.floor(i);
   return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo);
 };
+
+// "2026-Q3" -> "Q3 2026" / "ر3 2026"
+export const qName = (q: string, ar: boolean) => { const [y, n] = q.split('-Q'); return ar ? `ر${n} ${y}` : `Q${n} ${y}`; };
+export const period = (from: string, to: string, ar: boolean) => `${qName(from, ar)} – ${qName(to, ar)}`;
