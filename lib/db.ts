@@ -22,6 +22,7 @@ export type Deed = {
   ref: string; deal_date: string; property_class: string; property_type: string | null; area_m2: number; price_sar: number;
   price_per_m2: number | null; is_valid_for_pricing: boolean; quality_flag: string | null; source_file: string;
   districts: { name_ar: string; name_en: string | null } | null;
+  district_id: number | null; property_count: number | null; plan_no: string | null; plot_no: string | null;
 };
 export type Dataset = { id: string; name_en: string; name_ar: string | null; source: string; licence: string; grade: string; update_frequency: string | null; resolution: string | null; status: string; coverage_from: string | null; coverage_to: string | null; last_ingest: string | null };
 export type IngestRun = { id: number; source_file: string; rows_read: number | null; rows_loaded: number | null; rows_flagged: number | null; status: string; message: string | null; run_at: string };
@@ -32,18 +33,21 @@ export const districtScores = () => q<DistrictScore[]>('district_scores_2025?sel
 export type DistrictRef = { id: number; name_ar: string; name_en: string | null };
 export const allDistricts = () => q<DistrictRef[]>('districts?select=id,name_ar,name_en&order=name_ar', 86400);
 
-export type DeedFilter = { district?: string; cls?: string; min?: string; max?: string; from?: string; to?: string; pmin?: string; pmax?: string; vmin?: string; vmax?: string; ref?: string };
-export const FILTER_KEYS = ['district', 'cls', 'min', 'max', 'from', 'to', 'pmin', 'pmax', 'vmin', 'vmax', 'ref'] as const;
+export type DeedFilter = { district?: string; cls?: string; min?: string; max?: string; from?: string; to?: string; pmin?: string; pmax?: string; vmin?: string; vmax?: string; ref?: string; type?: string };
+export const PROPERTY_TYPES = ['قطعة أرض', 'شقة', 'فيلا', 'بيت', 'معرض/محل', 'مركز تجاري', 'مرفق', 'أرض زراعية'] as const;
+export const FILTER_KEYS = ['district', 'cls', 'min', 'max', 'from', 'to', 'pmin', 'pmax', 'vmin', 'vmax', 'ref', 'type'] as const;
 const num = (v?: string) => (v && /^\d+(\.\d+)?$/.test(v) ? v : null);
 export function deedQuery(f: DeedFilter, limit = 1000) {
   const p = new URLSearchParams();
-  p.set('select', 'ref,deal_date,property_class,property_type,area_m2,price_sar,price_per_m2,is_valid_for_pricing,quality_flag,source_file,districts(name_ar,name_en)');
+  p.set('select', 'ref,deal_date,property_class,property_type,area_m2,price_sar,price_per_m2,is_valid_for_pricing,quality_flag,source_file,district_id,property_count,plan_no,plot_no,districts(name_ar,name_en)');
   const ids = (f.district ?? '').split(',').filter((x) => /^\d+$/.test(x)).slice(0, 20);
   if (ids.length === 1) p.set('district_id', `eq.${ids[0]}`);
   else if (ids.length > 1) p.set('district_id', `in.(${ids.join(',')})`);
   const classes = (f.cls ?? '').split(',').filter((c) => /^(residential|commercial|agricultural)$/.test(c));
   if (classes.length === 1) p.set('property_class', `eq.${classes[0]}`);
   else if (classes.length > 1) p.set('property_class', `in.(${classes.join(',')})`);
+  const types = (f.type ?? '').split(',').filter((t) => (PROPERTY_TYPES as readonly string[]).includes(t));
+  if (types.length) p.set('property_type', `in.(${types.map((t) => `"${t}"`).join(',')})`);
   const and: string[] = [];
   const range = (col: string, lo?: string, hi?: string) => { if (num(lo)) and.push(`${col}.gte.${num(lo)}`); if (num(hi)) and.push(`${col}.lte.${num(hi)}`); };
   range('area_m2', f.min, f.max);
@@ -55,5 +59,5 @@ export function deedQuery(f: DeedFilter, limit = 1000) {
   if (f.ref && /^\d{3,20}$/.test(f.ref)) p.set('ref', `like.${f.ref}*`);
   p.set('order', 'deal_date.desc,ref.desc');
   p.set('limit', String(limit));
-  return `deeds?${p.toString()}`;
+  return `deeds?${p.toString().replace(/\+/g, "%20")}`;
 }

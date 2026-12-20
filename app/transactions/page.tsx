@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { allDistricts, deedQuery, q, type Deed, type DeedFilter } from '@/lib/db';
 import { getLang, dname } from '@/lib/i18n';
 import FilterBar from './FilterBar';
+import DealsTable from './DealsTable';
 import { n0, median, quantile } from '@/lib/format';
 
 export const revalidate = 3600;
@@ -27,15 +28,8 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
         <div className="card kpi"><span className="l">{L.csv}</span><a className="btn ghost" href={`/api/deeds?${qs}`} style={{ alignSelf: 'flex-start' }}>↓ CSV</a><span className="note">{ar ? 'حتى 5,000 صفقة بالفلاتر الحالية' : 'Up to 5,000 deeds with current filters'}</span></div>
       </div>
       <section className="card">
-        <div className="scroll">
-          <table className="t"><thead><tr><th>{L.ref}</th><th>{L.date}</th><th>{L.d}</th><th>{L.c}</th><th className="num">{L.area}</th><th className="num">{L.price}</th><th className="num">{L.p}</th></tr></thead>
-            <tbody>{rows.map((r) => (
-              <tr key={r.ref} style={r.is_valid_for_pricing ? undefined : { color: '#8A8F98' }} title={r.is_valid_for_pricing ? undefined : L.flag}>
-                <td style={{ fontFamily: 'IBM Plex Mono, monospace' }}>{r.ref}</td><td>{r.deal_date}</td><td>{dname(lang, r.districts)}</td>
-                <td>{cls[r.property_class]}{r.property_type ? ` · ${r.property_type}` : ''}</td>
-                <td className="num">{n0(r.area_m2)}</td><td className="num">{n0(r.price_sar)}</td><td className="num">{r.is_valid_for_pricing ? n0(r.price_per_m2) : '–'}</td>
-              </tr>))}</tbody></table>
-        </div>
+        <p className="note" style={{ margin: 0 }}>{ar ? 'اضغط على أي صفقة لعرض تفاصيلها ومقارنتها بالصفقات المشابهة وموقع الحي.' : 'Tap any deal to see its details, how it compares with similar deals, and where the district is.'}</p>
+        <DealsTable rows={rows} ar={ar} />
         <p className="note">{ar ? 'المصدر: وزارة العدل، صكوك البيع (درجة A). الصفقات متعددة العقارات أو غير المعقولة تظهر رمادية ولا تدخل في الإحصاءات. لا تتضمن الملفات أسماء الملاك.' : 'Source: Ministry of Justice sale deeds (Grade A). Multi-property or implausible deeds are greyed and left out of the statistics. Files carry no owner names.'} <Link href="/data">{ar ? 'مركز البيانات' : 'Data hub'}</Link></p>
       </section>
     </>

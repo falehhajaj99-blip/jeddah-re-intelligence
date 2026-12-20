@@ -1,6 +1,7 @@
 'use client';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { PROPERTY_TYPES } from '@/lib/db';
 
 type D = { id: number; name_ar: string; name_en: string | null };
 type F = Record<string, string>;
@@ -52,6 +53,17 @@ export default function FilterBar({ districts, init, ar, dataEnd }: { districts:
   ];
   const areaPresets: [string, string, string][] = [['< 500', '', '500'], ['500–1,000', '500', '1000'], ['1,000–5,000', '1000', '5000'], ['5,000–20,000', '5000', '20000'], ['20,000+', '20000', '']];
   const active = Object.entries(f).filter(([k, v]) => v && k !== 'from').length + (f.from && f.from !== '2025-01-01' ? 1 : 0);
+  const types = (f.type ?? '').split(',').filter(Boolean);
+  const typeEn: Record<string, string> = { 'قطعة أرض': 'Land plot', 'شقة': 'Apartment', 'فيلا': 'Villa', 'بيت': 'House', 'معرض/محل': 'Shop / showroom', 'مركز تجاري': 'Shopping centre', 'مرفق': 'Facility', 'أرض زراعية': 'Farmland' };
+  const togT = (t: string) => {
+    const next = types.includes(t) ? types.filter((x) => x !== t) : [...types, t];
+    setF((o) => {
+      const n: F = { ...o, type: next.join(",") };
+      // property type is only recorded in MoJ files for Q1-Q3 2023: move the period there
+      if (next.length && (!o.from || o.from > '2023-09-30' || (o.to && o.to < '2023-01-01'))) { n.from = '2023-01-01'; n.to = '2023-09-30'; }
+      return n;
+    });
+  };
   const clsL: [string, string][] = [['residential', T('سكني', 'Residential')], ['commercial', T('تجاري', 'Commercial')], ['agricultural', T('زراعي', 'Agricultural')]];
 
   return (
@@ -87,6 +99,12 @@ export default function FilterBar({ districts, init, ar, dataEnd }: { districts:
         <div className="ffield">
           <span className="flab">{T('التصنيف', 'Class')}</span>
           <div className="pills">{clsL.map(([k, l]) => <button key={k} type="button" aria-pressed={classes.includes(k)} onClick={() => togC(k)}>{l}</button>)}</div>
+        </div>
+
+        <div className="ffield ftypes">
+          <span className="flab">{T('نوع العقار', 'Property type')}</span>
+          <div className="pills">{PROPERTY_TYPES.map((t) => <button key={t} type="button" aria-pressed={types.includes(t)} onClick={() => togT(t)}>{ar ? t : typeEn[t]}</button>)}</div>
+          {types.length > 0 && <span className="note">{T('وزارة العدل سجّلت نوع العقار فقط في صفقات الربع الأول إلى الثالث من 2023، لذا ضُبطت الفترة عليها. التصنيف (سكني/تجاري/زراعي) متاح لكل السنوات.', 'MoJ recorded property type only for deals in Q1–Q3 2023, so the period was set to that. Class (residential/commercial/agricultural) is available for every year.')}</span>}
         </div>
 
         <div className="ffield">
