@@ -38,7 +38,7 @@ function bbox(g: Geom): [number, number, number, number] {
 
 function quantileBreaks(vals: number[]): number[] {
   const s = [...vals].sort((x, y) => x - y);
-  if (!s.length) return [0, 0, 0, 0];
+  if (!s.length) return [1, 2, 3, 4];
   const b = [0.2, 0.4, 0.6, 0.8].map((p) => s[Math.min(s.length - 1, Math.floor(p * s.length))]);
   // step expressions need strictly ascending stops
   for (let i = 1; i < b.length; i++) if (b[i] <= b[i - 1]) b[i] = b[i - 1] + 1e-6;
@@ -54,6 +54,8 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
   const [base, setBase] = useState<Base>('satl');
   const [opacity, setOpacity] = useState(0.6);
   const [threeD, setThreeD] = useState(false);
+  const [bld, setBld] = useState(true);
+  const [deals, setDeals] = useState<{ ref: string; deal_date: string; property_class: string; area_m2: number; price_sar: number; price_per_m2: number | null; is_valid_for_pricing: boolean }[] | null>(null);
   const [sel, setSel] = useState<number | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number; p: DistrictProps } | null>(null);
   const [query, setQuery] = useState('');
@@ -100,7 +102,10 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
         attributionControl: { compact: true },
         style: {
           version: 8,
+          glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
           sources: {
+            omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors' },
+            pins: { type: 'geojson', data: { type: 'FeatureCollection', features: fc.features.filter((f) => f.properties.med != null).map((f) => { const b = bbox(f.geometry); return { type: 'Feature', properties: { med: f.properties.med, deals: f.properties.deals ?? 0 }, geometry: { type: 'Point', coordinates: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] } }; }) } as GeoJSON.FeatureCollection },
             sat: { type: 'raster', tiles: [`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' },
             lbl: { type: 'raster', tiles: [`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19 },
             roads: { type: 'raster', tiles: [`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19 },
@@ -114,7 +119,10 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
             { id: 'ext', type: 'fill-extrusion', source: 'd', layout: { visibility: 'none' }, paint: { 'fill-extrusion-color': '#8A94A3', 'fill-extrusion-opacity': 0.85, 'fill-extrusion-height': ['*', ['coalesce', ['get', 'deals'], 0], 6] } },
             { id: 'line', type: 'line', source: 'd', paint: { 'line-color': '#FFFFFF', 'line-opacity': 0.55, 'line-width': 0.8 } },
             { id: 'roads', type: 'raster', source: 'roads', paint: { 'raster-opacity': 0.7 } },
+            // real building footprints and heights from OpenStreetMap, extruded in 3D from zoom 14
+            { id: 'bld', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 14, paint: { 'fill-extrusion-color': '#EFE9DC', 'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0, 14.6, 0.88], 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0] } },
             { id: 'lbl', type: 'raster', source: 'lbl' },
+            { id: 'pins', type: 'symbol', source: 'pins', minzoom: 11.5, layout: { 'text-field': ['concat', ['number-format', ['get', 'med'], { locale: 'en-US' }], ' SAR/m²'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-allow-overlap': false, 'text-padding': 6 }, paint: { 'text-color': '#0E1A2B', 'text-halo-color': '#FFD34E', 'text-halo-width': 6, 'text-halo-blur': 0.5 } },
             { id: 'hl', type: 'line', source: 'd', paint: {
               'line-color': ['case', ['boolean', ['feature-state', 'sel'], false], '#FFD34E', '#FFFFFF'],
               'line-width': ['case', ['boolean', ['feature-state', 'sel'], false], 3.5, ['boolean', ['feature-state', 'hover'], false], 2.5, 0],
@@ -173,7 +181,8 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
     map.setLayoutProperty('lbl', 'visibility', base === 'satl' ? 'visible' : 'none');
     map.setLayoutProperty('roads', 'visibility', base === 'satl' ? 'visible' : 'none');
     map.setPaintProperty('line', 'line-color', base === 'light' ? '#13202F' : '#FFFFFF');
-  }, [ready, colorExpr, opacity, threeD, base]);
+    if (map.getLayer('bld')) map.setLayoutProperty('bld', 'visibility', bld ? 'visible' : 'none');
+  }, [ready, colorExpr, opacity, threeD, base, bld]);
 
   useEffect(() => {
     const map = mapRef.current; if (!map || !ready) return;
@@ -201,8 +210,10 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
       if (sel) url.searchParams.set('d', String(sel)); else url.searchParams.delete('d');
       window.history.replaceState(null, '', url);
     }
-    setTrend(null);
+    setTrend(null); setDeals(null);
     if (sel && SUPA && KEY) {
+      fetch(`${SUPA}/rest/v1/deeds?select=ref,deal_date,property_class,area_m2,price_sar,price_per_m2,is_valid_for_pricing&district_id=eq.${sel}&order=deal_date.desc,ref.desc&limit=15`, { headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } })
+        .then((r) => (r.ok ? r.json() : [])).then(setDeals).catch(() => setDeals([]));
       fetch(`${SUPA}/rest/v1/district_year_stats?select=yr,deals,median_ppsm&district_id=eq.${sel}&order=yr`, { headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } })
         .then((r) => (r.ok ? r.json() : [])).then(setTrend).catch(() => setTrend([]));
     }
@@ -265,6 +276,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
             <label className="opt">{ar ? 'شفافية الألوان' : 'Colour opacity'} <span className="num">{Math.round(opacity * 100)}%</span>
               <input type="range" min={0.15} max={0.9} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} />
             </label>
+            <label className="opt chk"><input type="checkbox" checked={bld} onChange={(e) => setBld(e.target.checked)} />{ar ? 'مباني ثلاثية الأبعاد (قرّب لتظهر)' : '3D buildings (zoom in to see)'}</label>
             <label className="opt chk"><input type="checkbox" checked={threeD} onChange={(e) => setThreeD(e.target.checked)} />{ar ? `عرض ثلاثي الأبعاد (الارتفاع = صفقات ${P})` : `3D view (height = deals, ${P})`}</label>
           </div>
         )}
@@ -321,6 +333,20 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
                     ))}
                   </div>
                 )}
+              </div>
+              <div>
+                <div className="eyebrow" style={{ marginBottom: 6 }}>{ar ? 'أحدث الصفقات في الحي' : 'Latest deals in this district'}</div>
+                {deals == null ? <div className="skel" style={{ height: 120 }} /> : deals.length === 0 ? <p className="note">{ar ? 'لا صفقات مسجلة.' : 'No recorded deals.'}</p> : (
+                  <div className="dlist">
+                    {deals.map((d) => (
+                      <Link key={d.ref} href={`/transactions?district=${s.id}&ref=${d.ref}&from=2021-01-01`} className={d.is_valid_for_pricing ? '' : 'flag'}>
+                        <span className="dd"><bdi dir="ltr">{d.deal_date}</bdi> · {d.property_class === 'residential' ? (ar ? 'سكني' : 'Residential') : d.property_class === 'commercial' ? (ar ? 'تجاري' : 'Commercial') : d.property_class === 'agricultural' ? (ar ? 'زراعي' : 'Agricultural') : (ar ? 'أخرى' : 'Other')} · {n0(d.area_m2)} {ar ? 'م²' : 'm²'}</span>
+                        <span className="dp"><b>{(d.price_sar / 1e6).toFixed(2)}</b> {ar ? 'مليون ر.س' : 'SAR m'} · {n0(d.price_per_m2 ?? (d.area_m2 > 0 ? d.price_sar / d.area_m2 : null))} {ar ? 'ر.س/م²' : 'SAR/m²'}</span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+                <p className="note">{ar ? 'ملفات وزارة العدل لا تتضمن موقع القطعة، لذلك تظهر الصفقات على مستوى الحي.' : 'Ministry files carry no plot location, so deals are shown at district level.'}</p>
               </div>
               <div className="mact">
                 <Link className="btn" href={`/transactions?district=${s.id}`}>{ar ? 'الصفقات المقارنة' : 'Comparables'}</Link>
