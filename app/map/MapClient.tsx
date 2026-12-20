@@ -3,20 +3,27 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import type { Map as MLMap, MapMouseEvent, GeoJSONSource } from 'maplibre-gl';
+import type { Map as MLMap, MapMouseEvent, Marker } from 'maplibre-gl';
 
 export type DistrictProps = {
   id: number; ar: string; en: string; deals: number | null; val: number | null; med: number | null; med_prev: number | null;
-  mom: number | null; dpq: number | null; act: number | null; score: number | null;
+  mom: number | null; dpq: number | null; act: number | null; score: number | null; cx?: number | null; cy?: number | null;
 };
 type Geom = { type: 'Polygon' | 'MultiPolygon'; coordinates: number[][][] | number[][][][] };
 export type DistrictFC = { type: 'FeatureCollection'; features: { type: 'Feature'; id: number; geometry: Geom; properties: DistrictProps }[] };
+/** one quarter for the sales widget; deals null = quarter not available in the data */
+export type QPoint = { q: string; label: string; deals: number | null; med: number | null };
+/** share of deal value by property class over the current period */
+export type MixRow = { cls: string; value: number; deals: number };
 
 type Metric = 'med' | 'mom' | 'dpq' | 'act' | 'score';
 type Base = 'sat' | 'satl' | 'light';
+type View = 'districts' | 'clean';
 const SEQ = ['#FFF1A8', '#FDC35A', '#F5863A', '#D9452B', '#8E1B2E'];
 const DIV = ['#C0392B', '#F08A5D', '#F2EFE6', '#5FB3A8', '#0B6E6E'];
 const DIV_BREAKS = [-0.1, -0.03, 0.03, 0.1];
+const LIME = '#C8F25A';
+const MIXC: Record<string, string> = { residential: LIME, commercial: '#F2B45A', agricultural: '#7FC8B8', other: '#8A94A3' };
 
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 const SUPA = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -45,19 +52,106 @@ function quantileBreaks(vals: number[]): number[] {
   return b;
 }
 
-export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC; ar: boolean; cur: string; prev: string }) {
+const clsName = (c: string, ar: boolean) => c === 'residential' ? (ar ? 'سكني' : 'Residential') : c === 'commercial' ? (ar ? 'تجاري' : 'Commercial') : c === 'agricultural' ? (ar ? 'زراعي' : 'Agricultural') : (ar ? 'أخرى' : 'Other');
+
+/** lollipop chart of deals per quarter; missing quarters are shown as gaps, never as zero */
+function SalesWidget({ pts, ar }: { pts: QPoint[]; ar: boolean }) {
+  const [h, setH] = useState<number | null>(null);
+  const max = Math.max(1, ...pts.map((p) => p.deals ?? 0));
+  const W = 260, H = 96, step = W / pts.length;
+  let li = -1; pts.forEach((p, i) => { if (p.deals != null) li = i; });
+  const on = h ?? li;
+  const sel = on >= 0 ? pts[on] : undefined;
+  return (
+    <div className="wcard">
+      <div className="wh"><span>{ar ? 'نشاط المبيعات' : 'Sales insights'}</span><small>{ar ? `آخر ${pts.length} أرباع` : `Last ${pts.length} quarters`}</small></div>
+      <div className="wbig"><b>{sel?.deals == null ? '–' : n0(sel.deals)}</b> <span>{ar ? 'صفقة' : 'deals'} · {sel?.label}{sel?.med != null ? ` · ${n0(sel.med)} ${ar ? 'ر.س/م²' : 'SAR/m²'}` : ''}</span></div>
+      <svg viewBox={`0 0 ${W} ${H + 18}`} className="lolli" onMouseLeave={() => setH(null)} role="img" aria-label={ar ? 'الصفقات لكل ربع' : 'Deals per quarter'}>
+        {pts.map((p, i) => {
+          const x = step * i + step / 2;
+          const y = p.deals == null ? H : H - (p.deals / max) * (H - 14);
+          return (
+            <g key={p.q} onMouseEnter={() => setH(i)} onClick={() => setH(i)} style={{ cursor: 'pointer' }}>
+              <rect x={x - step / 2} y={0} width={step} height={H + 18} fill="transparent" />
+              {p.deals == null ? (
+                <text x={x} y={H - 4} textAnchor="middle" className="lgap">{ar ? 'غ.م' : 'n/a'}</text>
+              ) : (
+                <>
+                  <line x1={x} x2={x} y1={H} y2={y} className="lstem" />
+                  <circle cx={x} cy={y} r={on === i ? 6 : 4.2} className={on === i ? 'ldot on' : 'ldot'} />
+                </>
+              )}
+              <text x={x} y={H + 14} textAnchor="middle" className="ltick">{p.q.slice(2).replace('-', ' ')}</text>
+            </g>
+          );
+        })}
+      </svg>
+      {pts.some((p) => p.deals == null) && <div className="wnote">{ar ? 'غ.م = ربع غير متاح في البيانات المفتوحة.' : 'n/a = quarter not available in the open data.'}</div>}
+    </div>
+  );
+}
+
+/** semicircle gauge: share of deal value by property class */
+function MixWidget({ mix, ar, P }: { mix: MixRow[]; ar: boolean; P: string }) {
+  const tot = mix.reduce((s, r) => s + r.value, 0);
+  const rows = [...mix].filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
+  const R = 70, cx = 90, cy = 84;
+  let a0 = Math.PI;
+  const arcs = rows.map((r) => {
+    const sweep = (r.value / tot) * Math.PI;
+    const a1 = a0 + sweep;
+    const p = (a: number) => [cx + R * Math.cos(a), cy + R * Math.sin(a)];
+    const [x0, y0] = p(a0), [x1, y1] = p(Math.max(a0, a1 - 0.015));
+    const d = `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${R} ${R} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+    a0 = a1;
+    return { r, d };
+  });
+  const top = rows[0];
+  return (
+    <div className="wcard">
+      <div className="wh"><span>{ar ? 'مزيج السوق' : 'Market mix'}</span><small>{ar ? `حسب القيمة، ${P}` : `By value, ${P}`}</small></div>
+      {tot > 0 ? (
+        <>
+          <svg viewBox="0 0 180 92" className="gauge" role="img" aria-label={ar ? 'حصة القيمة حسب التصنيف' : 'Value share by class'}>
+            <path d={`M ${cx - R} ${cy} A ${R} ${R} 0 0 1 ${cx + R} ${cy}`} className="gtrack" />
+            {arcs.map(({ r, d }) => <path key={r.cls} d={d} stroke={MIXC[r.cls] ?? MIXC.other} className="garc" />)}
+            <text x={cx} y={cy - 18} textAnchor="middle" className="gbig">{top ? `${Math.round((top.value / tot) * 100)}%` : ''}</text>
+            <text x={cx} y={cy - 2} textAnchor="middle" className="gsub">{top ? clsName(top.cls, ar) : ''}</text>
+          </svg>
+          <div className="glegend">
+            {rows.map((r) => (
+              <span key={r.cls}><i style={{ background: MIXC[r.cls] ?? MIXC.other }} />{clsName(r.cls, ar)} <b>{((r.value / tot) * 100).toFixed(1)}%</b></span>
+            ))}
+          </div>
+        </>
+      ) : <div className="wnote">{ar ? 'لا بيانات.' : 'No data.'}</div>}
+    </div>
+  );
+}
+
+export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [] }: { fc: DistrictFC; ar: boolean; cur: string; prev: string; q8?: QPoint[]; mix?: MixRow[] }) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
+  const libRef = useRef<typeof import('maplibre-gl') | null>(null);
+  const markers = useRef(new Map<number, { el: HTMLButtonElement; m: Marker; rank: number }>());
   const hoverId = useRef<number | null>(null);
+  const selRef = useRef<number | null>(null);
   const [ready, setReady] = useState(false);
+  const [pinsOn, setPinsOn] = useState(0);
   const [metric, setMetric] = useState<Metric>('med');
+  const [view, setView] = useState<View>('districts');
   const [base, setBase] = useState<Base>('satl');
-  const [opacity, setOpacity] = useState(0.6);
+  const [opacity, setOpacity] = useState(0.55);
   const [threeD, setThreeD] = useState(false);
   const [bld, setBld] = useState(true);
+  const [showPins, setShowPins] = useState(true);
+  const [tilt, setTilt] = useState(true);
+  const [orbit, setOrbit] = useState(false);
+  const [wid, setWid] = useState(true);
   const [deals, setDeals] = useState<{ ref: string; deal_date: string; property_class: string; area_m2: number; price_sar: number; price_per_m2: number | null; is_valid_for_pricing: boolean }[] | null>(null);
   const [sel, setSel] = useState<number | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number; p: DistrictProps } | null>(null);
+  const [cpos, setCpos] = useState<{ x: number; y: number } | null>(null);
   const [query, setQuery] = useState('');
   const [sheet, setSheet] = useState(false);
   const [layers, setLayers] = useState(false);
@@ -67,13 +161,14 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
   const params = useSearchParams();
   const byId = useMemo(() => new Map(fc.features.map((f) => [f.id, f])), [fc]);
   const name = (p: DistrictProps) => (ar ? p.ar : p.en);
+  const clean = view === 'clean';
 
-  const M: { k: Metric; l: string; div: boolean; fmt: (p: DistrictProps) => string }[] = [
-    { k: 'med', l: ar ? 'الوسيط ر.س/م²' : 'Median SAR/m²', div: false, fmt: (p) => n0(p.med) },
-    { k: 'mom', l: ar ? 'تغير السعر' : 'Price change', div: true, fmt: (p) => pc(p.mom) },
-    { k: 'dpq', l: ar ? 'السيولة' : 'Liquidity', div: false, fmt: (p) => (p.dpq == null ? '–' : `${p.dpq} ${ar ? 'صفقة/ربع' : 'deals/qtr'}`) },
-    { k: 'act', l: ar ? 'تغير النشاط' : 'Activity change', div: true, fmt: (p) => pc(p.act) },
-    { k: 'score', l: ar ? 'درجة الفرصة' : 'Opportunity score', div: false, fmt: (p) => (p.score == null ? '–' : String(p.score)) },
+  const M: { k: Metric; l: string; div: boolean; fmt: (p: DistrictProps) => string; pin: (p: DistrictProps) => string; unit: string }[] = [
+    { k: 'med', l: ar ? 'الوسيط ر.س/م²' : 'Median SAR/m²', div: false, fmt: (p) => n0(p.med), pin: (p) => n0(p.med), unit: ar ? 'ر.س/م²' : 'SAR/m²' },
+    { k: 'mom', l: ar ? 'تغير السعر' : 'Price change', div: true, fmt: (p) => pc(p.mom), pin: (p) => pc(p.mom), unit: '' },
+    { k: 'dpq', l: ar ? 'السيولة' : 'Liquidity', div: false, fmt: (p) => (p.dpq == null ? '–' : `${p.dpq} ${ar ? 'صفقة/ربع' : 'deals/qtr'}`), pin: (p) => n0(p.dpq), unit: ar ? 'صفقة/ربع' : '/qtr' },
+    { k: 'act', l: ar ? 'تغير النشاط' : 'Activity change', div: true, fmt: (p) => pc(p.act), pin: (p) => pc(p.act), unit: '' },
+    { k: 'score', l: ar ? 'درجة الفرصة' : 'Opportunity score', div: false, fmt: (p) => (p.score == null ? '–' : String(p.score)), pin: (p) => (p.score == null ? '–' : String(p.score)), unit: '/100' },
   ];
   const cur = M.find((m) => m.k === metric)!;
 
@@ -83,7 +178,6 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
   }, [fc, metric, cur.div]);
   const ramp = cur.div ? DIV : SEQ;
 
-  // colour expression for the current metric
   const colorExpr = useMemo(() => ['case', ['==', ['get', metric], null], '#8A94A3',
     ['step', ['get', metric], ramp[0], breaks[0], ramp[1], breaks[1], ramp[2], breaks[2], ramp[3], breaks[3], ramp[4]]] as unknown, [metric, breaks, ramp]);
 
@@ -94,18 +188,22 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
       const maplibregl = await import('maplibre-gl');
       maplibregl.setWorkerUrl('/maplibre/maplibre-gl-worker.mjs');
       if (cancelled || !box.current) return;
+      libRef.current = maplibregl;
       const all = fc.features.map((f) => bbox(f.geometry));
       const b: [number, number, number, number] = [Math.min(...all.map((x) => x[0])), Math.min(...all.map((x) => x[1])), Math.max(...all.map((x) => x[2])), Math.max(...all.map((x) => x[3]))];
       const map = new maplibregl.Map({
         container: box.current,
         bounds: b, fitBoundsOptions: { padding: 30 },
+        maxPitch: 75,
         attributionControl: { compact: true },
         style: {
           version: 8,
           glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+          // a dusk sky and horizon haze so the tilted 3D view reads as a skyline, not a flat edge
+          sky: { 'sky-color': '#0E1B14', 'horizon-color': '#5F7B55', 'fog-color': '#C9D7BD', 'sky-horizon-blend': 0.55, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.35, 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 10, 1, 13, 0.2] },
+          light: { anchor: 'viewport', color: '#FFFFFF', intensity: 0.4, position: [1.4, 210, 35] },
           sources: {
             omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors' },
-            pins: { type: 'geojson', data: { type: 'FeatureCollection', features: fc.features.filter((f) => f.properties.med != null).map((f) => { const b = bbox(f.geometry); return { type: 'Feature', properties: { med: f.properties.med, deals: f.properties.deals ?? 0 }, geometry: { type: 'Point', coordinates: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] } }; }) } as GeoJSON.FeatureCollection },
             sat: { type: 'raster', tiles: [`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' },
             lbl: { type: 'raster', tiles: [`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19 },
             roads: { type: 'raster', tiles: [`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19 },
@@ -113,18 +211,23 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
             d: { type: 'geojson', data: fc as unknown as GeoJSON.FeatureCollection, promoteId: 'id' },
           },
           layers: [
-            { id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-saturation': 0.1, 'raster-contrast': 0.08 } },
+            { id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-saturation': 0.12, 'raster-contrast': 0.1 } },
             { id: 'light', type: 'raster', source: 'light', layout: { visibility: 'none' } },
-            { id: 'fill', type: 'fill', source: 'd', paint: { 'fill-color': '#8A94A3', 'fill-opacity': 0.6 } },
+            { id: 'fill', type: 'fill', source: 'd', paint: { 'fill-color': '#8A94A3', 'fill-opacity': 0.55 } },
             { id: 'ext', type: 'fill-extrusion', source: 'd', layout: { visibility: 'none' }, paint: { 'fill-extrusion-color': '#8A94A3', 'fill-extrusion-opacity': 0.85, 'fill-extrusion-height': ['*', ['coalesce', ['get', 'deals'], 0], 6] } },
             { id: 'line', type: 'line', source: 'd', paint: { 'line-color': '#FFFFFF', 'line-opacity': 0.55, 'line-width': 0.8 } },
             { id: 'roads', type: 'raster', source: 'roads', paint: { 'raster-opacity': 0.7 } },
-            // real building footprints and heights from OpenStreetMap, extruded in 3D from zoom 14
-            { id: 'bld', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 14, paint: { 'fill-extrusion-color': '#EFE9DC', 'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0, 14.6, 0.88], 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0] } },
+            // real building footprints and heights from OpenStreetMap; towers glow lime the taller they are
+            { id: 'bld', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 13.5, paint: {
+              'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], 0, '#EDE8DC', 25, '#E2E9CF', 60, '#D3EE8C', 150, LIME],
+              'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.3, 0.9],
+              'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.6, ['coalesce', ['get', 'render_height'], 6]],
+              'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+              'fill-extrusion-vertical-gradient': true,
+            } },
             { id: 'lbl', type: 'raster', source: 'lbl' },
-            { id: 'pins', type: 'symbol', source: 'pins', minzoom: 11.5, layout: { 'text-field': ['concat', ['number-format', ['get', 'med'], { locale: 'en-US' }], ' SAR/m²'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-allow-overlap': false, 'text-padding': 6 }, paint: { 'text-color': '#0E1A2B', 'text-halo-color': '#FFD34E', 'text-halo-width': 6, 'text-halo-blur': 0.5 } },
             { id: 'hl', type: 'line', source: 'd', paint: {
-              'line-color': ['case', ['boolean', ['feature-state', 'sel'], false], '#FFD34E', '#FFFFFF'],
+              'line-color': ['case', ['boolean', ['feature-state', 'sel'], false], LIME, '#FFFFFF'],
               'line-width': ['case', ['boolean', ['feature-state', 'sel'], false], 3.5, ['boolean', ['feature-state', 'hover'], false], 2.5, 0],
             } },
           ],
@@ -132,7 +235,6 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
       });
       map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
       map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
-      map.touchZoomRotate.disableRotation();
       map.on('mousemove', 'fill', (e: MapMouseEvent & { features?: { id?: string | number; properties: unknown }[] }) => onMove(e));
       map.on('mousemove', 'ext', (e: MapMouseEvent & { features?: { id?: string | number; properties: unknown }[] }) => onMove(e));
       const leave = () => { if (hoverId.current != null) map.setFeatureState({ source: 'd', id: hoverId.current }, { hover: false }); hoverId.current = null; setTip(null); map.getCanvas().style.cursor = ''; };
@@ -149,59 +251,138 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
         map.getCanvas().style.cursor = 'pointer';
         const p = byId.get(id)?.properties; if (p) setTip({ x: e.point.x, y: e.point.y, p });
       }
-      map.on('load', () => { if (!cancelled) setReady(true); });
+      // any manual camera move stops the guided tour
+      const stop = () => setOrbit(false);
+      map.on('dragstart', stop); map.on('wheel', stop); map.on('touchstart', stop);
+      map.on('load', () => {
+        if (cancelled) return;
+        setReady(true);
+        // cinematic start: tilt and turn into the city, unless the visitor prefers reduced motion or deep-linked a district
+        const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const deep = new URL(window.location.href).searchParams.get('d');
+        if (!deep) map.easeTo({ pitch: 52, bearing: -18, zoom: map.getZoom() + 0.55, duration: calm ? 0 : 3200, easing: (t) => 1 - Math.pow(1 - t, 3) });
+      });
       mapRef.current = map;
     })();
-    return () => { cancelled = true; mapRef.current?.remove(); mapRef.current = null; };
+    const mk = markers.current;
+    return () => { cancelled = true; mk.forEach((v) => v.m.remove()); mk.clear(); mapRef.current?.remove(); mapRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // phone / tablet / desktop
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 899px)');
-    const f = () => { setMobile(mq.matches); if (!mq.matches) setSheet(true); };
+    const f = () => { setMobile(mq.matches); setWid(!mq.matches); };
     f(); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f);
   }, []);
   useEffect(() => { mapRef.current?.resize(); }, [mobile]);
-  useEffect(() => { if (sel != null) setSheet(true); }, [sel]);
+  useEffect(() => { if (sel != null && mobile) setSheet(true); }, [sel, mobile]);
 
   // follow ?d= in the address (deep links, quick search)
   useEffect(() => { const d = Number(params.get('d')); if (d && byId.has(d)) setSel(d); }, [params, byId]);
+
+  // glass price pins, placed at a point guaranteed inside each district's real boundary
+  useEffect(() => {
+    const map = mapRef.current, ml = libRef.current; if (!map || !ml || !ready) return;
+    const ranked = fc.features.filter((f) => f.properties.cx != null && f.properties.cy != null && f.properties.deals)
+      .sort((a, b) => (b.properties.deals ?? 0) - (a.properties.deals ?? 0));
+    ranked.forEach((f, i) => {
+      const el = document.createElement('button');
+      el.type = 'button'; el.className = 'gpin';
+      el.setAttribute('aria-label', name(f.properties));
+      el.addEventListener('click', (e) => { e.stopPropagation(); setSel(f.id); });
+      const m = new ml.Marker({ element: el, anchor: 'bottom' }).setLngLat([f.properties.cx!, f.properties.cy!]).addTo(map);
+      markers.current.set(f.id, { el, m, rank: i });
+    });
+    const vis = () => {
+      const z = map.getZoom();
+      // fewer pins when zoomed out (and on phones) so they never pile up
+      const small = map.getContainer().clientWidth < 700;
+      const lim = (z < 10.6 ? 14 : z < 11.4 ? 32 : z < 12.3 ? 70 : 999) / (small ? 2 : 1);
+      markers.current.forEach((v, id) => { v.el.style.display = (v.rank < lim || id === selRef.current) ? '' : 'none'; });
+    };
+    map.on('zoomend', vis); vis();
+    setPinsOn((n) => n + 1);
+    const mk = markers.current;
+    return () => { map.off('zoomend', vis); mk.forEach((v) => v.m.remove()); mk.clear(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, fc]);
+
+  // pin content follows the chosen metric; the dot is lime when prices rose, coral when they fell
+  useEffect(() => {
+    markers.current.forEach((v, id) => {
+      const p = byId.get(id)?.properties; if (!p) return;
+      v.el.textContent = '';
+      const pill = document.createElement('span'); pill.className = 'gp';
+      const val = document.createElement('b'); val.textContent = cur.pin(p); val.dir = 'ltr';
+      pill.appendChild(val);
+      if (cur.unit) { const u = document.createElement('small'); u.textContent = cur.unit; pill.appendChild(u); }
+      const nm = document.createElement('em'); nm.textContent = name(p);
+      const dot = document.createElement('i'); dot.className = p.mom == null ? 'gd' : p.mom >= 0 ? 'gd up' : 'gd dn';
+      v.el.append(pill, dot, nm);
+      // a district without a figure for this metric gets no pin rather than a dash
+      v.el.classList.toggle('hide', !showPins || cur.pin(p) === '–');
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinsOn, metric, showPins, ar, byId]);
 
   // restyle on control changes
   useEffect(() => {
     const map = mapRef.current; if (!map || !ready) return;
     map.setPaintProperty('fill', 'fill-color', colorExpr as never);
     map.setPaintProperty('ext', 'fill-extrusion-color', colorExpr as never);
-    map.setPaintProperty('fill', 'fill-opacity', opacity);
-    map.setLayoutProperty('fill', 'visibility', threeD ? 'none' : 'visible');
-    map.setLayoutProperty('ext', 'visibility', threeD ? 'visible' : 'none');
+    // normal view: no colours and no borders; the fill stays invisible so districts remain clickable
+    map.setPaintProperty('fill', 'fill-opacity', clean ? 0 : opacity);
+    map.setLayoutProperty('fill', 'visibility', threeD && !clean ? 'none' : 'visible');
+    map.setLayoutProperty('ext', 'visibility', threeD && !clean ? 'visible' : 'none');
+    map.setLayoutProperty('line', 'visibility', clean ? 'none' : 'visible');
+    map.setLayoutProperty('hl', 'visibility', clean ? 'none' : 'visible');
     map.setLayoutProperty('sat', 'visibility', base === 'light' ? 'none' : 'visible');
     map.setLayoutProperty('light', 'visibility', base === 'light' ? 'visible' : 'none');
     map.setLayoutProperty('lbl', 'visibility', base === 'satl' ? 'visible' : 'none');
     map.setLayoutProperty('roads', 'visibility', base === 'satl' ? 'visible' : 'none');
     map.setPaintProperty('line', 'line-color', base === 'light' ? '#13202F' : '#FFFFFF');
     if (map.getLayer('bld')) map.setLayoutProperty('bld', 'visibility', bld ? 'visible' : 'none');
-  }, [ready, colorExpr, opacity, threeD, base, bld]);
+  }, [ready, colorExpr, opacity, threeD, base, bld, clean]);
 
+  // 2D / 3D camera
+  const firstTilt = useRef(true);
   useEffect(() => {
     const map = mapRef.current; if (!map || !ready) return;
-    map.easeTo({ pitch: threeD ? 55 : 0, bearing: threeD ? -20 : 0, duration: 800 });
-  }, [threeD, ready]);
+    if (firstTilt.current) { firstTilt.current = false; return; }
+    map.easeTo({ pitch: tilt ? 55 : 0, bearing: tilt ? -18 : 0, duration: 900 });
+  }, [tilt, ready]);
 
-  // selection: highlight, fly, URL, trend
+  // guided tour: slow orbit around the current view
+  useEffect(() => {
+    const map = mapRef.current; if (!map || !ready || !orbit) return;
+    const wait = map.getPitch() < 40 ? 850 : 0;
+    if (wait) map.easeTo({ pitch: 58, duration: 800 });
+    let raf = 0, t0 = 0;
+    const spin = (t: number) => { if (t0) map.setBearing(map.getBearing() + (t - t0) * 0.006); t0 = t; raf = requestAnimationFrame(spin); };
+    const timer = setTimeout(() => { raf = requestAnimationFrame(spin); }, wait);
+    return () => { clearTimeout(timer); cancelAnimationFrame(raf); };
+  }, [orbit, ready]);
+
+  // selection: highlight, fly, URL, data
   const prevSel = useRef<number | null>(null);
   useEffect(() => {
+    selRef.current = sel;
     const map = mapRef.current;
+    markers.current.forEach((v, id) => { v.el.classList.toggle('on', id === sel); if (id === sel) v.el.style.display = ''; });
     if (map && ready) {
       if (prevSel.current != null) map.setFeatureState({ source: 'd', id: prevSel.current }, { sel: false });
       if (sel != null) {
         map.setFeatureState({ source: 'd', id: sel }, { sel: true });
-        const h = map.getContainer().clientHeight;
-        const pad = window.matchMedia('(max-width: 899px)').matches
-          ? { top: 120, bottom: Math.round(h * 0.5) + 20, left: 30, right: 30 }
-          : ar ? { top: 130, bottom: 60, left: 420, right: 60 } : { top: 130, bottom: 60, left: 60, right: 420 };
-        const f = byId.get(sel); if (f) map.fitBounds(bbox(f.geometry), { padding: pad, maxZoom: 14.5, duration: 900 });
+        const f = byId.get(sel);
+        const small = window.matchMedia('(max-width: 899px)').matches;
+        if (f && f.properties.cx != null && f.properties.cy != null && !small) {
+          // keep the pin low in the frame so the floating card has room above it
+          map.flyTo({ center: [f.properties.cx, f.properties.cy], zoom: Math.max(map.getZoom(), 13.4), pitch: Math.max(map.getPitch(), 50), offset: [0, 150], duration: 1400, essential: true });
+        } else if (f) {
+          const h = map.getContainer().clientHeight;
+          map.fitBounds(bbox(f.geometry), { padding: { top: 120, bottom: Math.round(h * 0.5) + 20, left: 30, right: 30 }, maxZoom: 14.5, duration: 900 });
+        }
       }
       prevSel.current = sel;
     }
@@ -217,7 +398,16 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
       fetch(`${SUPA}/rest/v1/district_year_stats?select=yr,deals,median_ppsm&district_id=eq.${sel}&order=yr`, { headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } })
         .then((r) => (r.ok ? r.json() : [])).then(setTrend).catch(() => setTrend([]));
     }
-  }, [sel, ready, byId]);
+  }, [sel, ready, byId, pinsOn]);
+
+  // floating card follows its pin as the camera moves
+  useEffect(() => {
+    const map = mapRef.current; if (!map || !ready || sel == null || mobile) { setCpos(null); return; }
+    const p = byId.get(sel)?.properties; if (p?.cx == null || p.cy == null) { setCpos(null); return; }
+    const upd = () => { const pt = map.project([p.cx!, p.cy!]); setCpos({ x: pt.x, y: pt.y }); };
+    upd(); map.on('move', upd);
+    return () => { map.off('move', upd); };
+  }, [sel, ready, mobile, byId]);
 
   const s = sel != null ? byId.get(sel)?.properties : undefined;
   const matches = query.trim()
@@ -226,13 +416,16 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
   const top = [...fc.features].filter((f) => f.properties[metric] != null)
     .sort((a, b) => (b.properties[metric] as number) - (a.properties[metric] as number)).slice(0, 10);
   const maxMed = Math.max(1, ...(trend ?? []).map((t) => t.median_ppsm || 0));
+  const latest = deals?.find((d) => d.is_valid_for_pricing) ?? deals?.[0];
 
   const close = () => { setSel(null); if (mobile) setSheet(false); };
   const baseOpts: [Base, string][] = [['satl', ar ? 'قمر صناعي + أسماء' : 'Satellite + labels'], ['sat', ar ? 'قمر صناعي' : 'Satellite'], ['light', ar ? 'خريطة فاتحة' : 'Light map']];
+  const showCard = !!(s && cpos && !mobile && !sheet);
 
   return (
-    <div className={`mapstage${sheet ? ' open' : ''}`}>
+    <div className={`mapstage glass${sheet ? ' open' : ''}${clean ? ' clean' : ''}${wid ? ' wid' : ''}`}>
       <div ref={box} className="mapbox" dir="ltr" />
+      <div className="mvignette" aria-hidden="true" />
 
       {/* top controls */}
       <div className="mtop">
@@ -254,13 +447,20 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
           <button className={`mbtn${layers ? ' on' : ''}`} onClick={() => setLayers((v) => !v)} aria-expanded={layers} aria-label={ar ? 'الطبقات' : 'Layers'} title={ar ? 'الطبقات' : 'Layers'}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 13 9 5 9-5" /></svg>
           </button>
-          {mobile && !sheet && (
+          <button className={`mbtn${wid ? ' on' : ''}`} onClick={() => setWid((v) => !v)} aria-pressed={wid} aria-label={ar ? 'المؤشرات' : 'Insights'} title={ar ? 'المؤشرات' : 'Insights'}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
+          </button>
+          {!sheet && (
             <button className="mbtn" onClick={() => setSheet(true)} aria-label={ar ? 'القائمة' : 'List'} title={ar ? 'الأعلى' : 'Top districts'}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg>
             </button>
           )}
         </div>
         <div className="mchips" role="group" aria-label={ar ? 'المؤشر' : 'Metric'}>
+          <span className="mview" role="group" aria-label={ar ? 'نمط الخريطة' : 'Map style'}>
+            <button aria-pressed={!clean} onClick={() => setView('districts')}>{ar ? 'الأحياء ملوّنة' : 'Districts'}</button>
+            <button aria-pressed={clean} onClick={() => setView('clean')}>{ar ? 'خريطة عادية' : 'Normal map'}</button>
+          </span>
           {M.map((m) => <button key={m.k} aria-pressed={metric === m.k} onClick={() => setMetric(m.k)}>{m.l}</button>)}
         </div>
         {layers && (
@@ -273,24 +473,43 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
                 </button>
               ))}
             </div>
-            <label className="opt">{ar ? 'شفافية الألوان' : 'Colour opacity'} <span className="num">{Math.round(opacity * 100)}%</span>
-              <input type="range" min={0.15} max={0.9} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} />
-            </label>
+            {!clean && (
+              <label className="opt">{ar ? 'شفافية الألوان' : 'Colour opacity'} <span className="num">{Math.round(opacity * 100)}%</span>
+                <input type="range" min={0.15} max={0.9} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} />
+              </label>
+            )}
+            <label className="opt chk"><input type="checkbox" checked={showPins} onChange={(e) => setShowPins(e.target.checked)} />{ar ? 'دبابيس الأسعار' : 'Price pins'}</label>
+            <label className="opt chk"><input type="checkbox" checked={tilt} onChange={(e) => setTilt(e.target.checked)} />{ar ? 'منظور مائل ثلاثي الأبعاد' : 'Tilted 3D camera'}</label>
             <label className="opt chk"><input type="checkbox" checked={bld} onChange={(e) => setBld(e.target.checked)} />{ar ? 'مباني ثلاثية الأبعاد (قرّب لتظهر)' : '3D buildings (zoom in to see)'}</label>
-            <label className="opt chk"><input type="checkbox" checked={threeD} onChange={(e) => setThreeD(e.target.checked)} />{ar ? `عرض ثلاثي الأبعاد (الارتفاع = صفقات ${P})` : `3D view (height = deals, ${P})`}</label>
+            {!clean && <label className="opt chk"><input type="checkbox" checked={threeD} onChange={(e) => setThreeD(e.target.checked)} />{ar ? `أعمدة الأحياء (الارتفاع = صفقات ${P})` : `District columns (height = deals, ${P})`}</label>}
           </div>
         )}
       </div>
 
-      {/* legend */}
-      <div className="mlegend">
-        <div className="lt">{cur.l}<span>{cur.div ? (ar ? `${P} مقابل ${PP}` : `${P} vs ${PP}`) : P}</span></div>
-        <div className="lbar" dir="ltr">{ramp.map((c) => <i key={c} style={{ background: c }} />)}</div>
-        <div className="lticks" dir="ltr">{breaks.map((b, i) => <span key={i} style={{ left: `${(i + 1) * 20}%` }}>{cur.div ? pc(b) : n0(b)}</span>)}</div>
-        <div className="lnone"><i />{ar ? 'لا صفقات كافية' : 'Not enough deals'}</div>
-      </div>
+      {/* overlay widgets */}
+      {wid && !(sheet && !mobile) && (
+        <div className="mwid">
+          {q8.length > 0 && <SalesWidget pts={q8} ar={ar} />}
+          {mix.length > 0 && <MixWidget mix={mix} ar={ar} P={P} />}
+        </div>
+      )}
 
-      {tip && !mobile && (
+      {/* legend (coloured view only) */}
+      {!clean && (
+        <div className="mlegend">
+          <div className="lt">{cur.l}<span>{cur.div ? (ar ? `${P} مقابل ${PP}` : `${P} vs ${PP}`) : P}</span></div>
+          <div className="lbar" dir="ltr">{ramp.map((c) => <i key={c} style={{ background: c }} />)}</div>
+          <div className="lticks" dir="ltr">{breaks.map((b, i) => <span key={i} style={{ left: `${(i + 1) * 20}%` }}>{cur.div ? pc(b) : n0(b)}</span>)}</div>
+          <div className="lnone"><i />{ar ? 'لا صفقات كافية' : 'Not enough deals'}</div>
+        </div>
+      )}
+
+      <button className={`mtour${orbit ? ' on' : ''}`} onClick={() => setOrbit((v) => !v)} aria-pressed={orbit}>
+        {orbit ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" /></svg>}
+        {orbit ? (ar ? 'إيقاف الجولة' : 'Stop tour') : (ar ? 'جولة ثلاثية الأبعاد' : '3D tour')}
+      </button>
+
+      {tip && !mobile && !showCard && (
         <div className="maptip" style={{ left: tip.x + 14, top: tip.y + 14 }}>
           <b>{name(tip.p)}</b>
           <span>{cur.l}: <span className="num">{cur.fmt(tip.p)}</span></span>
@@ -298,6 +517,33 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
         </div>
       )}
       {!ready && <div className="maploading"><span className="spin" />{ar ? 'جارٍ تحميل صور الأقمار الصناعية…' : 'Loading satellite imagery…'}</div>}
+
+      {/* floating glass card above the selected pin (desktop) */}
+      {showCard && s && (
+        <div className="fcard" style={{ left: cpos!.x, top: cpos!.y }} role="dialog" aria-label={name(s)}>
+          <button className="x" onClick={close} aria-label={ar ? 'إغلاق' : 'Close'}>×</button>
+          <div className="fchip"><i />{ar ? 'صفقات وزارة العدل المسجلة' : 'Registered MoJ deeds'}</div>
+          <h3>{name(s)}</h3>
+          <div className="fprice"><b>{n0(s.med)}</b> <span>{ar ? 'ر.س/م² الوسيط' : 'SAR/m² median'}</span>
+            <em className={(s.mom ?? 0) >= 0 ? 'pos' : 'neg'}><bdi dir="ltr">{pc(s.mom)}</bdi></em></div>
+          <div className="fsub">{ar ? `${P} · مقابل ${PP}` : `${P} · vs ${PP}`}</div>
+          <div className="fstats">
+            <span><b>{n0(s.deals)}</b>{ar ? 'صفقة' : 'deals'}</span>
+            <span><b>{mn(s.val)}</b>{ar ? 'ر.س قيمة' : 'SAR value'}</span>
+            <span><b>{s.score ?? '–'}</b>{ar ? 'الدرجة' : 'score'}</span>
+          </div>
+          <div className="flast">
+            <div className="fl">{ar ? 'آخر صفقة مسجلة' : 'Latest recorded deal'}</div>
+            {deals == null ? <div className="skel" style={{ height: 34 }} /> : latest ? (
+              <div className="fv"><b>{(latest.price_sar / 1e6).toFixed(2)}</b> {ar ? 'مليون ر.س' : 'SAR m'} · {n0(latest.area_m2)} {ar ? 'م²' : 'm²'} · <bdi dir="ltr">{latest.deal_date}</bdi></div>
+            ) : <div className="fv">{ar ? 'لا صفقات مسجلة.' : 'No recorded deals.'}</div>}
+          </div>
+          <div className="fact">
+            <button className="btn" onClick={() => setSheet(true)}>{ar ? 'كل التفاصيل' : 'Full details'}</button>
+            <Link className="btn ghost" href={`/transactions?district=${s.id}`}>{ar ? 'الصفقات' : 'Deals'}</Link>
+          </div>
+        </div>
+      )}
 
       {/* side panel (desktop) / bottom sheet (phone) */}
       {sheet && (
@@ -310,7 +556,10 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
                   <div className="eyebrow">{ar ? 'الحي المحدد' : 'Selected district'}</div>
                   <h2>{name(s)}</h2>
                 </div>
-                <button className="x" onClick={close} aria-label={ar ? 'إغلاق' : 'Close'}>×</button>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  {!mobile && <button className="x" onClick={() => setSheet(false)} aria-label={ar ? 'تصغير' : 'Collapse'} title={ar ? 'تصغير' : 'Collapse'}>–</button>}
+                  <button className="x" onClick={() => { close(); setSheet(false); }} aria-label={ar ? 'إغلاق' : 'Close'}>×</button>
+                </div>
               </div>
               <div className="kgrid">
                 <div className="k"><div className="l">{ar ? `الوسيط، ${P}` : `Median, ${P}`}</div><div className="v">{n0(s.med)}</div><div className="u">{ar ? 'ر.س/م²' : 'SAR/m²'}</div></div>
@@ -340,13 +589,13 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
                   <div className="dlist">
                     {deals.map((d) => (
                       <Link key={d.ref} href={`/transactions?district=${s.id}&ref=${d.ref}&from=2021-01-01`} className={d.is_valid_for_pricing ? '' : 'flag'}>
-                        <span className="dd"><bdi dir="ltr">{d.deal_date}</bdi> · {d.property_class === 'residential' ? (ar ? 'سكني' : 'Residential') : d.property_class === 'commercial' ? (ar ? 'تجاري' : 'Commercial') : d.property_class === 'agricultural' ? (ar ? 'زراعي' : 'Agricultural') : (ar ? 'أخرى' : 'Other')} · {n0(d.area_m2)} {ar ? 'م²' : 'm²'}</span>
+                        <span className="dd"><bdi dir="ltr">{d.deal_date}</bdi> · {clsName(d.property_class, ar)} · {n0(d.area_m2)} {ar ? 'م²' : 'm²'}</span>
                         <span className="dp"><b>{(d.price_sar / 1e6).toFixed(2)}</b> {ar ? 'مليون ر.س' : 'SAR m'} · {n0(d.price_per_m2 ?? (d.area_m2 > 0 ? d.price_sar / d.area_m2 : null))} {ar ? 'ر.س/م²' : 'SAR/m²'}</span>
                       </Link>
                     ))}
                   </div>
                 )}
-                <p className="note">{ar ? 'ملفات وزارة العدل لا تتضمن موقع القطعة، لذلك تظهر الصفقات على مستوى الحي.' : 'Ministry files carry no plot location, so deals are shown at district level.'}</p>
+                <p className="note">{ar ? 'ملفات وزارة العدل لا تتضمن موقع القطعة، لذلك يقف الدبوس داخل حدود الحي وليس على قطعة بعينها.' : 'Ministry files carry no plot location, so each pin sits inside its district boundary, not on a specific plot.'}</p>
               </div>
               <div className="mact">
                 <Link className="btn" href={`/transactions?district=${s.id}`}>{ar ? 'الصفقات المقارنة' : 'Comparables'}</Link>
@@ -364,7 +613,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
                   <div className="eyebrow">{ar ? 'الأعلى حسب' : 'Top by'}</div>
                   <h2>{cur.l}</h2>
                 </div>
-                {mobile && <button className="x" onClick={() => setSheet(false)} aria-label={ar ? 'إغلاق' : 'Close'}>×</button>}
+                <button className="x" onClick={() => setSheet(false)} aria-label={ar ? 'إغلاق' : 'Close'}>×</button>
               </div>
               <ol className="toplist">
                 {top.map((f, i) => (
@@ -373,12 +622,12 @@ export default function MapClient({ fc, ar, cur: P, prev: PP }: { fc: DistrictFC
                   </button></li>
                 ))}
               </ol>
-              <p className="note">{ar ? 'اضغط على أي حي في الخريطة أو القائمة لعرض أدلته.' : 'Tap any district on the map or in this list to see its evidence.'}</p>
+              <p className="note">{ar ? 'اضغط على أي دبوس أو حي في الخريطة لعرض أدلته.' : 'Tap any pin or district on the map to see its evidence.'}</p>
             </>
           )}
           <p className="note msrc">{ar
-            ? 'المصادر: صفقات وزارة العدل (أ)؛ حدود الأحياء من بيانات العنوان الوطني (ج)؛ الصور من Esri.'
-            : 'Sources: MoJ deeds (A); district boundaries from National Address data (C); imagery by Esri.'}</p>
+            ? 'المصادر: صفقات وزارة العدل (أ)؛ حدود الأحياء من بيانات العنوان الوطني (ج)؛ الصور من Esri؛ المباني من OpenStreetMap.'
+            : 'Sources: MoJ deeds (A); district boundaries from National Address data (C); imagery by Esri; buildings from OpenStreetMap.'}</p>
         </aside>
       )}
     </div>
