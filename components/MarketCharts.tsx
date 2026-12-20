@@ -88,13 +88,13 @@ export default function MarketCharts({ o, movers, ar, cur, prev }: { o: Overview
                     const h = (r[mixK] / tot) * H; const yy = H - acc - h; acc += h;
                     return <rect key={c} className="cbar grow" x={i * bwA + bwA * 0.18} y={yy} width={bwA * 0.64} height={Math.max(h, 0.5)} fill={C[c]} opacity={hA && hA !== y ? 0.45 : 1} style={{ animationDelay: `${i * 0.06}s` }} />;
                   })}
-                  <text x={i * bwA + bwA / 2} y={H + 16} fontSize="11" textAnchor="middle" fill="#5B6573">{y}{(o.year_quarters[y]?.length ?? 4) < 4 ? '*' : ''}</text>
+                  <text x={i * bwA + bwA / 2} y={H + 16} fontSize="11" textAnchor="middle" fill="#5B6573">{y}{(o.year_quarters?.[y]?.length ?? 4) < 4 ? '*' : ''}</text>
                 </g>
               );
             })}
           </svg>
           <Readout hint={hint} text={hA ? `${hA}: ` + yr(hA).map((r) => `${clsName[r.cls]} ${p1(r[mixK] / yr(hA).reduce((s, x) => s + x[mixK], 0))} (${mixK === 'deals' ? n0(r.deals) : (r.value_sar / 1e9).toFixed(1) + T(' مليار', 'bn')}، ${T('وسيط', 'median')} ${n0(r.median)})`).join(' · ') : null} />
-          <p className="note">{T('* سنة غير مكتملة: ', '* Incomplete year: ')}{years.filter((y) => (o.year_quarters[y]?.length ?? 4) < 4).map((y) => `${y} (${o.year_quarters[y].length} ${T('أرباع', 'quarters')})`).join(T('، ', ', '))}. {T('النسب تبقى صحيحة لأنها حصص داخل السنة. الوسيط بالريال لكل م².', 'Shares stay valid because they are within each year. Median in SAR/m².')}</p>
+          <p className="note">{T('* سنة غير مكتملة: ', '* Incomplete year: ')}{years.filter((y) => (o.year_quarters?.[y]?.length ?? 4) < 4).map((y) => `${y} (${o.year_quarters?.[y]?.length} ${T('أرباع', 'quarters')})`).join(T('، ', ', '))}. {T('النسب تبقى صحيحة لأنها حصص داخل السنة. الوسيط بالريال لكل م².', 'Shares stay valid because they are within each year. Median in SAR/m².')}</p>
         </section>
 
         <section className="card ch">

@@ -7,7 +7,7 @@ export async function q<T>(path: string, revalidate = 3600): Promise<T> {
   if (!URL_BASE || !KEY) throw new Error('Supabase environment variables are not set');
   const res = await fetch(`${URL_BASE}/rest/v1/${path}`, {
     headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, Accept: 'application/json' },
-    next: { revalidate },
+    next: { revalidate, tags: ['db'] }, // one tag, so a data refresh can invalidate every cached query together
   });
   if (!res.ok) throw new Error(`Data request failed (${res.status}): ${await res.text()}`);
   return res.json() as Promise<T>;
@@ -77,7 +77,7 @@ export async function qCount(path: string, revalidate = 3600): Promise<number | 
   if (!URL_BASE || !KEY) return null;
   const res = await fetch(`${URL_BASE}/rest/v1/${path}`, {
     headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, Prefer: 'count=exact', Range: '0-0', 'Range-Unit': 'items' },
-    next: { revalidate },
+    next: { revalidate, tags: ['db'] }, // one tag, so a data refresh can invalidate every cached query together
   });
   const m = /\/(\d+)$/.exec(res.headers.get('content-range') ?? '');
   return m ? Number(m[1]) : null;
