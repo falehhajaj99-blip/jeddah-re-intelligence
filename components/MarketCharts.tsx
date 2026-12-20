@@ -11,7 +11,7 @@ export type Overview = {
 };
 export type Mover = { id: number; name: string; med_prev: number; med_cur: number; deals_cur: number };
 
-const C: Record<string, string> = { residential: '#0B6E6E', commercial: '#C27A1A', agricultural: '#7D8F5B' };
+const C: Record<string, string> = { residential: '#D4AF61', commercial: '#4CC07A', agricultural: '#A88B5A' };
 const n0 = (v: number) => Math.round(v).toLocaleString('en-US');
 const p1 = (v: number) => `${(v * 100).toFixed(1)}%`;
 const sg = (v: number) => `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%`;
@@ -88,7 +88,7 @@ export default function MarketCharts({ o, movers, ar, cur, prev }: { o: Overview
                     const h = (r[mixK] / tot) * H; const yy = H - acc - h; acc += h;
                     return <rect key={c} className="cbar grow" x={i * bwA + bwA * 0.18} y={yy} width={bwA * 0.64} height={Math.max(h, 0.5)} fill={C[c]} opacity={hA && hA !== y ? 0.45 : 1} style={{ animationDelay: `${i * 0.06}s` }} />;
                   })}
-                  <text x={i * bwA + bwA / 2} y={H + 16} fontSize="11" textAnchor="middle" fill="#5B6573">{y}{(o.year_quarters?.[y]?.length ?? 4) < 4 ? '*' : ''}</text>
+                  <text x={i * bwA + bwA / 2} y={H + 16} fontSize="11" textAnchor="middle" fill="#A9AE98">{y}{(o.year_quarters?.[y]?.length ?? 4) < 4 ? '*' : ''}</text>
                 </g>
               );
             })}
@@ -111,7 +111,7 @@ export default function MarketCharts({ o, movers, ar, cur, prev }: { o: Overview
                     const h = (r.deals / maxB) * (H - 14); const yy = H - acc - h; acc += h;
                     return <rect key={c} className="cbar grow" x={i * bwB + bwB * 0.12} y={yy} width={bwB * 0.76} height={h} fill={C[c]} rx="2" opacity={hB != null && hB !== b ? 0.45 : 1} style={{ animationDelay: `${i * 0.05}s` }} />;
                   })}
-                  <text x={i * bwB + bwB / 2} y={H + 16} fontSize="11" textAnchor="middle" fill="#5B6573">{bandLbl(b)}</text>
+                  <text x={i * bwB + bwB / 2} y={H + 16} fontSize="11" textAnchor="middle" fill="#A9AE98">{bandLbl(b)}</text>
                 </g>
               );
             })}
@@ -122,17 +122,17 @@ export default function MarketCharts({ o, movers, ar, cur, prev }: { o: Overview
 
         <section className="card ch">
           <h2>{T('حجم الصفقة: حصة العدد مقابل حصة القيمة', 'Deal size: share of deals vs share of value')}</h2>
-          <div className="legend"><span><i style={{ background: '#9CCBC5' }} />{T('نسبة من عدد الصفقات', 'Share of deals')}</span><span><i style={{ background: '#0E1A2B' }} />{T('نسبة من القيمة', 'Share of value')}</span><span>{period}</span></div>
+          <div className="legend"><span><i style={{ background: '#7A6A45' }} />{T('نسبة من عدد الصفقات', 'Share of deals')}</span><span><i style={{ background: '#F2EEE3' }} />{T('نسبة من القيمة', 'Share of value')}</span><span>{period}</span></div>
           <svg viewBox={`0 0 ${W} ${o.value_bands.length * 30}`} style={{ direction: 'ltr' }} onMouseLeave={() => setHC(null)}>
             {o.value_bands.map((r, i) => {
               const y = i * 30; const L = 70, w = W - L - 60;
               return (
                 <g key={r.b} onMouseEnter={() => setHC(r.b)} onClick={() => setHC(r.b)} opacity={hC != null && hC !== r.b ? 0.5 : 1}>
                   <rect x={0} y={y} width={W} height={30} fill="transparent" />
-                  <text x={L - 8} y={y + 18} fontSize="11" textAnchor="end" fill="#5B6573">{r.lbl}</text>
-                  <rect className="growx" x={L} y={y + 4} width={(r.deals / vd / maxC) * w} height={10} rx="2" fill="#9CCBC5" style={{ animationDelay: `${i * 0.05}s` }} />
-                  <rect className="growx" x={L} y={y + 15} width={(r.value_sar / vv / maxC) * w} height={10} rx="2" fill="#0E1A2B" style={{ animationDelay: `${i * 0.05 + 0.1}s` }} />
-                  <text x={L + Math.max(r.deals / vd, r.value_sar / vv) / maxC * w + 6} y={y + 18} fontSize="10.5" fill="#13202F">{p1(r.value_sar / vv)}</text>
+                  <text x={L - 8} y={y + 18} fontSize="11" textAnchor="end" fill="#A9AE98">{r.lbl}</text>
+                  <rect className="growx" x={L} y={y + 4} width={(r.deals / vd / maxC) * w} height={10} rx="2" fill="#7A6A45" style={{ animationDelay: `${i * 0.05}s` }} />
+                  <rect className="growx" x={L} y={y + 15} width={(r.value_sar / vv / maxC) * w} height={10} rx="2" fill="#F2EEE3" style={{ animationDelay: `${i * 0.05 + 0.1}s` }} />
+                  <text x={L + Math.max(r.deals / vd, r.value_sar / vv) / maxC * w + 6} y={y + 18} fontSize="10.5" fill="#F2EEE3">{p1(r.value_sar / vv)}</text>
                 </g>
               );
             })}
@@ -143,17 +143,17 @@ export default function MarketCharts({ o, movers, ar, cur, prev }: { o: Overview
 
         <section className="card ch">
           <h2>{T('المساحة مقابل سعر المتر', 'Plot size vs price per m²')}</h2>
-          <div className="legend"><span><i style={{ background: '#C9C4B8' }} />{T('عدد الصفقات', 'Deals')}</span><span><i style={{ background: '#0B6E6E', borderRadius: 99 }} />{T('الوسيط ر.س/م²', 'Median SAR/m²')}</span><span>{period}</span></div>
+          <div className="legend"><span><i style={{ background: '#4A5446' }} />{T('عدد الصفقات', 'Deals')}</span><span><i style={{ background: '#D4AF61', borderRadius: 99 }} />{T('الوسيط ر.س/م²', 'Median SAR/m²')}</span><span>{period}</span></div>
           <svg viewBox={`0 0 ${W} ${H + 22}`} style={{ direction: 'ltr' }} onMouseLeave={() => setHD(null)}>
             {o.area_bands.map((r, i) => (
               <g key={r.b} onMouseEnter={() => setHD(r.b)} onClick={() => setHD(r.b)}>
                 <rect x={i * bwD} y={0} width={bwD} height={H} fill="transparent" />
-                <rect className="cbar grow" x={i * bwD + bwD * 0.15} y={H - (r.deals / maxD) * (H - 30)} width={bwD * 0.7} height={(r.deals / maxD) * (H - 30)} rx="3" fill={hD === r.b ? '#C27A1A' : '#D9D4C8'} style={{ animationDelay: `${i * 0.06}s` }} />
-                <text x={i * bwD + bwD / 2} y={H + 16} fontSize="10.5" textAnchor="middle" fill="#5B6573">{r.lbl}</text>
+                <rect className="cbar grow" x={i * bwD + bwD * 0.15} y={H - (r.deals / maxD) * (H - 30)} width={bwD * 0.7} height={(r.deals / maxD) * (H - 30)} rx="3" fill={hD === r.b ? '#4CC07A' : '#3A4436'} style={{ animationDelay: `${i * 0.06}s` }} />
+                <text x={i * bwD + bwD / 2} y={H + 16} fontSize="10.5" textAnchor="middle" fill="#A9AE98">{r.lbl}</text>
               </g>
             ))}
-            <path d={o.area_bands.map((r, i) => `${i ? 'L' : 'M'}${i * bwD + bwD / 2},${H - 20 - (r.median / maxDm) * (H - 50)}`).join('')} fill="none" stroke="#0B6E6E" strokeWidth="2.5" style={{ pointerEvents: 'none' }} />
-            {o.area_bands.map((r, i) => <g key={'m' + r.b} style={{ pointerEvents: 'none' }}><circle cx={i * bwD + bwD / 2} cy={H - 20 - (r.median / maxDm) * (H - 50)} r="4" fill="#0B6E6E" stroke="#fff" strokeWidth="1.5" /><text x={i * bwD + bwD / 2} y={H - 30 - (r.median / maxDm) * (H - 50)} fontSize="10.5" textAnchor="middle" fill="#0B6E6E" fontWeight="600">{n0(r.median)}</text></g>)}
+            <path d={o.area_bands.map((r, i) => `${i ? 'L' : 'M'}${i * bwD + bwD / 2},${H - 20 - (r.median / maxDm) * (H - 50)}`).join('')} fill="none" stroke="#D4AF61" strokeWidth="2.5" style={{ pointerEvents: 'none' }} />
+            {o.area_bands.map((r, i) => <g key={'m' + r.b} style={{ pointerEvents: 'none' }}><circle cx={i * bwD + bwD / 2} cy={H - 20 - (r.median / maxDm) * (H - 50)} r="4" fill="#D4AF61" stroke="#0B140F" strokeWidth="1.5" /><text x={i * bwD + bwD / 2} y={H - 30 - (r.median / maxDm) * (H - 50)} fontSize="10.5" textAnchor="middle" fill="#D4AF61" fontWeight="600">{n0(r.median)}</text></g>)}
           </svg>
           <Readout hint={hint} text={hD != null ? (() => { const r = o.area_bands.find((x) => x.b === hD)!; return `${r.lbl} ${T('م²', 'm²')}: ${n0(r.deals)} ${T('صفقة', 'deals')}، ${T('الوسيط', 'median')} ${n0(r.median)} ${T('ر.س/م²', 'SAR/m²')}`; })() : null} />
           <div className="insight">{T(`أعلى سعر للمتر في فئة ${topMed.lbl} م² (${n0(topMed.median)} ر.س/م²). الوحدات الصغيرة غالباً شقق مبنية، والأراضي الكبيرة أرخص للمتر.`, `Highest price per m² is in the ${topMed.lbl} m² band (${n0(topMed.median)} SAR/m²). Small units are mostly built apartments; larger land is cheaper per m².`)}</div>
@@ -163,15 +163,15 @@ export default function MarketCharts({ o, movers, ar, cur, prev }: { o: Overview
       <section className="card ch">
         <h2>{T(`أكثر الأحياء ارتفاعاً وانخفاضاً في سعر المتر، ${cur} مقابل ${prev}`, `Biggest risers and fallers in price per m², ${cur} vs ${prev}`)}</h2>
         <svg viewBox={`0 0 760 ${shown.length * 24 + 6}`} style={{ direction: 'ltr', maxWidth: 860, margin: '0 auto' }} onMouseLeave={() => setHE(null)}>
-          <line x1={380} x2={380} y1={0} y2={shown.length * 24 + 6} stroke="#C9C4B8" />
+          <line x1={380} x2={380} y1={0} y2={shown.length * 24 + 6} stroke="#4A5446" />
           {shown.map((m, i) => {
             const w = (Math.abs(m.chg) / maxE) * 230; const y = i * 24 + 3 + (i >= 7 ? 6 : 0); const pos = m.chg >= 0;
             return (
               <g key={m.id} onMouseEnter={() => setHE(m.id)} onClick={() => setHE(m.id)} opacity={hE != null && hE !== m.id ? 0.5 : 1}>
                 <rect x={0} y={y} width={760} height={22} fill="transparent" />
-                <rect className={pos ? 'growx' : ''} x={pos ? 380 : 380 - w} y={y + 4} width={w} height={14} rx="3" fill={pos ? '#0B6E6E' : '#A8461C'} style={{ animationDelay: `${i * 0.03}s` }} />
-                <text x={pos ? 372 : 388} y={y + 15} fontSize="11.5" textAnchor={pos ? 'end' : 'start'} fill="#13202F">{m.name}</text>
-                <text x={pos ? 384 + w : 376 - w} y={y + 15} fontSize="11" textAnchor={pos ? 'start' : 'end'} fill={pos ? '#0B6E6E' : '#A8461C'} fontWeight="600">{sg(m.chg)}</text>
+                <rect className={pos ? 'growx' : ''} x={pos ? 380 : 380 - w} y={y + 4} width={w} height={14} rx="3" fill={pos ? '#4CC07A' : '#E07A5F'} style={{ animationDelay: `${i * 0.03}s` }} />
+                <text x={pos ? 372 : 388} y={y + 15} fontSize="11.5" textAnchor={pos ? 'end' : 'start'} fill="#F2EEE3">{m.name}</text>
+                <text x={pos ? 384 + w : 376 - w} y={y + 15} fontSize="11" textAnchor={pos ? 'start' : 'end'} fill={pos ? '#4CC07A' : '#E07A5F'} fontWeight="600">{sg(m.chg)}</text>
               </g>
             );
           })}

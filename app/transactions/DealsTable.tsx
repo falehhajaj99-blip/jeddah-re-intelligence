@@ -172,10 +172,10 @@ function MiniMap({ id }: { id: number }) {
           d: { type: 'geojson', data: f },
         }, layers: [
           { id: 'sat', type: 'raster', source: 'sat' },
-          { id: 'fill', type: 'fill', source: 'd', paint: { 'fill-color': '#FFD34E', 'fill-opacity': 0.12 } },
+          { id: 'fill', type: 'fill', source: 'd', paint: { 'fill-color': '#D4AF61', 'fill-opacity': 0.12 } },
           { id: 'roads', type: 'raster', source: 'roads' },
           { id: 'lbl', type: 'raster', source: 'lbl' },
-          { id: 'line', type: 'line', source: 'd', paint: { 'line-color': '#FFD34E', 'line-width': 3 } },
+          { id: 'line', type: 'line', source: 'd', paint: { 'line-color': '#D4AF61', 'line-width': 3 } },
         ] },
       });
       map.addControl(new ml.NavigationControl({ showCompass: false }), 'top-right');

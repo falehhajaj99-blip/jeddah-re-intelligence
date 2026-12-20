@@ -6,7 +6,7 @@ import { getLang, t } from '@/lib/i18n';
 import { cityQuarters, allDistricts, type DistrictRef } from '@/lib/db';
 import CommandPalette from '@/components/CommandPalette';
 
-export const viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#0E1A2B' };
+export const viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#0B140F' };
 
 export const metadata: Metadata = {
   title: 'Jeddah Real Estate Intelligence',

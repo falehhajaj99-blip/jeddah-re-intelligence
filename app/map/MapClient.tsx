@@ -20,10 +20,10 @@ type Metric = 'med' | 'mom' | 'dpq' | 'act' | 'score';
 type Base = 'sat' | 'satl' | 'light';
 type View = 'districts' | 'clean';
 const SEQ = ['#FFF1A8', '#FDC35A', '#F5863A', '#D9452B', '#8E1B2E'];
-const DIV = ['#C0392B', '#F08A5D', '#F2EFE6', '#5FB3A8', '#0B6E6E'];
+const DIV = ['#B5503A', '#E0906E', '#EDE6D6', '#6FBF8A', '#1E8A4C'];
 const DIV_BREAKS = [-0.1, -0.03, 0.03, 0.1];
-const LIME = '#C8F25A';
-const MIXC: Record<string, string> = { residential: LIME, commercial: '#F2B45A', agricultural: '#7FC8B8', other: '#8A94A3' };
+const LIME = '#D4AF61';
+const MIXC: Record<string, string> = { residential: LIME, commercial: '#4CC07A', agricultural: '#A88B5A', other: '#8C8676' };
 
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 const SUPA = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -178,7 +178,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [] 
   }, [fc, metric, cur.div]);
   const ramp = cur.div ? DIV : SEQ;
 
-  const colorExpr = useMemo(() => ['case', ['==', ['get', metric], null], '#8A94A3',
+  const colorExpr = useMemo(() => ['case', ['==', ['get', metric], null], '#8C8676',
     ['step', ['get', metric], ramp[0], breaks[0], ramp[1], breaks[1], ramp[2], breaks[2], ramp[3], breaks[3], ramp[4]]] as unknown, [metric, breaks, ramp]);
 
   // create the map once
@@ -213,13 +213,13 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [] 
           layers: [
             { id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-saturation': 0.12, 'raster-contrast': 0.1 } },
             { id: 'light', type: 'raster', source: 'light', layout: { visibility: 'none' } },
-            { id: 'fill', type: 'fill', source: 'd', paint: { 'fill-color': '#8A94A3', 'fill-opacity': 0.55 } },
-            { id: 'ext', type: 'fill-extrusion', source: 'd', layout: { visibility: 'none' }, paint: { 'fill-extrusion-color': '#8A94A3', 'fill-extrusion-opacity': 0.85, 'fill-extrusion-height': ['*', ['coalesce', ['get', 'deals'], 0], 6] } },
+            { id: 'fill', type: 'fill', source: 'd', paint: { 'fill-color': '#8C8676', 'fill-opacity': 0.55 } },
+            { id: 'ext', type: 'fill-extrusion', source: 'd', layout: { visibility: 'none' }, paint: { 'fill-extrusion-color': '#8C8676', 'fill-extrusion-opacity': 0.85, 'fill-extrusion-height': ['*', ['coalesce', ['get', 'deals'], 0], 6] } },
             { id: 'line', type: 'line', source: 'd', paint: { 'line-color': '#FFFFFF', 'line-opacity': 0.55, 'line-width': 0.8 } },
             { id: 'roads', type: 'raster', source: 'roads', paint: { 'raster-opacity': 0.7 } },
             // real building footprints and heights from OpenStreetMap; towers glow lime the taller they are
             { id: 'bld', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 13.5, paint: {
-              'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], 0, '#EDE8DC', 25, '#E2E9CF', 60, '#D3EE8C', 150, LIME],
+              'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], 0, '#EFEADF', 25, '#EAE2CC', 60, '#E2C98E', 150, LIME],
               'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.3, 0.9],
               'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.6, ['coalesce', ['get', 'render_height'], 6]],
               'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
@@ -341,7 +341,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [] 
     map.setLayoutProperty('light', 'visibility', base === 'light' ? 'visible' : 'none');
     map.setLayoutProperty('lbl', 'visibility', base === 'satl' ? 'visible' : 'none');
     map.setLayoutProperty('roads', 'visibility', base === 'satl' ? 'visible' : 'none');
-    map.setPaintProperty('line', 'line-color', base === 'light' ? '#13202F' : '#FFFFFF');
+    map.setPaintProperty('line', 'line-color', base === 'light' ? '#F2EEE3' : '#FFFFFF');
     if (map.getLayer('bld')) map.setLayoutProperty('bld', 'visibility', bld ? 'visible' : 'none');
   }, [ready, colorExpr, opacity, threeD, base, bld, clean]);
 

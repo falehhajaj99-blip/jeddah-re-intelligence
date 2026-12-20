@@ -23,22 +23,22 @@ export default function QuarterChart({ data, missing, label }: { data: CityQuart
         {opts.map(([key, l]) => <button key={key} aria-pressed={k === key} onClick={() => setK(key)}>{l}</button>)}
       </div>
       <svg viewBox={`0 0 ${W} ${H + 34}`} role="img" aria-label={label} style={{ width: '100%', height: 'auto' }} onMouseLeave={() => setHov(null)}>
-        <defs><pattern id="h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="6" fill="#E8C9A8" /></pattern></defs>
+        <defs><pattern id="h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="6" fill="#7A6A45" /></pattern></defs>
         {all.map((q, i) => {
           const d = byQ.get(q); const x = pad + i * bw + 3; const w = bw - 6;
-          if (!d) return <g key={q}><rect x={x} y={H - 40} width={w} height={40} fill="url(#h)" /><text x={x + w / 2} y={H - 46} fontSize="10" textAnchor="middle" fill="#7A4B0B">n/a</text><text x={x + w / 2} y={H + 16} fontSize="10" textAnchor="middle" fill="#5B6573">{q.slice(5)}</text></g>;
+          if (!d) return <g key={q}><rect x={x} y={H - 40} width={w} height={40} fill="url(#h)" /><text x={x + w / 2} y={H - 46} fontSize="10" textAnchor="middle" fill="#D4AF61">n/a</text><text x={x + w / 2} y={H + 16} fontSize="10" textAnchor="middle" fill="#A9AE98">{q.slice(5)}</text></g>;
           const v = get(d); const bh = (v / max) * (H - 30); const on = hov === q;
           return (
             <g key={q} onMouseEnter={() => setHov(q)} style={{ cursor: 'default' }}>
-              <rect x={x - 3} y={0} width={w + 6} height={H} fill={on ? 'rgba(11,110,110,.06)' : 'transparent'} />
-              <rect x={x} y={H - bh} width={w} height={bh} rx="2" fill={on ? '#C27A1A' : q === peak.quarter ? '#0B6E6E' : '#9CCBC5'} style={{ transition: 'y .3s, height .3s, fill .15s' }} />
-              <text x={x + w / 2} y={H - bh - 5} fontSize="10" textAnchor="middle" fill="#3D4756">{fmt(v)}</text>
-              <text x={x + w / 2} y={H + 16} fontSize="10" textAnchor="middle" fill="#5B6573">{q.slice(5)}</text>
-              {q.endsWith('Q1') && <text x={x + w / 2} y={H + 30} fontSize="10" textAnchor="middle" fill="#5B6573">{q.slice(0, 4)}</text>}
+              <rect x={x - 3} y={0} width={w + 6} height={H} fill={on ? 'rgba(212,175,97,.06)' : 'transparent'} />
+              <rect x={x} y={H - bh} width={w} height={bh} rx="2" fill={on ? '#4CC07A' : q === peak.quarter ? '#D4AF61' : '#7A6A45'} style={{ transition: 'y .3s, height .3s, fill .15s' }} />
+              <text x={x + w / 2} y={H - bh - 5} fontSize="10" textAnchor="middle" fill="#D6D0C0">{fmt(v)}</text>
+              <text x={x + w / 2} y={H + 16} fontSize="10" textAnchor="middle" fill="#A9AE98">{q.slice(5)}</text>
+              {q.endsWith('Q1') && <text x={x + w / 2} y={H + 30} fontSize="10" textAnchor="middle" fill="#A9AE98">{q.slice(0, 4)}</text>}
             </g>
           );
         })}
-        <line x1={pad} x2={W} y1={H} y2={H} stroke="#C9C4B8" />
+        <line x1={pad} x2={W} y1={H} y2={H} stroke="#4A5446" />
       </svg>
       {h && (
         <div className="maptip" style={{ position: 'absolute', top: 44, insetInlineEnd: 8 }}>

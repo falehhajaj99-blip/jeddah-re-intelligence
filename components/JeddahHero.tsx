@@ -22,7 +22,7 @@ export default function JeddahHero({ ar, eyebrow, title, sub, stats }: { ar: boo
           sat: { type: 'raster', tiles: [`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' },
           roads: { type: 'raster', tiles: [`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19 },
         }, layers: [
-          { id: 'bg', type: 'background', paint: { 'background-color': '#0E1A2B' } },
+          { id: 'bg', type: 'background', paint: { 'background-color': '#0B140F' } },
           { id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-saturation': -0.15, 'raster-contrast': 0.1 } },
           { id: 'roads', type: 'raster', source: 'roads', paint: { 'raster-opacity': 0.35 } },
         ] },

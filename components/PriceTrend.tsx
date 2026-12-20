@@ -76,18 +76,18 @@ export default function PriceTrend({ data, ar, from, to, title, missing = [] }: 
       </div>
       <div className="ptwrap">
         <svg viewBox={`0 0 ${W} ${H + BH}`}style={{ direction: 'ltr', width: '100%', height: 'auto' }} onMouseLeave={() => setHov(null)} role="img" aria-label={title}>
-          {[0, 0.25, 0.5, 0.75, 1].map((t) => { const v = lo + (hi - lo) * t; return <g key={t}><line x1={PL} x2={W - PR} y1={y(v)} y2={y(v)} stroke="#ECE9E1" /><text x={W - PR} y={y(v) - 3} fontSize="10" textAnchor="end" fill="#8A8F98">{n0(v)}</text></g>; })}
-          {pts.map((p, i) => inSel(p) && <rect key={'s' + i} x={x(i) - bw / 2} y={PT - 8} width={bw} height={CH + 8} fill="rgba(11,110,110,.05)" />)}
-          {segs.map((s, k) => <path key={'b' + k} d={band(s)} fill="#9CCBC5" opacity=".35" />)}
-          {segs.map((s, k) => <path key={'l' + k} d={line('median', s)} fill="none" stroke="#0B6E6E" strokeWidth="2.5" strokeLinejoin="round" />)}
+          {[0, 0.25, 0.5, 0.75, 1].map((t) => { const v = lo + (hi - lo) * t; return <g key={t}><line x1={PL} x2={W - PR} y1={y(v)} y2={y(v)} stroke="rgba(255,255,255,.08)" /><text x={W - PR} y={y(v) - 3} fontSize="10" textAnchor="end" fill="#8C8676">{n0(v)}</text></g>; })}
+          {pts.map((p, i) => inSel(p) && <rect key={'s' + i} x={x(i) - bw / 2} y={PT - 8} width={bw} height={CH + 8} fill="rgba(212,175,97,.05)" />)}
+          {segs.map((s, k) => <path key={'b' + k} d={band(s)} fill="#7A6A45" opacity=".35" />)}
+          {segs.map((s, k) => <path key={'l' + k} d={line('median', s)} fill="none" stroke="#D4AF61" strokeWidth="2.5" strokeLinejoin="round" />)}
           {pts.map((p, i) => p.r && (
             <g key={'p' + i}>
-              <rect x={x(i) - bw * 0.3} y={H + BH - 2 - ((p.r.deals / maxN) * (BH - 6))} width={bw * 0.6} height={(p.r.deals / maxN) * (BH - 6)} fill={hov === i ? '#C27A1A' : '#C9C4B8'} rx="1.5" />
-              {ok(p) && <circle cx={x(i)} cy={y(p.r.median)} r={hov === i ? 5.5 : 3} fill={hov === i ? '#C27A1A' : '#0B6E6E'} stroke="#fff" strokeWidth="1.5" />}
+              <rect x={x(i) - bw * 0.3} y={H + BH - 2 - ((p.r.deals / maxN) * (BH - 6))} width={bw * 0.6} height={(p.r.deals / maxN) * (BH - 6)} fill={hov === i ? '#4CC07A' : '#4A5446'} rx="1.5" />
+              {ok(p) && <circle cx={x(i)} cy={y(p.r.median)} r={hov === i ? 5.5 : 3} fill={hov === i ? '#4CC07A' : '#D4AF61'} stroke="#0B140F" strokeWidth="1.5" />}
             </g>
           ))}
-          {pts.map((p, i) => (mode === 'y' || p.q.endsWith('Q1') || i === 0) && <text key={'t' + i} x={x(i)} y={PT + CH + 16} fontSize="10" textAnchor="middle" fill="#5B6573">{mode === 'y' ? p.q : p.q.slice(0, 4)}</text>)}
-          {pts.map((p, i) => !p.r && <text key={'g' + i} x={x(i)} y={PT + CH - 6} fontSize="9" textAnchor="middle" fill="#B08A5A">n/a</text>)}
+          {pts.map((p, i) => (mode === 'y' || p.q.endsWith('Q1') || i === 0) && <text key={'t' + i} x={x(i)} y={PT + CH + 16} fontSize="10" textAnchor="middle" fill="#A9AE98">{mode === 'y' ? p.q : p.q.slice(0, 4)}</text>)}
+          {pts.map((p, i) => !p.r && <text key={'g' + i} x={x(i)} y={PT + CH - 6} fontSize="9" textAnchor="middle" fill="#D4AF61">n/a</text>)}
           {pts.map((_, i) => <rect key={'h' + i} x={x(i) - bw / 2} y={0} width={bw} height={H + BH} fill="transparent" onMouseEnter={() => setHov(i)} onClick={() => setHov(i)} />)}
         </svg>
         {h && (
