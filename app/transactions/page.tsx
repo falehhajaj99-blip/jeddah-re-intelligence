@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { allDistricts, deedQuery, q, type Deed, type DeedFilter } from '@/lib/db';
 import { getLang, dname } from '@/lib/i18n';
+import FilterBar from './FilterBar';
 import { n0, median, quantile } from '@/lib/format';
 
 export const revalidate = 3600;
@@ -8,7 +9,8 @@ export const revalidate = 3600;
 export default async function Transactions({ searchParams }: { searchParams: Promise<DeedFilter> }) {
   const f = await searchParams; const lang = await getLang(); const ar = lang === 'ar';
   const from = f.from ?? '2025-01-01';
-  const [districts, rows] = await Promise.all([allDistricts(), q<Deed[]>(deedQuery({ ...f, from }))]);
+  const [districts, rows, last] = await Promise.all([allDistricts(), q<Deed[]>(deedQuery({ ...f, from })), q<{ deal_date: string }[]>('deeds?select=deal_date&order=deal_date.desc&limit=1')]);
+  const init = Object.fromEntries(Object.entries({ ...f, from }).filter(([, v]) => typeof v === 'string' && v)) as Record<string, string>;
   const ppsm = rows.filter((r) => r.is_valid_for_pricing && r.price_per_m2).map((r) => Number(r.price_per_m2));
   const qs = new URLSearchParams(Object.entries({ ...f, from }).filter(([, v]) => v) as [string, string][]).toString();
   const cls = { residential: ar ? 'سكني' : 'Residential', commercial: ar ? 'تجاري' : 'Commercial', agricultural: ar ? 'زراعي' : 'Agricultural', other: ar ? 'أخرى' : 'Other' } as Record<string, string>;
@@ -17,19 +19,12 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
   return (
     <>
       <header><div className="eyebrow">{L.eb}</div><h1>{L.h}</h1><p className="sub">{L.sub}</p></header>
-      <form className="card" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-        <label className="f">{L.d}<select name="district" defaultValue={f.district ?? ''}><option value="">{L.all}</option>{districts.map((d) => <option key={d.id} value={d.id}>{dname(lang, d)}</option>)}</select></label>
-        <label className="f">{L.c}<select name="cls" defaultValue={f.cls ?? ''}><option value="">–</option>{['residential', 'commercial', 'agricultural'].map((c) => <option key={c} value={c}>{cls[c]}</option>)}</select></label>
-        <label className="f">{L.min}<input name="min" inputMode="numeric" defaultValue={f.min ?? ''} style={{ width: 120 }} /></label>
-        <label className="f">{L.max}<input name="max" inputMode="numeric" defaultValue={f.max ?? ''} style={{ width: 120 }} /></label>
-        <label className="f">{L.from}<input name="from" type="date" defaultValue={from} /></label>
-        <button className="btn" type="submit">{L.go}</button>
-        <a className="btn ghost" href={`/api/deeds?${qs}`}>{L.csv}</a>
-      </form>
+      <FilterBar districts={districts.filter((d) => d.name_ar !== 'أخرى')} init={init} ar={ar} dataEnd={last[0]?.deal_date ?? '2026-03-31'} />
       <div className="grid4">
         <div className="card kpi"><span className="l">{L.n}</span><span className="v">{n0(rows.length)}</span><span className="note">{rows.length === 1000 ? L.cap : ''}</span></div>
         <div className="card kpi"><span className="l">{L.med}</span><span className="v">{n0(median(ppsm))}</span><span className="note">n = {ppsm.length}</span></div>
-        <div className="card kpi"><span className="l">{L.iqr}</span><span className="v" style={{ fontSize: 20 }}>{n0(quantile(ppsm, 0.25))} – {n0(quantile(ppsm, 0.75))}</span></div>
+        <div className="card kpi"><span className="l">{L.iqr}</span><span className="v" style={{ fontSize: 20 }}><bdi dir="ltr">{n0(quantile(ppsm, 0.25))} – {n0(quantile(ppsm, 0.75))}</bdi></span></div>
+        <div className="card kpi"><span className="l">{L.csv}</span><a className="btn ghost" href={`/api/deeds?${qs}`} style={{ alignSelf: 'flex-start' }}>↓ CSV</a><span className="note">{ar ? 'حتى 5,000 صفقة بالفلاتر الحالية' : 'Up to 5,000 deeds with current filters'}</span></div>
       </div>
       <section className="card">
         <div className="scroll">

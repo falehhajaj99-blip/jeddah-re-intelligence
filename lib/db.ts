@@ -32,17 +32,27 @@ export const districtScores = () => q<DistrictScore[]>('district_scores_2025?sel
 export type DistrictRef = { id: number; name_ar: string; name_en: string | null };
 export const allDistricts = () => q<DistrictRef[]>('districts?select=id,name_ar,name_en&order=name_ar', 86400);
 
-export type DeedFilter = { district?: string; cls?: string; min?: string; max?: string; from?: string };
+export type DeedFilter = { district?: string; cls?: string; min?: string; max?: string; from?: string; to?: string; pmin?: string; pmax?: string; vmin?: string; vmax?: string; ref?: string };
+export const FILTER_KEYS = ['district', 'cls', 'min', 'max', 'from', 'to', 'pmin', 'pmax', 'vmin', 'vmax', 'ref'] as const;
+const num = (v?: string) => (v && /^\d+(\.\d+)?$/.test(v) ? v : null);
 export function deedQuery(f: DeedFilter, limit = 1000) {
   const p = new URLSearchParams();
   p.set('select', 'ref,deal_date,property_class,property_type,area_m2,price_sar,price_per_m2,is_valid_for_pricing,quality_flag,source_file,districts(name_ar,name_en)');
-  if (f.district && /^\d+$/.test(f.district)) p.set('district_id', `eq.${f.district}`);
-  if (f.cls && /^(residential|commercial|agricultural)$/.test(f.cls)) p.set('property_class', `eq.${f.cls}`);
-  const area: string[] = [];
-  if (f.min && /^\d+$/.test(f.min)) area.push(`area_m2.gte.${f.min}`);
-  if (f.max && /^\d+$/.test(f.max)) area.push(`area_m2.lte.${f.max}`);
-  if (area.length) p.set('and', `(${area.join(',')})`);
-  if (f.from && /^\d{4}-\d{2}-\d{2}$/.test(f.from)) p.append('deal_date', `gte.${f.from}`);
+  const ids = (f.district ?? '').split(',').filter((x) => /^\d+$/.test(x)).slice(0, 20);
+  if (ids.length === 1) p.set('district_id', `eq.${ids[0]}`);
+  else if (ids.length > 1) p.set('district_id', `in.(${ids.join(',')})`);
+  const classes = (f.cls ?? '').split(',').filter((c) => /^(residential|commercial|agricultural)$/.test(c));
+  if (classes.length === 1) p.set('property_class', `eq.${classes[0]}`);
+  else if (classes.length > 1) p.set('property_class', `in.(${classes.join(',')})`);
+  const and: string[] = [];
+  const range = (col: string, lo?: string, hi?: string) => { if (num(lo)) and.push(`${col}.gte.${num(lo)}`); if (num(hi)) and.push(`${col}.lte.${num(hi)}`); };
+  range('area_m2', f.min, f.max);
+  range('price_per_m2', f.pmin, f.pmax);
+  range('price_sar', f.vmin ? String(Number(f.vmin) * 1e6) : undefined, f.vmax ? String(Number(f.vmax) * 1e6) : undefined);
+  if (f.from && /^\d{4}-\d{2}-\d{2}$/.test(f.from)) and.push(`deal_date.gte.${f.from}`);
+  if (f.to && /^\d{4}-\d{2}-\d{2}$/.test(f.to)) and.push(`deal_date.lte.${f.to}`);
+  if (and.length) p.set('and', `(${and.join(',')})`);
+  if (f.ref && /^\d{3,20}$/.test(f.ref)) p.set('ref', `like.${f.ref}*`);
   p.set('order', 'deal_date.desc,ref.desc');
   p.set('limit', String(limit));
   return `deeds?${p.toString()}`;
