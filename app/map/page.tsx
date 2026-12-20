@@ -9,7 +9,7 @@ export default async function MapPage() {
   const ar = (await getLang()) === 'ar';
   const fc = await q<DistrictFC>('rpc/district_map');
   return (
-    <>
+    <div className="mappage" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <header>
         <div className="eyebrow">{ar ? 'خريطة جدة' : 'Jeddah map'}</div>
         <h1>{ar ? 'خريطة ذكاء الأحياء' : 'District intelligence map'}</h1>
@@ -18,6 +18,6 @@ export default async function MapPage() {
           : `${fc.features.length} districts with real boundaries on satellite imagery. Hover for a quick read, click for the evidence.`}</p>
       </header>
       <Suspense><MapClient fc={fc} ar={ar} /></Suspense>
-    </>
+    </div>
   );
 }

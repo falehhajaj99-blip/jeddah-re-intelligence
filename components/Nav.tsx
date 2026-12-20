@@ -1,10 +1,13 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useEffect } from 'react';
 
 type Item = { href: string; label: string; tag: string };
 export default function Nav({ groups }: { groups: { title: string; items: Item[] }[] }) {
   const path = usePathname();
+  // close the phone menu after navigating
+  useEffect(() => { const c = document.getElementById('navt') as HTMLInputElement | null; if (c) c.checked = false; }, [path]);
   return (
     <>
       {groups.map((g) => (

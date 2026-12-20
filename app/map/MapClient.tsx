@@ -57,6 +57,9 @@ export default function MapClient({ fc, ar }: { fc: DistrictFC; ar: boolean }) {
   const [sel, setSel] = useState<number | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number; p: DistrictProps } | null>(null);
   const [query, setQuery] = useState('');
+  const [sheet, setSheet] = useState(false);
+  const [layers, setLayers] = useState(false);
+  const [mobile, setMobile] = useState(false);
   const [trend, setTrend] = useState<{ yr: number; deals: number; median_ppsm: number }[] | null>(null);
 
   const params = useSearchParams();
@@ -120,8 +123,8 @@ export default function MapClient({ fc, ar }: { fc: DistrictFC; ar: boolean }) {
         },
       });
       map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
-      map.addControl(new maplibregl.FullscreenControl(), 'bottom-right');
       map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
+      map.touchZoomRotate.disableRotation();
       map.on('mousemove', 'fill', (e: MapMouseEvent & { features?: { id?: string | number; properties: unknown }[] }) => onMove(e));
       map.on('mousemove', 'ext', (e: MapMouseEvent & { features?: { id?: string | number; properties: unknown }[] }) => onMove(e));
       const leave = () => { if (hoverId.current != null) map.setFeatureState({ source: 'd', id: hoverId.current }, { hover: false }); hoverId.current = null; setTip(null); map.getCanvas().style.cursor = ''; };
@@ -144,6 +147,15 @@ export default function MapClient({ fc, ar }: { fc: DistrictFC; ar: boolean }) {
     return () => { cancelled = true; mapRef.current?.remove(); mapRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // phone / tablet / desktop
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 899px)');
+    const f = () => { setMobile(mq.matches); if (!mq.matches) setSheet(true); };
+    f(); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f);
+  }, []);
+  useEffect(() => { mapRef.current?.resize(); }, [mobile]);
+  useEffect(() => { if (sel != null) setSheet(true); }, [sel]);
 
   // follow ?d= in the address (deep links, quick search)
   useEffect(() => { const d = Number(params.get('d')); if (d && byId.has(d)) setSel(d); }, [params, byId]);
@@ -176,7 +188,11 @@ export default function MapClient({ fc, ar }: { fc: DistrictFC; ar: boolean }) {
       if (prevSel.current != null) map.setFeatureState({ source: 'd', id: prevSel.current }, { sel: false });
       if (sel != null) {
         map.setFeatureState({ source: 'd', id: sel }, { sel: true });
-        const f = byId.get(sel); if (f) map.fitBounds(bbox(f.geometry), { padding: { top: 80, bottom: 80, left: 80, right: 80 }, maxZoom: 14.5, duration: 900 });
+        const h = map.getContainer().clientHeight;
+        const pad = window.matchMedia('(max-width: 899px)').matches
+          ? { top: 120, bottom: Math.round(h * 0.5) + 20, left: 30, right: 30 }
+          : ar ? { top: 130, bottom: 60, left: 420, right: 60 } : { top: 130, bottom: 60, left: 60, right: 420 };
+        const f = byId.get(sel); if (f) map.fitBounds(bbox(f.geometry), { padding: pad, maxZoom: 14.5, duration: 900 });
       }
       prevSel.current = sel;
     }
@@ -198,20 +214,22 @@ export default function MapClient({ fc, ar }: { fc: DistrictFC; ar: boolean }) {
     : [];
   const top = [...fc.features].filter((f) => f.properties[metric] != null)
     .sort((a, b) => (b.properties[metric] as number) - (a.properties[metric] as number)).slice(0, 10);
-  const legend = ramp.map((c, i) => {
-    const f = (v: number) => (cur.div ? pc(v) : n0(v));
-    const lo = i === 0 ? null : breaks[i - 1]; const hi = i === 4 ? null : breaks[i];
-    return { c, l: lo == null ? `< ${f(hi!)}` : hi == null ? `≥ ${f(lo)}` : `${f(lo)} – ${f(hi)}` };
-  });
   const maxMed = Math.max(1, ...(trend ?? []).map((t) => t.median_ppsm || 0));
 
+  const close = () => { setSel(null); if (mobile) setSheet(false); };
+  const baseOpts: [Base, string][] = [['satl', ar ? 'قمر صناعي + أسماء' : 'Satellite + labels'], ['sat', ar ? 'قمر صناعي' : 'Satellite'], ['light', ar ? 'خريطة فاتحة' : 'Light map']];
+
   return (
-    <div className="mapwrap">
-      <div className="mapstage">
-        <div ref={box} className="mapbox" dir="ltr" />
-        <div className="mapbar">
-          <div className="search">
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={ar ? 'ابحث عن حي…' : 'Search a district…'} aria-label={ar ? 'بحث' : 'Search'} />
+    <div className={`mapstage${sheet ? ' open' : ''}`}>
+      <div ref={box} className="mapbox" dir="ltr" />
+
+      {/* top controls */}
+      <div className="mtop">
+        <div className="mrow">
+          <div className="msearch">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={ar ? 'ابحث عن حي' : 'Search a district'} aria-label={ar ? 'بحث' : 'Search'} />
+            {query && <button className="mclear" onClick={() => setQuery('')} aria-label={ar ? 'مسح' : 'Clear'}>×</button>}
             {matches.length > 0 && (
               <ul className="suggest">
                 {matches.map((f) => (
@@ -222,91 +240,121 @@ export default function MapClient({ fc, ar }: { fc: DistrictFC; ar: boolean }) {
               </ul>
             )}
           </div>
-          <div className="seg glass" role="group" aria-label="Metric">
-            {M.map((m) => <button key={m.k} aria-pressed={metric === m.k} onClick={() => setMetric(m.k)}>{m.l}</button>)}
-          </div>
+          <button className={`mbtn${layers ? ' on' : ''}`} onClick={() => setLayers((v) => !v)} aria-expanded={layers} aria-label={ar ? 'الطبقات' : 'Layers'} title={ar ? 'الطبقات' : 'Layers'}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 13 9 5 9-5" /></svg>
+          </button>
+          {mobile && !sheet && (
+            <button className="mbtn" onClick={() => setSheet(true)} aria-label={ar ? 'القائمة' : 'List'} title={ar ? 'الأعلى' : 'Top districts'}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg>
+            </button>
+          )}
         </div>
-        <div className="mapopts glass">
-          <div className="seg" role="group" aria-label="Base map">
-            {([['satl', ar ? 'قمر صناعي + أسماء' : 'Satellite + labels'], ['sat', ar ? 'قمر صناعي' : 'Satellite'], ['light', ar ? 'فاتح' : 'Light']] as [Base, string][]).map(([k, l]) =>
-              <button key={k} aria-pressed={base === k} onClick={() => setBase(k)}>{l}</button>)}
-          </div>
-          <label className="opt">{ar ? 'شفافية الطبقة' : 'Layer opacity'}
-            <input type="range" min={0.15} max={0.9} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} />
-          </label>
-          <label className="opt chk"><input type="checkbox" checked={threeD} onChange={(e) => setThreeD(e.target.checked)} />{ar ? 'عرض ثلاثي الأبعاد (الارتفاع = عدد صفقات 2025)' : '3D view (height = 2025 deals)'}</label>
-          <div className="legend">
-            <div className="lt">{cur.l}{cur.div ? (ar ? ' · 2025 مقابل 2024' : ' · 2025 vs 2024') : ' · 2025'}</div>
-            {legend.map((x) => <div key={x.c} className="li"><i style={{ background: x.c }} /><span dir="ltr">{x.l}</span></div>)}
-            <div className="li"><i style={{ background: '#8A94A3' }} />{ar ? 'لا صفقات كافية' : 'Not enough deals'}</div>
-          </div>
+        <div className="mchips" role="group" aria-label={ar ? 'المؤشر' : 'Metric'}>
+          {M.map((m) => <button key={m.k} aria-pressed={metric === m.k} onClick={() => setMetric(m.k)}>{m.l}</button>)}
         </div>
-        {tip && (
-          <div className="maptip" style={{ left: tip.x + 14, top: tip.y + 14 }}>
-            <b>{name(tip.p)}</b>
-            <span>{cur.l}: <span className="num">{cur.fmt(tip.p)}</span></span>
-            <span className="muted">{ar ? 'صفقات 2025' : '2025 deals'}: {n0(tip.p.deals25)}</span>
+        {layers && (
+          <div className="mlayers">
+            <div className="mlh">{ar ? 'الخريطة الأساسية' : 'Base map'}</div>
+            <div className="mbase">
+              {baseOpts.map(([k, l]) => (
+                <button key={k} aria-pressed={base === k} onClick={() => setBase(k)}>
+                  <span className={`sw sw-${k}`} />{l}
+                </button>
+              ))}
+            </div>
+            <label className="opt">{ar ? 'شفافية الألوان' : 'Colour opacity'} <span className="num">{Math.round(opacity * 100)}%</span>
+              <input type="range" min={0.15} max={0.9} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} />
+            </label>
+            <label className="opt chk"><input type="checkbox" checked={threeD} onChange={(e) => setThreeD(e.target.checked)} />{ar ? 'عرض ثلاثي الأبعاد (الارتفاع = صفقات 2025)' : '3D view (height = 2025 deals)'}</label>
           </div>
         )}
-        {!ready && <div className="maploading">{ar ? 'جارٍ تحميل صور الأقمار الصناعية…' : 'Loading satellite imagery…'}</div>}
       </div>
 
-      <aside className="card mappanel">
-        {s ? (
-          <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div className="eyebrow">{ar ? 'الحي المحدد' : 'Selected district'}</div>
-              <button className="x" onClick={() => setSel(null)} aria-label={ar ? 'إغلاق' : 'Close'}>×</button>
-            </div>
-            <h2 style={{ fontSize: 22 }}>{name(s)}</h2>
-            <div className="kgrid">
-              <div className="kpi"><div className="l">{ar ? 'الوسيط 2025 ر.س/م²' : 'Median 2025 SAR/m²'}</div><div className="v">{n0(s.med25)}</div></div>
-              <div className="kpi"><div className="l">{ar ? 'مقابل 2024' : 'vs 2024'}</div><div className={`v ${(s.mom ?? 0) >= 0 ? 'pos' : 'neg'}`}>{pc(s.mom)}</div></div>
-              <div className="kpi"><div className="l">{ar ? 'صفقات 2025' : 'Deals 2025'}</div><div className="v">{n0(s.deals25)}</div></div>
-              <div className="kpi"><div className="l">{ar ? 'قيمة 2025 ر.س' : 'Value 2025 SAR'}</div><div className="v">{mn(s.val25)}</div></div>
-              <div className="kpi"><div className="l">{ar ? 'تغير النشاط' : 'Activity change'}</div><div className={`v ${(s.act ?? 0) >= 0 ? 'pos' : 'neg'}`}>{pc(s.act)}</div></div>
-              <div className="kpi"><div className="l">{ar ? 'درجة الفرصة' : 'Opportunity score'}</div><div className="v">{s.score ?? '–'}</div></div>
-            </div>
-            <div>
-              <div className="eyebrow" style={{ marginBottom: 6 }}>{ar ? 'الوسيط السنوي ر.س/م²' : 'Median by year, SAR/m²'}</div>
-              {trend == null ? <div className="skel" style={{ height: 86 }} /> : trend.length === 0 ? <p className="note">{ar ? 'لا صفقات مسجلة.' : 'No recorded deals.'}</p> : (
-                <div className="ybars">
-                  {trend.map((t) => (
-                    <div key={t.yr} className="yb" title={`${t.yr}: ${n0(t.median_ppsm)} SAR/m² · ${t.deals} ${ar ? 'صفقة' : 'deals'}`}>
-                      <span className="yv">{n0(t.median_ppsm)}</span>
-                      <span className="ybar" style={{ height: `${Math.max(4, (t.median_ppsm / maxMed) * 64)}px` }} />
-                      <span className="yl">{t.yr}</span>
-                    </div>
-                  ))}
+      {/* legend */}
+      <div className="mlegend">
+        <div className="lt">{cur.l}<span>{cur.div ? (ar ? '2025 مقابل 2024' : '2025 vs 2024') : '2025'}</span></div>
+        <div className="lbar" dir="ltr">{ramp.map((c) => <i key={c} style={{ background: c }} />)}</div>
+        <div className="lticks" dir="ltr">{breaks.map((b, i) => <span key={i} style={{ left: `${(i + 1) * 20}%` }}>{cur.div ? pc(b) : n0(b)}</span>)}</div>
+        <div className="lnone"><i />{ar ? 'لا صفقات كافية' : 'Not enough deals'}</div>
+      </div>
+
+      {tip && !mobile && (
+        <div className="maptip" style={{ left: tip.x + 14, top: tip.y + 14 }}>
+          <b>{name(tip.p)}</b>
+          <span>{cur.l}: <span className="num">{cur.fmt(tip.p)}</span></span>
+          <span className="muted">{ar ? 'صفقات 2025' : '2025 deals'}: {n0(tip.p.deals25)}</span>
+        </div>
+      )}
+      {!ready && <div className="maploading"><span className="spin" />{ar ? 'جارٍ تحميل صور الأقمار الصناعية…' : 'Loading satellite imagery…'}</div>}
+
+      {/* side panel (desktop) / bottom sheet (phone) */}
+      {sheet && (
+        <aside className="mpanel" aria-label={ar ? 'تفاصيل' : 'Details'}>
+          <div className="grab" onClick={() => mobile && close()} />
+          {s ? (
+            <>
+              <div className="mph">
+                <div>
+                  <div className="eyebrow">{ar ? 'الحي المحدد' : 'Selected district'}</div>
+                  <h2>{name(s)}</h2>
                 </div>
-              )}
-            </div>
-            <p className="note">{s.score == null
-              ? (ar ? 'الحي خارج أعلى 60 حياً قيمة، لذا لا تُحسب له درجة.' : 'Outside the top 60 districts by value, so no score is computed.')
-              : (ar ? 'الدرجة تستخدم 3 من 7 أبعاد (الزخم، السيولة، النشاط). الثقة متوسطة.' : 'Score uses 3 of 7 dimensions (momentum, liquidity, activity). Confidence medium.')}</p>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <Link className="btn" href={`/transactions?district=${s.id}`}>{ar ? 'الصفقات المقارنة' : 'Comparables'}</Link>
-              <Link className="btn ghost" href={`/opportunities?d=${s.id}`}>{ar ? 'تفاصيل الدرجة' : 'Score breakdown'}</Link>
-              {s.med25 != null && <Link className="btn ghost" href={`/feasibility?land=${s.med25}&d=${s.id}`}>{ar ? 'دراسة جدوى' : 'Feasibility'}</Link>}
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="eyebrow">{ar ? 'الأعلى حسب' : 'Top by'} {cur.l}</div>
-            <ol className="toplist">
-              {top.map((f, i) => (
-                <li key={f.id}><button onClick={() => setSel(f.id)}>
-                  <span className="rk">{i + 1}</span><span className="nm">{name(f.properties)}</span><span className="num">{cur.fmt(f.properties)}</span>
-                </button></li>
-              ))}
-            </ol>
-            <p className="note">{ar ? 'اضغط على أي حي في الخريطة أو القائمة لعرض أدلته.' : 'Click any district on the map or in this list to see its evidence.'}</p>
-          </>
-        )}
-        <p className="note" style={{ borderTop: '1px solid var(--line)', paddingTop: 10 }}>{ar
-          ? 'المصادر: صفقات وزارة العدل (أ)؛ حدود الأحياء من بيانات العنوان الوطني عبر مستودع مفتوح (ج)؛ صور الأقمار الصناعية من Esri. الاستخدام التجاري لصور Esri يتطلب حساب ArcGIS.'
-          : 'Sources: MoJ deeds (A); district boundaries from National Address data via an open repository (C); imagery by Esri. Commercial use of Esri imagery needs an ArcGIS account.'}</p>
-      </aside>
+                <button className="x" onClick={close} aria-label={ar ? 'إغلاق' : 'Close'}>×</button>
+              </div>
+              <div className="kgrid">
+                <div className="k"><div className="l">{ar ? 'الوسيط 2025' : 'Median 2025'}</div><div className="v">{n0(s.med25)}</div><div className="u">{ar ? 'ر.س/م²' : 'SAR/m²'}</div></div>
+                <div className="k"><div className="l">{ar ? 'مقابل 2024' : 'vs 2024'}</div><div className={`v ${(s.mom ?? 0) >= 0 ? 'pos' : 'neg'}`}><bdi dir="ltr">{pc(s.mom)}</bdi></div></div>
+                <div className="k"><div className="l">{ar ? 'صفقات 2025' : 'Deals 2025'}</div><div className="v">{n0(s.deals25)}</div></div>
+                <div className="k"><div className="l">{ar ? 'القيمة 2025' : 'Value 2025'}</div><div className="v">{mn(s.val25)}</div><div className="u">{ar ? 'ر.س' : 'SAR'}</div></div>
+                <div className="k"><div className="l">{ar ? 'تغير النشاط' : 'Activity'}</div><div className={`v ${(s.act ?? 0) >= 0 ? 'pos' : 'neg'}`}><bdi dir="ltr">{pc(s.act)}</bdi></div></div>
+                <div className="k"><div className="l">{ar ? 'درجة الفرصة' : 'Score'}</div><div className="v">{s.score ?? '–'}</div><div className="u">/ 100</div></div>
+              </div>
+              <div>
+                <div className="eyebrow" style={{ marginBottom: 6 }}>{ar ? 'الوسيط السنوي ر.س/م²' : 'Median by year, SAR/m²'}</div>
+                {trend == null ? <div className="skel" style={{ height: 96 }} /> : trend.length === 0 ? <p className="note">{ar ? 'لا صفقات مسجلة.' : 'No recorded deals.'}</p> : (
+                  <div className="ybars" dir="ltr">
+                    {trend.map((t) => (
+                      <div key={t.yr} className="yb" title={`${t.yr}: ${n0(t.median_ppsm)} SAR/m² · ${t.deals} ${ar ? 'صفقة' : 'deals'}`}>
+                        <span className="yv">{n0(t.median_ppsm)}</span>
+                        <span className="ybar" style={{ height: `${Math.max(4, (t.median_ppsm / maxMed) * 64)}px` }} />
+                        <span className="yl">{t.yr}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="mact">
+                <Link className="btn" href={`/transactions?district=${s.id}`}>{ar ? 'الصفقات المقارنة' : 'Comparables'}</Link>
+                <Link className="btn ghost" href={`/opportunities?d=${s.id}`}>{ar ? 'تفاصيل الدرجة' : 'Score detail'}</Link>
+                {s.med25 != null && <Link className="btn ghost" href={`/feasibility?land=${s.med25}&d=${s.id}`}>{ar ? 'دراسة جدوى' : 'Feasibility'}</Link>}
+              </div>
+              <p className="note">{s.score == null
+                ? (ar ? 'الحي خارج أعلى 60 حياً قيمة، لذا لا تُحسب له درجة.' : 'Outside the top 60 districts by value, so no score is computed.')
+                : (ar ? 'الدرجة تستخدم 3 من 7 أبعاد (الزخم، السيولة، النشاط). الثقة متوسطة.' : 'Score uses 3 of 7 dimensions (momentum, liquidity, activity). Confidence medium.')}</p>
+            </>
+          ) : (
+            <>
+              <div className="mph">
+                <div>
+                  <div className="eyebrow">{ar ? 'الأعلى حسب' : 'Top by'}</div>
+                  <h2>{cur.l}</h2>
+                </div>
+                {mobile && <button className="x" onClick={() => setSheet(false)} aria-label={ar ? 'إغلاق' : 'Close'}>×</button>}
+              </div>
+              <ol className="toplist">
+                {top.map((f, i) => (
+                  <li key={f.id}><button onClick={() => setSel(f.id)}>
+                    <span className="rk">{i + 1}</span><span className="nm">{name(f.properties)}</span><span className="num">{cur.fmt(f.properties)}</span>
+                  </button></li>
+                ))}
+              </ol>
+              <p className="note">{ar ? 'اضغط على أي حي في الخريطة أو القائمة لعرض أدلته.' : 'Tap any district on the map or in this list to see its evidence.'}</p>
+            </>
+          )}
+          <p className="note msrc">{ar
+            ? 'المصادر: صفقات وزارة العدل (أ)؛ حدود الأحياء من بيانات العنوان الوطني (ج)؛ الصور من Esri.'
+            : 'Sources: MoJ deeds (A); district boundaries from National Address data (C); imagery by Esri.'}</p>
+        </aside>
+      )}
     </div>
   );
 }
