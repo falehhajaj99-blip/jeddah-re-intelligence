@@ -72,7 +72,7 @@ export default async function Dashboard() {
       <section className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><h2>{L.top}</h2><Link href="/map">{L.open}</Link></div>
         <table className="t"><thead><tr><th>{L.dist}</th><th className="num">{L.deals}</th><th className="num">{L.val}</th><th className="num">{L.med}</th><th className="num">{L.chg}</th></tr></thead>
-          <tbody>{ds.slice(0, 12).map((d) => <tr key={d.id}><td><Link href={`/transactions?district=${d.id}`}>{dname(lang, d)}</Link> <Link href={`/map?d=${d.id}`} className="note" title={L.open}>◎</Link></td><td className="num">{n0(d.deals_cur)}</td><td className="num">{(d.val_cur / 1e9).toFixed(2)}</td><td className="num">{n0(d.med_cur)}</td><td className={`num ${d.price_mom >= 0 ? 'pos' : 'neg'}`}>{pct(d.price_mom)}</td></tr>)}</tbody></table>
+          <tbody>{ds.slice(0, 12).map((d) => <tr key={d.id}><td><span className="dcell"><Link href={`/map?d=${d.id}`} className="mapico" title={L.open} aria-label={L.open}>◎</Link><Link href={`/transactions?district=${d.id}`}>{dname(lang, d)}</Link></span></td><td className="num">{n0(d.deals_cur)}</td><td className="num">{(d.val_cur / 1e9).toFixed(2)}</td><td className="num">{n0(d.med_cur)}</td><td className={`num ${d.price_mom >= 0 ? 'pos' : 'neg'}`}>{pct(d.price_mom)}</td></tr>)}</tbody></table>
         <p className="note">{L.foot}</p>
       </section>
     </>

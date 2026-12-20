@@ -39,6 +39,13 @@ export default function MarketCharts({ o, movers, ar, cur, prev }: { o: Overview
   const [hB, setHB] = useState<number | null>(null);
   const bands = [...new Set(o.ppsm_bands.map((r) => r.b))].sort((a, b) => a - b);
   const bandLbl = (b: number) => o.ppsm_bands.find((r) => r.b === b)!.lbl;
+  const kNum = (x: string) => n0(parseFloat(x) * (x.endsWith('k') ? 1000 : 1));
+  const bandTxt = (l: string) => {
+    if (l.startsWith('<')) return `${T('أقل من', 'Under')} ${kNum(l.slice(1))}`;
+    if (l.endsWith('+')) return `${T('أكثر من', 'Over')} ${kNum(l.slice(0, -1))}`;
+    const [a, b] = l.split('–'); return T(`من ${kNum(a + 'k')} إلى ${kNum(b)}`, `${kNum(a + 'k')} to ${kNum(b)}`);
+  };
+  const bandCls = (b: number, c: string) => o.ppsm_bands.find((r) => r.b === b && r.cls === c)?.deals ?? 0;
   const bandTot = (b: number) => o.ppsm_bands.filter((r) => r.b === b).reduce((s, r) => s + r.deals, 0);
   const maxB = Math.max(...bands.map(bandTot));
   const totB = o.ppsm_bands.reduce((s, r) => s + r.deals, 0);
@@ -132,7 +139,18 @@ export default function MarketCharts({ o, movers, ar, cur, prev }: { o: Overview
               );
             })}
           </svg>
-          <Readout hint={hint} text={hB != null ? `${bandLbl(hB)} ${T('ر.س/م²', 'SAR/m²')}: ${n0(bandTot(hB))} ${T('صفقة', 'deals')} (${p1(bandTot(hB) / totB)})` : null} />
+          <Readout hint={hint} text={hB != null ? `${bandLbl(hB)} ${T('ر.س/م²', 'SAR/m²')}: ${n0(bandTot(hB))} ${T('صفقة', 'deals')} (${p1(bandTot(hB) / totB)}) · ` + classes.map((c) => `${clsName[c]} ${n0(bandCls(hB, c))}`).join(' · ') : null} />
+          <div className="scroll" style={{ maxHeight: 'none' }}>
+            <table className="t ctab">
+              <thead><tr><th>{T('ر.س/م²', 'SAR/m²')}</th>{classes.map((c) => <th key={c} className="num">{clsName[c]}</th>)}<th className="num">{T('الإجمالي', 'Total')}</th></tr></thead>
+              <tbody>
+                {bands.map((b) => (
+                  <tr key={b}><th>{bandTxt(bandLbl(b))}</th>{classes.map((c) => <td key={c} className="num">{n0(bandCls(b, c))}</td>)}<td className="num"><b>{n0(bandTot(b))}</b></td></tr>
+                ))}
+                <tr><th>{T('الإجمالي', 'Total')}</th>{classes.map((c) => { const v = bands.reduce((s2, b) => s2 + bandCls(b, c), 0); return <td key={c} className="num"><b>{n0(v)}</b><br /><span className="muted"><bdi dir="ltr">{p1(v / totB)}</bdi></span></td>; })}<td className="num"><b>{n0(totB)}</b></td></tr>
+              </tbody>
+            </table>
+          </div>
           <div className="insight">{T(`أكثر نطاق سعري تداولاً: ${bandLbl(modal)} ر.س/م² بنسبة ${p1(bandTot(modal) / totB)} من ${n0(totB)} صفقة.`, `Most traded band: ${bandLbl(modal)} SAR/m², ${p1(bandTot(modal) / totB)} of ${n0(totB)} deals.`)}</div>
         </section>
 
