@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Src from '@/components/Src';
 import PlotPanel, { type PlotPick } from './PlotPanel';
-import { useOffers, OfferForm, OfferCard, factsLine } from './Offers';
+import { useOffers, OfferForm, OfferCard, factsLine, locKind } from './Offers';
 import { rulesLine } from './OfferRules';
 import { streetHints, polygonArea, type ZoneKey } from '@/lib/zoning';
 import type { Map as MLMap, MapMouseEvent, Marker } from 'maplibre-gl';
@@ -346,7 +346,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     const id = params.get('offer'); if (!id || !ready) return;
     const o = off.offers.find((x) => x.id === id); if (!o) return;
     setOffSel(o.id); toOffers();
-    if (o.lng != null && o.lat != null) mapRef.current?.flyTo({ center: [o.lng, o.lat], zoom: o.loc_approx ? 14 : 16, duration: 1200 });
+    if (o.lng != null && o.lat != null) mapRef.current?.flyTo({ center: [o.lng, o.lat], zoom: locKind(o) === 'pin' || locKind(o) === 'manual' ? 16 : locKind(o) === 'street' ? 15.5 : 14, duration: 1200 });
   }, [params, ready, off.offers]);
 
   // glass price pins, placed at a point guaranteed inside each district's real boundary
@@ -515,11 +515,11 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   useEffect(() => {
     const map = mapRef.current; if (!map || !ready) return;
     const open0 = off.offers.filter((o) => o.status === 'open' && o.lng != null && o.lat != null);
-    const isApprox = (o: (typeof open0)[number]) => !!o.loc_approx && o.source !== 'bayut';
+    const isApprox = (o: (typeof open0)[number]) => locKind(o) === 'district';
     // ads with their own point (Bayut, hand-placed): one dot each, clustered
     const data: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: open0.filter((o) => !isApprox(o))
       .map((o) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [o.lng!, o.lat!] },
-        properties: { id: o.id, did: o.district_id ?? 0, ap: 0, land: o.ptype === 'land' ? 1 : 0 } })) };
+        properties: { id: o.id, did: o.district_id ?? 0, ap: 0, st: locKind(o) === 'street' ? 1 : 0, land: o.ptype === 'land' ? 1 : 0 } })) };
     // ads that only name a district (Aqar hides the location): one count badge per district, never stacked dots
     const per = new Map<number, { n: number; land: number; at: [number, number] }>();
     for (const o of open0) if (isApprox(o) && o.district_id) {
@@ -548,7 +548,9 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         paint: { 'text-color': '#EFE6D2' } });
       map.addLayer({ id: 'offp', type: 'circle', source: 'off', filter: ['!', ['has', 'point_count']], paint: {
         'circle-color': ['case', ['==', ['get', 'land'], 1], '#D4AF61', '#EFE6D2'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 4, 16, 8],
-        'circle-stroke-color': '#0B140F', 'circle-stroke-width': 1.5, 'circle-opacity': ['case', ['==', ['get', 'ap'], 1], 0.75, 1] } });
+        // a street-level placement gets a lighter ring so it never reads as an exact plot
+        'circle-stroke-color': ['case', ['==', ['get', 'st'], 1], '#EFE6D2', '#0B140F'], 'circle-stroke-width': ['case', ['==', ['get', 'st'], 1], 2.5, 1.5],
+        'circle-opacity': ['case', ['==', ['get', 'st'], 1], 0.7, 1] } });
     }
     const vis = showOffers ? 'visible' : 'none';
     for (const id of ['offd', 'offdn', 'offc', 'offcn', 'offp']) map.setLayoutProperty(id, 'visibility', vis);

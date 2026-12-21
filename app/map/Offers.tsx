@@ -10,7 +10,7 @@ export type Offer = {
   id: string; kind: 'sale' | 'investment'; title: string; price_sar: number | null; area_m2: number | null;
   zone: string | null; street_w: number | null; district_id: number | null; lng: number | null; lat: number | null;
   source_url: string | null; contact: string | null; notes: string | null; status: 'open' | 'closed'; created_at: string;
-  ptype?: PType | null; loc_approx?: boolean; source?: string | null; land_use?: string | null; seen_at?: string | null;
+  ptype?: PType | null; loc_approx?: boolean; loc_kind?: 'pin' | 'street' | 'district' | 'manual' | null; source?: string | null; land_use?: string | null; seen_at?: string | null;
 };
 
 /** Offers are open to everyone using the platform (internal use, no sign-in): rows with org_id null. */
@@ -116,7 +116,7 @@ export function OfferCard({ o, ar, med, onClose, onStatus, onRemove, onCheck }: 
       <OfferRules o={o} ar={ar} />
       <ul className="plist">
         {o.ptype && <li>{T('نوع العقار', 'Property type')}: {(() => { const x = PTYPES.find((y) => y.k === o.ptype); return x ? (ar ? x.ar : x.en) : o.ptype; })()}</li>}
-        {o.loc_approx && <li className="muted">{T('الموقع تقريبي: نقطة داخل الحي، وليس موقع القطعة', 'Approximate location: a point inside the district, not the plot itself')}</li>}
+        <li className="muted">{locNote(o, ar)}</li>
         {z && <li>{T('النطاق', 'Zone')}: {z.code} · {ar ? z.ar : z.en}{o.street_w ? T(` · شارع ${o.street_w} م`, ` · ${o.street_w} m street`) : ''}</li>}
         {o.contact && <li>{T('التواصل', 'Contact')}: {o.contact}</li>}
         {o.notes && <li className="onotes" dir="auto">{o.notes}</li>}
@@ -164,4 +164,18 @@ export function factsLine(o: Offer, ar: boolean): string {
   const w = o.street_w ? Number(o.street_w) : f.widths[0];
   return [w ? (ar ? `شارع ${w} م` : `${w} m street`) : '', f.facade.length ? (ar ? `واجهة ${f.facade.join(' و ')}` : `${f.facade.length} facade`) : '',
     f.streets && f.streets > 1 ? (ar ? (f.streets === 2 ? 'شارعين' : `${f.streets} شوارع`) : `${f.streets} streets`) : '', f.corner ? (ar ? 'زاوية' : 'corner') : ''].filter(Boolean).join(' · ');
+}
+
+/** Where the dot comes from, in plain words. */
+export function locKind(o: Offer): 'pin' | 'street' | 'district' | 'manual' {
+  if (o.loc_kind) return o.loc_kind;
+  if (!o.source) return o.loc_approx ? 'district' : 'manual';
+  return o.source === 'bayut' || !o.loc_approx ? 'pin' : 'district';
+}
+export function locNote(o: Offer, ar: boolean): string {
+  const k = locKind(o);
+  if (k === 'pin') return ar ? 'الموقع: النقطة التي حددها المعلن في الإعلان' : 'Location: the pin the advertiser set in the ad';
+  if (k === 'street') return ar ? 'الموقع: على الشارع المذكور في الإعلان داخل الحي (موقع القطعة على الشارع غير معلن)' : 'Location: on the street the ad names, inside the district (plot position on the street not given)';
+  if (k === 'district') return ar ? 'الموقع: الإعلان لا يحدد الشارع ولا النقطة، فيظهر ضمن عدّاد الحي' : 'Location: the ad gives no street or pin, so it is counted at district level';
+  return ar ? 'الموقع: حدده فريق المنصة يدوياً' : 'Location: placed by hand by the team';
 }
