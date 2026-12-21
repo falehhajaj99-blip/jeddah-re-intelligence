@@ -620,3 +620,19 @@ h1{background:linear-gradient(90deg,var(--sand) 30%,var(--gold));-webkit-backgro
 .pdraw{width:100%}
 .mhint.draw{flex-wrap:wrap;justify-content:center;border-radius:16px;text-align:center}
 @media (max-width:700px){.mhint.draw{width:calc(100% - 24px);top:auto;bottom:150px}.mhint.draw>:first-child{flex-basis:100%}}
+/* offers page */
+.t.offers .up{color:var(--up)}.t.offers .down{color:var(--down)}
+.t.offers td{vertical-align:top}.t.offers .src{margin-top:4px}
+.t.offers .btn{min-height:30px;padding:4px 10px;font-size:12px}
+.fbar .fact{justify-content:flex-start;flex-wrap:wrap}.fbar .fact .btn{flex:0 0 auto}
+.fbar select,.fbar .ffield>input{width:100%}
+.t.offers .oact{white-space:nowrap}
+@media (max-width:760px){
+  .t.offers thead{display:none}
+  .t.offers,.t.offers tbody{display:block}
+  .t.offers tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px;padding:14px 2px;border-bottom:1px solid rgba(255,255,255,.08)}
+  .t.offers td{border:0;padding:0;text-align:start}
+  .t.offers td:first-child,.t.offers td.oact{grid-column:1/-1}
+  .t.offers td[data-l]::before{content:attr(data-l);display:block;font-family:inherit;font-size:11px;color:var(--muted,#9aa39c);margin-bottom:2px}
+  .t.offers .oact{display:flex;gap:6px;white-space:normal}.t.offers .oact .btn{flex:1;justify-content:center}
+}

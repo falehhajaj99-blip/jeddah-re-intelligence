@@ -329,6 +329,13 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
 
   // follow ?d= in the address (deep links, quick search)
   useEffect(() => { const d = Number(params.get('d')); if (d && byId.has(d)) setSel(d); }, [params, byId]);
+  // ?offer=<id> from the offers page: open that offer and fly to it
+  useEffect(() => {
+    const id = params.get('offer'); if (!id || !ready) return;
+    const o = off.offers.find((x) => x.id === id); if (!o) return;
+    setOffSel(o.id); setShowOffers(true);
+    mapRef.current?.flyTo({ center: [o.lng, o.lat], zoom: 16, duration: 1200 });
+  }, [params, ready, off.offers]);
 
   // glass price pins, placed at a point guaranteed inside each district's real boundary
   useEffect(() => {
@@ -489,7 +496,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   };
   const cancelDraw = () => { setDrawing(false); setDrawPts([]); if (mapRef.current) mapRef.current.getCanvas().style.cursor = ''; };
 
-  // internal offers as gold diamonds (only for signed-in members)
+  // internal offers as gold diamonds
   useEffect(() => {
     const map = mapRef.current, ml = libRef.current; if (!map || !ml || !ready) return;
     offMarkers.current.forEach((m) => m.remove()); offMarkers.current = [];
@@ -586,7 +593,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
               </label>
             )}
             <label className="opt chk"><input type="checkbox" checked={showPins} onChange={(e) => setShowPins(e.target.checked)} />{ar ? 'دبابيس الأسعار' : 'Price pins'}</label>
-            {off.signedIn && <label className="opt chk"><input type="checkbox" checked={showOffers} onChange={(e) => setShowOffers(e.target.checked)} />{ar ? `العروض الداخلية (${off.offers.length})` : `Internal offers (${off.offers.length})`}</label>}
+            {<label className="opt chk"><input type="checkbox" checked={showOffers} onChange={(e) => setShowOffers(e.target.checked)} />{ar ? `العروض الداخلية (${off.offers.length})` : `Internal offers (${off.offers.length})`}</label>}
             <label className="opt chk"><input type="checkbox" checked={tilt} onChange={(e) => setTilt(e.target.checked)} />{ar ? 'منظور مائل ثلاثي الأبعاد' : 'Tilted 3D camera'}</label>
             <label className="opt chk"><input type="checkbox" checked={bld} onChange={(e) => setBld(e.target.checked)} />{ar ? 'مباني ثلاثية الأبعاد (قرّب لتظهر)' : '3D buildings (zoom in to see)'}</label>
             {!clean && <label className="opt chk"><input type="checkbox" checked={threeD} onChange={(e) => setThreeD(e.target.checked)} />{ar ? `أعمدة الأحياء (الارتفاع = صفقات ${P})` : `District columns (height = deals, ${P})`}</label>}
@@ -630,8 +637,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       {tool !== 'none' && (
         <div className="mhint" role="status">
           {tool === 'plot' ? (ar ? 'اضغط على أي أرض في الخريطة لعرض نظام البناء المصرح به.' : 'Tap any plot on the map to see its permitted building rules.')
-            : off.signedIn ? (ar ? 'اضغط على موقع الأرض لإضافة العرض.' : 'Tap the plot\u2019s location to add the offer.')
-            : (ar ? 'العروض داخلية: سجّل الدخول من صفحة مساحة العمل أولاً.' : 'Offers are internal: sign in from the Workspace page first.')}
+            : (ar ? 'اضغط على موقع الأرض لإضافة العرض.' : 'Tap the plot\u2019s location to add the offer.')}
           <button onClick={() => setTool('none')}>{ar ? 'إلغاء' : 'Cancel'}</button>
         </div>
       )}
@@ -647,19 +653,14 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         <div className={drawing ? 'pwrap hide' : 'pwrap'}>
         <PlotPanel key={`${pick.lng},${pick.lat}`} pick={pick} ar={ar} onClose={() => { setPick(null); cancelDraw(); setMeasured(null); }}
           measured={measured} drawing={drawing} onDraw={startDraw}
-          onOffer={off.signedIn ? (z) => { setDraft({ lng: pick.lng, lat: pick.lat, did: pick.did, init: z }); setPick(null); } : undefined}
+          onOffer={(z) => { setDraft({ lng: pick.lng, lat: pick.lat, did: pick.did, init: z }); setPick(null); }}
           init={offer ? { zone: (offer.zone ?? undefined) as ZoneKey | undefined, area: offer.area_m2, streetW: offer.street_w } : undefined} />
         </div>
       )}
-      {draft && (off.signedIn ? (
+      {draft && (
         <OfferForm ar={ar} at={draft} districtId={draft.did} district={draft.did ? name(byId.get(draft.did)!.properties) : null} init={draft.init}
           onSave={off.add} onClose={() => setDraft(null)} />
-      ) : (
-        <div className="ppanel"><button className="x" onClick={() => setDraft(null)} aria-label={ar ? 'إغلاق' : 'Close'}>×</button>
-          <h3>{ar ? 'سجّل الدخول لإضافة العروض' : 'Sign in to add offers'}</h3>
-          <p className="note">{ar ? 'العروض داخلية ويراها أعضاء مؤسستك فقط. سجّل الدخول بالبريد من صفحة مساحة العمل ثم عد إلى الخريطة.' : 'Offers are internal and only your organisation sees them. Sign in by email on the Workspace page, then come back.'}</p>
-          <Link className="btn" href="/workspace">{ar ? 'مساحة العمل' : 'Workspace'}</Link></div>
-      ))}
+      )}
       {offer && !pick && !draft && (
         <OfferCard o={offer} ar={ar} med={medOf(offer.district_id)} onClose={() => setOffSel(null)}
           onStatus={(st) => off.setStatus(offer.id, st)} onRemove={() => { off.remove(offer.id); setOffSel(null); }}

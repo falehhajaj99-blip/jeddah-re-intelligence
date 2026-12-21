@@ -1,0 +1,164 @@
+'use client';
+import Link from 'next/link';
+import { useMemo, useState } from 'react';
+import { useOffers, type Offer } from '@/app/map/Offers';
+import { ZONES } from '@/lib/zoning';
+import { n0 } from '@/lib/format';
+import Src from '@/components/Src';
+
+type D = { id: number; ar: string; en: string; med: number | null };
+const norm = (s: string) => s.toLowerCase().replace(/[\s\-'’ـ]+/g, '').replace(/^(al|ال)/, '');
+const num = (s: string) => { const v = Number(s.replace(/[,،\s]/g, '')); return s.trim() && v >= 0 ? v : null; };
+
+export default function OffersClient({ ar, districts, per }: { ar: boolean; districts: D[]; per: string }) {
+  const T = (a: string, e: string) => (ar ? a : e);
+  const off = useOffers();
+  const byId = useMemo(() => new Map(districts.map((d) => [d.id, d])), [districts]);
+  const dn = (id: number | null) => { const d = id ? byId.get(id) : null; return d ? (ar ? d.ar : d.en) : T('غير محدد', 'Not set'); };
+  const [f, setF] = useState({ text: '', kind: '', status: 'open', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((o) => ({ ...o, [k]: e.target.value }));
+  const reset = () => setF({ text: '', kind: '', status: 'open', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
+
+  const rows = useMemo(() => {
+    const ppm = (o: Offer) => (o.price_sar && o.area_m2 ? o.price_sar / o.area_m2 : null);
+    const inR = (v: number | null, lo: string, hi: string) => {
+      const a = num(lo), b = num(hi);
+      if (a == null && b == null) return true;
+      if (v == null) return false;
+      return (a == null || v >= a) && (b == null || v <= b);
+    };
+    const tq = norm(f.text), dq = norm(f.district);
+    const out = off.offers.filter((o) => {
+      if (f.kind && o.kind !== f.kind) return false;
+      if (f.status && o.status !== f.status) return false;
+      if (f.zone && o.zone !== f.zone) return false;
+      if (dq) { const d = o.district_id ? byId.get(o.district_id) : null; if (!d || !(norm(d.ar).includes(dq) || norm(d.en).includes(dq))) return false; }
+      if (tq && !norm(`${o.title} ${o.notes ?? ''} ${o.contact ?? ''}`).includes(tq)) return false;
+      return inR(o.price_sar, f.pmin, f.pmax) && inR(o.area_m2, f.amin, f.amax) && inR(ppm(o), f.smin, f.smax);
+    });
+    const key: Record<string, (o: Offer) => number> = {
+      new: (o) => -Date.parse(o.created_at), pa: (o) => o.price_sar ?? Infinity, pd: (o) => -(o.price_sar ?? -Infinity),
+      sa: (o) => ppm(o) ?? Infinity, aa: (o) => -(o.area_m2 ?? -Infinity),
+      vs: (o) => { const m = o.district_id ? byId.get(o.district_id)?.med : null; const p = ppm(o); return p && m ? p / m : Infinity; },
+    };
+    return [...out].sort((a, b) => key[f.sort](a) - key[f.sort](b));
+  }, [off.offers, f, byId]);
+
+  const total = off.offers.length;
+  return (
+    <>
+      <section className="card fbar">
+        <div className="fgrid main">
+          <div className="ffield fwide">
+            <span className="flab">{T('بحث', 'Search')}</span>
+            <input value={f.text} onChange={set('text')} placeholder={T('العنوان أو الملاحظات أو اسم الوسيط', 'Title, notes or broker')} />
+          </div>
+          <div className="ffield">
+            <span className="flab">{T('الحي', 'District')}</span>
+            <input value={f.district} onChange={set('district')} list="offer-districts" placeholder={T('مثال: الروضة', 'e.g. Al Rawdah')} />
+            <datalist id="offer-districts">{districts.map((d) => <option key={d.id} value={ar ? d.ar : d.en} />)}</datalist>
+          </div>
+          <div className="ffield">
+            <span className="flab">{T('نوع العرض', 'Offer type')}</span>
+            <div className="pills">
+              {[['', T('الكل', 'All')], ['sale', T('للبيع', 'For sale')], ['investment', T('استثمارية', 'Investment')]].map(([k, l]) => <button key={k} type="button" aria-pressed={f.kind === k} onClick={() => setF((o) => ({ ...o, kind: k }))}>{l}</button>)}
+            </div>
+          </div>
+          <div className="ffield">
+            <span className="flab">{T('الحالة', 'Status')}</span>
+            <div className="pills">
+              {[['open', T('مفتوح', 'Open')], ['closed', T('مغلق', 'Closed')], ['', T('الكل', 'All')]].map(([k, l]) => <button key={k} type="button" aria-pressed={f.status === k} onClick={() => setF((o) => ({ ...o, status: k }))}>{l}</button>)}
+            </div>
+          </div>
+          <div className="ffield">
+            <span className="flab">{T('النطاق', 'Zone')}</span>
+            <select value={f.zone} onChange={set('zone')}><option value="">{T('كل النطاقات', 'All zones')}</option>{ZONES.map((z) => <option key={z.k} value={z.k}>{z.code} · {ar ? z.ar : z.en}</option>)}</select>
+          </div>
+          <div className="ffield">
+            <span className="flab">{T('السعر المطلوب ر.س', 'Asking price SAR')}</span>
+            <div className="pair"><input inputMode="numeric" dir="ltr" placeholder={T('من', 'Min')} value={f.pmin} onChange={set('pmin')} /><span>–</span><input inputMode="numeric" dir="ltr" placeholder={T('إلى', 'Max')} value={f.pmax} onChange={set('pmax')} /></div>
+          </div>
+          <div className="ffield">
+            <span className="flab">{T('المساحة م²', 'Area m²')}</span>
+            <div className="pair"><input inputMode="numeric" dir="ltr" placeholder={T('من', 'Min')} value={f.amin} onChange={set('amin')} /><span>–</span><input inputMode="numeric" dir="ltr" placeholder={T('إلى', 'Max')} value={f.amax} onChange={set('amax')} /></div>
+          </div>
+          <div className="ffield">
+            <span className="flab">{T('سعر المتر ر.س/م²', 'SAR/m²')}</span>
+            <div className="pair"><input inputMode="numeric" dir="ltr" placeholder={T('من', 'Min')} value={f.smin} onChange={set('smin')} /><span>–</span><input inputMode="numeric" dir="ltr" placeholder={T('إلى', 'Max')} value={f.smax} onChange={set('smax')} /></div>
+          </div>
+          <div className="ffield">
+            <span className="flab">{T('الترتيب', 'Sort')}</span>
+            <select value={f.sort} onChange={set('sort')}>
+              <option value="new">{T('الأحدث', 'Newest')}</option>
+              <option value="pa">{T('السعر: الأقل أولاً', 'Price: low first')}</option>
+              <option value="pd">{T('السعر: الأعلى أولاً', 'Price: high first')}</option>
+              <option value="sa">{T('سعر المتر: الأقل أولاً', 'SAR/m²: low first')}</option>
+              <option value="vs">{T('الأرخص مقارنة بوسيط الحي', 'Cheapest vs district median')}</option>
+              <option value="aa">{T('المساحة: الأكبر أولاً', 'Area: largest first')}</option>
+            </select>
+          </div>
+        </div>
+        <div className="fact">
+          <button type="button" className="btn ghost" onClick={reset}>{T('مسح الفلاتر', 'Clear filters')}</button>
+          <Link className="btn" href="/map">{T('+ إضافة عرض من الخريطة', '+ Add an offer on the map')}</Link>
+        </div>
+      </section>
+
+      <section className="card">
+        <h2>{T(`النتائج: ${n0(rows.length)} من ${n0(total)} عرض`, `Results: ${n0(rows.length)} of ${n0(total)} offers`)}</h2>
+        {off.err && <p className="note err">{off.err}</p>}
+        {!off.loaded ? <p className="muted">{T('جارٍ التحميل…', 'Loading…')}</p>
+          : total === 0 ? (
+            <div className="warnbox" style={{ padding: 14 }}>
+              <p>{T('لا توجد عروض بعد. أضف أول عرض من الخريطة: اضغط "عرض +" ثم موقع الأرض، أو من نافذة "فحص قطعة".', 'No offers yet. Add the first one on the map: press "Offer +" then tap the plot, or from the "Plot check" panel.')}</p>
+              <Link className="btn" href="/map">{T('افتح الخريطة', 'Open the map')}</Link>
+            </div>
+          ) : rows.length === 0 ? <p className="muted">{T('لا توجد عروض تطابق الفلاتر.', 'No offers match these filters.')}</p>
+          : (
+            <div className="scroll">
+              <table className="t offers">
+                <thead><tr>
+                  <th>{T('العرض', 'Offer')}</th><th>{T('الحي', 'District')}</th><th>{T('النطاق', 'Zone')}</th>
+                  <th className="num">{T('المساحة م²', 'Area m²')}</th><th className="num">{T('السعر ر.س', 'Price SAR')}</th>
+                  <th className="num">{T('ر.س/م²', 'SAR/m²')}</th><th className="num">{T('عن وسيط الحي', 'vs district median')}</th><th />
+                </tr></thead>
+                <tbody>{rows.map((o) => {
+                  const ppm = o.price_sar && o.area_m2 ? Math.round(o.price_sar / o.area_m2) : null;
+                  const med = o.district_id ? byId.get(o.district_id)?.med ?? null : null;
+                  const diff = ppm && med ? (ppm / med - 1) * 100 : null;
+                  const z = ZONES.find((x) => x.k === o.zone);
+                  return (
+                    <tr key={o.id}>
+                      <td>
+                        <b>{o.title}</b>
+                        <div className="muted" style={{ fontSize: 12 }}>
+                          {o.kind === 'sale' ? T('للبيع', 'For sale') : T('استثمارية', 'Investment')}{o.status === 'closed' ? T(' · مغلق', ' · closed') : ''} · <bdi dir="ltr">{o.created_at.slice(0, 10)}</bdi>
+                          {o.contact ? ` · ${o.contact}` : ''}
+                        </div>
+                        {o.source_url && <a className="src src-asm" href={o.source_url} target="_blank" rel="noreferrer"><i aria-hidden="true" />{T('المصدر: إعلان خارجي ↗', 'Source: external ad ↗')}</a>}
+                      </td>
+                      <td data-l={T('الحي', 'District')}>{dn(o.district_id)}</td>
+                      <td data-l={T('النطاق', 'Zone')}>{z ? z.code : '–'}{o.street_w ? <span className="muted"> · {T(`شارع ${o.street_w} م`, `${o.street_w} m st`)}</span> : null}</td>
+                      <td className="num" data-l={T('المساحة م²', 'Area m²')}>{o.area_m2 ? n0(o.area_m2) : '–'}</td>
+                      <td className="num" data-l={T('السعر ر.س', 'Price SAR')}>{o.price_sar ? n0(o.price_sar) : '–'}</td>
+                      <td className="num" data-l={T('ر.س/م²', 'SAR/m²')}>{ppm ? n0(ppm) : '–'}</td>
+                      <td className="num" data-l={T('عن وسيط الحي', 'vs median')}><bdi dir="ltr" className={diff == null ? '' : diff <= 0 ? 'up' : 'down'}>{diff == null ? '–' : `${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`}</bdi></td>
+                      <td className="oact">
+                        <Link className="btn ghost" href={`/map?offer=${o.id}`}>{T('على الخريطة', 'On map')}</Link>{' '}
+                        <button type="button" className="btn ghost" onClick={() => off.setStatus(o.id, o.status === 'open' ? 'closed' : 'open')}>{o.status === 'open' ? T('إغلاق', 'Close') : T('إعادة فتح', 'Reopen')}</button>{' '}
+                        <button type="button" className="btn ghost" onClick={() => { if (window.confirm(T('حذف هذا العرض؟', 'Delete this offer?'))) off.remove(o.id); }}>{T('حذف', 'Delete')}</button>
+                      </td>
+                    </tr>
+                  );
+                })}</tbody>
+              </table>
+            </div>
+          )}
+        <p className="note">{T(
+          `ر.س/م² = السعر المطلوب ÷ المساحة. "عن وسيط الحي" = (ر.س/م² للعرض ÷ وسيط سعر المتر لصفقات الحي المسجلة ${per}) − 1، لكل أنواع العقار.`,
+          `SAR/m² = asking price ÷ area. "vs district median" = (offer SAR/m² ÷ median SAR/m² of the district's recorded deals, ${per}) − 1, all property types.`)}</p>
+        <Src k="calc" ar={ar} how={T('وسيط الحي فقط؛ أسعار العروض مطلوبة من المعلنين وليست صفقات', 'district median only; offer prices are asking prices, not deals')} />
+      </section>
+    </>
+  );
+}

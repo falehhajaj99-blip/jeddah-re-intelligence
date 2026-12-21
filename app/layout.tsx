@@ -23,6 +23,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     { title: t(lang, 'intelligence'), items: [
       { href: '/', label: t(lang, 'dashboard'), tag: 'P03' },
       { href: '/map', label: t(lang, 'map'), tag: 'P02' },
+      { href: '/offers', label: t(lang, 'offers'), tag: 'NEW' },
       { href: '/transactions', label: t(lang, 'transactions'), tag: 'P03' },
       { href: '/opportunities', label: t(lang, 'opportunities'), tag: 'P04' },
       { href: '/feasibility', label: t(lang, 'feasibility'), tag: 'P04' },

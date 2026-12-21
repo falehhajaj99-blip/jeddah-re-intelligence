@@ -1,6 +1,5 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import type { Session } from '@supabase/supabase-js';
 import { sb } from '@/lib/supabaseClient';
 import { ZONES, type ZoneKey } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
@@ -11,35 +10,25 @@ export type Offer = {
   source_url: string | null; contact: string | null; notes: string | null; status: 'open' | 'closed'; created_at: string;
 };
 
-/** Internal offers live under the signed-in person's organisation (row-level security: members only). */
+/** Offers are open to everyone using the platform (internal use, no sign-in): rows with org_id null. */
 export function useOffers() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [org, setOrg] = useState<string | null>(null);
   const [offers, setOffers] = useState<Offer[]>([]);
   const [err, setErr] = useState('');
-  useEffect(() => {
-    sb().auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = sb().auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => data.subscription.unsubscribe();
+  const [loaded, setLoaded] = useState(false);
+  const load = useCallback(async () => {
+    const { data, error } = await sb().from('offers').select('*').is('org_id', null).order('created_at', { ascending: false });
+    if (error) setErr(error.message); else { setErr(''); setOffers((data ?? []) as Offer[]); }
+    setLoaded(true);
   }, []);
-  const load = useCallback(async (o: string) => {
-    const { data, error } = await sb().from('offers').select('*').eq('org_id', o).order('created_at', { ascending: false });
-    if (error) setErr(error.message); else setOffers((data ?? []) as Offer[]);
-  }, []);
-  useEffect(() => {
-    if (!session) { setOrg(null); setOffers([]); return; }
-    sb().rpc('ensure_workspace').then(({ data, error }) => { if (error) setErr(error.message); else { setOrg(data as string); load(data as string); } });
-  }, [session, load]);
+  useEffect(() => { load(); }, [load]);
   const add = async (o: Omit<Offer, 'id' | 'created_at' | 'status'>) => {
-    if (!org) return 'not signed in';
-    const { error } = await sb().from('offers').insert({ ...o, org_id: org });
+    const { error } = await sb().from('offers').insert(o);
     if (error) return error.message;
-    await sb().from('activity_log').insert({ org_id: org, action: `Added offer: ${o.title}`, user_id: session!.user.id });
-    await load(org); return '';
+    await load(); return '';
   };
-  const setStatus = async (id: string, status: 'open' | 'closed') => { await sb().from('offers').update({ status }).eq('id', id); if (org) await load(org); };
-  const remove = async (id: string) => { await sb().from('offers').delete().eq('id', id); if (org) await load(org); };
-  return { signedIn: !!session, org, offers, err, add, setStatus, remove };
+  const setStatus = async (id: string, status: 'open' | 'closed') => { await sb().from('offers').update({ status }).eq('id', id); await load(); };
+  const remove = async (id: string) => { await sb().from('offers').delete().eq('id', id); await load(); };
+  return { offers, err, loaded, add, setStatus, remove, reload: load };
 }
 
 export function OfferForm({ ar, at, district, districtId, init, onSave, onClose }: {
@@ -88,7 +77,7 @@ export function OfferForm({ ar, at, district, districtId, init, onSave, onClose 
       <label className="pf"><span>{T('ملاحظات', 'Notes')}</span><textarea rows={2} value={f.notes} onChange={set('notes')} /></label>
       {msg && <p className="note err">{msg}</p>}
       <button className="btn" disabled={busy}>{busy ? T('جارٍ الحفظ…', 'Saving…') : T('حفظ العرض', 'Save offer')}</button>
-      <p className="note pz">{T('العروض داخلية: يراها أعضاء مؤسستك فقط. أدخلها يدوياً واحفظ رابط المصدر.', 'Offers are internal: only your organisation\u2019s members see them. Enter them by hand and keep the source link.')}</p>
+      <p className="note pz">{T('العروض داخلية لفريق المنصة (بدون تسجيل دخول). أدخلها يدوياً واحفظ رابط المصدر.', 'Offers are internal to the platform team (no sign-in). Enter them by hand and keep the source link.')}</p>
     </form>
   );
 }
