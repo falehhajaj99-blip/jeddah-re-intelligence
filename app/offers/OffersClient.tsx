@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { useOffers, factsLine, type Offer } from '@/app/map/Offers';
+import { useOffers, factsLine, locKind, type Offer } from '@/app/map/Offers';
 import { ZONES } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
 import Src from '@/components/Src';
@@ -163,7 +163,9 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                       <td className="num" data-l={T('عن وسيط الحي', 'vs median')}><bdi dir="ltr" className={diff == null ? '' : diff <= 0 ? 'up' : 'down'}>{diff == null ? '–' : `${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`}</bdi></td>
                       <td className="oact">
                         {o.source_url && <><a className="btn" href={o.source_url} target="_blank" rel="noreferrer">{o.source === 'aqar' ? T('فتح الإعلان في عقار ↗', 'Open ad on Aqar ↗') : o.source === 'bayut' ? T('فتح الإعلان في بيوت ↗', 'Open ad on Bayut ↗') : T('فتح الإعلان ↗', 'Open ad ↗')}</a>{' '}</>}
-                        {o.lng != null && <><Link className="btn ghost" href={`/map?mode=offers&offer=${o.id}`}>{T('على الخريطة', 'On map')}</Link>{' '}</>}
+                        {(locKind(o) === 'pin' || locKind(o) === 'manual')
+                          ? <><Link className="btn ghost" href={`/map?mode=offers&offer=${o.id}`}>{T('على الخريطة', 'On map')}</Link>{' '}</>
+                          : <><Link className="btn ghost" href={`/map?mode=offers&locate=${o.id}`}>{T('حدد الموقع', 'Pin on map')}</Link>{' '}</>}
                         <button type="button" className="btn ghost" onClick={() => off.setStatus(o.id, o.status === 'open' ? 'closed' : 'open')}>{o.status === 'open' ? T('إغلاق', 'Close') : T('إعادة فتح', 'Reopen')}</button>{' '}
                         <button type="button" className="btn ghost" onClick={() => { if (window.confirm(T('حذف هذا العرض؟', 'Delete this offer?'))) off.remove(o.id); }}>{T('حذف', 'Delete')}</button>
                       </td>

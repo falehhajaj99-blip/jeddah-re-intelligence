@@ -136,6 +136,8 @@ function MixWidget({ mix, ar, P }: { mix: MixRow[]; ar: boolean; P: string }) {
   );
 }
 
+const SHOW_DISTRICT_BADGES = false;
+
 export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [], via }: { fc: DistrictFC; ar: boolean; cur: string; prev: string; q8?: QPoint[]; mix?: MixRow[]; via?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
@@ -164,7 +166,8 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const [layers, setLayers] = useState(false);
   const [mobile, setMobile] = useState(false);
   // plot check and internal offers
-  type Tool = 'none' | 'plot' | 'offer';
+  type Tool = 'none' | 'plot' | 'offer' | 'locate';
+  const locRef = useRef<string | null>(null);
   const [tool, setTool] = useState<Tool>('none');
   const toolRef = useRef<Tool>('none');
   useEffect(() => { toolRef.current = tool; if (mapRef.current) mapRef.current.getCanvas().style.cursor = tool === 'none' ? '' : 'crosshair'; }, [tool]);
@@ -174,6 +177,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const [showOffers, setShowOffers] = useState(false);
   const [distOff, setDistOff] = useState<number | null>(null);
   const off = useOffers();
+  const offRef = useRef(off); offRef.current = off;
   const offModeRef = useRef(false);
   const pickMarker = useRef<Marker | null>(null);
   const [drawPts, setDrawPts] = useState<[number, number][]>([]);
@@ -296,6 +300,10 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           setMeasured(null); setDrawPts([]);
           setPick({ ...at, did, district: p ? (ar ? p.ar : p.en) : null, med: p?.med ?? null, roads, hints: streetHints(roads) });
         }
+        else if (t === 'locate') {
+          const id = locRef.current; locRef.current = null;
+          if (id) offRef.current.setLoc(id, at.lng, at.lat).then(() => { setOffSel(id); });
+        }
         else setDraft({ ...at, did });
         setOffSel(null); setSel(null); setTool('none');
       });
@@ -341,6 +349,11 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   useEffect(() => { const d = Number(params.get('d')); if (d && byId.has(d)) setSel(d); }, [params, byId]);
   useEffect(() => { if (params.get('mode') === 'offers') toOffers(); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
+  useEffect(() => {
+    const id = params.get('locate'); if (!id || !ready || !off.loaded) return;
+    if (off.offers.some((x) => x.id === id) && locRef.current !== id) startLocate(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params, ready, off.loaded]);
   // ?offer=<id> from the offers page: open that offer and fly to it
   useEffect(() => {
     const id = params.get('offer'); if (!id || !ready) return;
@@ -515,14 +528,15 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   useEffect(() => {
     const map = mapRef.current; if (!map || !ready) return;
     const open0 = off.offers.filter((o) => o.status === 'open' && o.lng != null && o.lat != null);
-    const isApprox = (o: (typeof open0)[number]) => locKind(o) === 'district';
+    // the map shows only locations we are sure of: the advertiser's pin or one the team set by hand
+    const isApprox = (o: (typeof open0)[number]) => locKind(o) !== 'pin' && locKind(o) !== 'manual';
     // ads with their own point (Bayut, hand-placed): one dot each, clustered
     const data: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: open0.filter((o) => !isApprox(o))
       .map((o) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [o.lng!, o.lat!] },
         properties: { id: o.id, did: o.district_id ?? 0, ap: 0, st: locKind(o) === 'street' ? 1 : 0, land: o.ptype === 'land' ? 1 : 0 } })) };
     // ads that only name a district (Aqar hides the location): one count badge per district, never stacked dots
     const per = new Map<number, { n: number; land: number; at: [number, number] }>();
-    for (const o of open0) if (isApprox(o) && o.district_id) {
+    for (const o of open0) if (SHOW_DISTRICT_BADGES && isApprox(o) && o.district_id) {
       const c = per.get(o.district_id) ?? { n: 0, land: 0, at: [o.lng!, o.lat!] as [number, number] };
       c.n++; if (o.ptype === 'land') c.land++; per.set(o.district_id, c);
     }
@@ -583,6 +597,10 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   }, [off.offers, showOffers, ready, ar]);
 
   const offer = offSel ? off.offers.find((o) => o.id === offSel) ?? null : null;
+  const startLocate = (id: string) => {
+    const o = off.offers.find((x) => x.id === id); locRef.current = id; toOffers(); setOffSel(null); setDistOff(null); setTool('locate');
+    if (o?.lng != null && o.lat != null) mapRef.current?.flyTo({ center: [o.lng, o.lat], zoom: 15.5, pitch: 0, duration: 1000 });
+  };
   const medOf = (did: number | null) => (did ? byId.get(did)?.properties.med ?? null : null);
 
   const s = sel != null ? byId.get(sel)?.properties : undefined;
@@ -688,6 +706,17 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         </div>
       )}
 
+      {mode === 'offers' && (() => {
+        const open1 = off.offers.filter((o) => o.status === 'open');
+        const exact = open1.filter((o) => { const k = locKind(o); return k === 'pin' || k === 'manual'; }).length;
+        return (
+          <div className="mlegend onote">
+            <div className="lt">{ar ? `على الخريطة ${n0(exact)} عرضاً بموقع مؤكد من أصل ${n0(open1.length)}` : `${n0(exact)} of ${n0(open1.length)} offers have a confirmed spot on the map`}</div>
+            <p>{ar ? 'النقطة = موقع حدده المعلن أو فريقنا. اضغط على أي حي لعرض كل عروضه، ومنها ما لم يُحدد موقعه بعد.' : 'A dot = a spot set by the advertiser or our team. Tap any district for all its offers, including those not pinned yet.'}</p>
+          </div>
+        );
+      })()}
+
       {/* legend (coloured view only) */}
       {!clean && (
         <div className="mlegend">
@@ -715,8 +744,9 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       {tool !== 'none' && (
         <div className="mhint" role="status">
           {tool === 'plot' ? (ar ? 'اضغط على أي أرض في الخريطة لعرض نظام البناء المصرح به.' : 'Tap any plot on the map to see its permitted building rules.')
+            : tool === 'locate' ? (() => { const o = off.offers.find((x) => x.id === locRef.current); return <>{ar ? 'افتح الإعلان، ثم اضغط على موقع العقار بالضبط في خريطتنا.' : 'Open the ad, then tap the property\u2019s exact spot on our map.'}{o?.source_url && <> <a href={o.source_url} target="_blank" rel="noreferrer">{ar ? 'فتح الإعلان ↗' : 'Open ad ↗'}</a></>}</>; })()
             : (ar ? 'اضغط على موقع الأرض لإضافة العرض.' : 'Tap the plot\u2019s location to add the offer.')}
-          <button onClick={() => setTool('none')}>{ar ? 'إلغاء' : 'Cancel'}</button>
+          <button onClick={() => { locRef.current = null; setTool('none'); }}>{ar ? 'إلغاء' : 'Cancel'}</button>
         </div>
       )}
       {drawing && (
@@ -757,6 +787,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
                     <b>{o.title}</b>
                     <span dir="auto">{o.price_sar ? `${n0(o.price_sar)} ${ar ? 'ر.س' : 'SAR'}` : '–'} · {o.area_m2 ? `${n0(o.area_m2)} ${ar ? 'م²' : 'm²'}` : '–'}{ppm ? ` · ${n0(ppm)} ${ar ? 'ر.س/م²' : 'SAR/m²'}` : ''}</span>
                     {(() => { const fl = factsLine(o, ar); return fl ? <span className="fl">{fl}</span> : null; })()}
+                    {locKind(o) !== 'pin' && locKind(o) !== 'manual' && <span className="nopin">{ar ? 'لم يُحدد موقعه بعد' : 'Not pinned yet'}</span>}
                     {rl && <span className="rl">{ar ? 'نظام البناء: ' : 'Building rules: '}{rl}</span>}
                   </button></li>
                 );
@@ -768,7 +799,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       })()}
       {offer && !pick && !draft && (
         <OfferCard o={offer} ar={ar} med={medOf(offer.district_id)} onClose={() => setOffSel(null)}
-          onStatus={(st) => off.setStatus(offer.id, st)} onRemove={() => { off.remove(offer.id); setOffSel(null); }}
+          onStatus={(st) => off.setStatus(offer.id, st)} onLocate={() => startLocate(offer.id)} onRemove={() => { off.remove(offer.id); setOffSel(null); }}
           onCheck={() => { const p = offer.district_id ? byId.get(offer.district_id)?.properties : undefined; if (offer.lng == null || offer.lat == null) return; setPick({ lng: offer.lng, lat: offer.lat, did: offer.district_id, district: p ? name(p) : null, med: p?.med ?? null }); }} />
       )}
 

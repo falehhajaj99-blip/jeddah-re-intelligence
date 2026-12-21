@@ -37,8 +37,13 @@ export function useOffers() {
     await load(); return '';
   };
   const setStatus = async (id: string, status: 'open' | 'closed') => { await sb().from('offers').update({ status }).eq('id', id); await load(); };
+  /** Pin an offer by hand at the exact spot (kept through later imports). */
+  const setLoc = async (id: string, lng: number, lat: number) => {
+    const { error } = await sb().from('offers').update({ lng, lat, loc_kind: 'manual', loc_approx: false }).eq('id', id);
+    await load(); return error?.message ?? '';
+  };
   const remove = async (id: string) => { await sb().from('offers').delete().eq('id', id); await load(); };
-  return { offers, err, loaded, add, setStatus, remove, reload: load };
+  return { offers, err, loaded, add, setStatus, setLoc, remove, reload: load };
 }
 
 export function OfferForm({ ar, at, district, districtId, init, onSave, onClose }: {
@@ -93,8 +98,8 @@ export function OfferForm({ ar, at, district, districtId, init, onSave, onClose 
   );
 }
 
-export function OfferCard({ o, ar, med, onClose, onStatus, onRemove, onCheck }: {
-  o: Offer; ar: boolean; med: number | null; onClose: () => void; onStatus: (s: 'open' | 'closed') => void; onRemove: () => void; onCheck: () => void;
+export function OfferCard({ o, ar, med, onClose, onStatus, onRemove, onCheck, onLocate }: {
+  o: Offer; ar: boolean; med: number | null; onClose: () => void; onStatus: (s: 'open' | 'closed') => void; onRemove: () => void; onCheck: () => void; onLocate?: () => void;
 }) {
   const T = (a: string, e: string) => (ar ? a : e);
   const ppm = o.price_sar && o.area_m2 ? Math.round(o.price_sar / o.area_m2) : null;
@@ -125,6 +130,7 @@ export function OfferCard({ o, ar, med, onClose, onStatus, onRemove, onCheck }: 
       {o.source_url && <a className="src src-asm" href={o.source_url} target="_blank" rel="noreferrer"><i aria-hidden="true" />{T('المصدر: إعلان خارجي (سعر مطلوب، وليس صفقة مسجلة) ↗', 'Source: external ad (asking price, not a recorded deal) ↗')}</a>}
       <div className="fact">
         {o.source_url && <a className="btn" href={o.source_url} target="_blank" rel="noreferrer">{T('فتح الإعلان ↗', 'Open ad ↗')}</a>}
+        {onLocate && <button className="btn" onClick={onLocate}>{locKind(o) === 'pin' || locKind(o) === 'manual' ? T('تعديل الموقع', 'Move pin') : T('حدد الموقع بدقة', 'Pin exact spot')}</button>}
         <button className="btn" onClick={onCheck}>{T('نظام البناء هنا', 'Building rules here')}</button>
         <button className="btn ghost" onClick={() => onStatus(o.status === 'open' ? 'closed' : 'open')}>{o.status === 'open' ? T('إغلاق العرض', 'Mark closed') : T('إعادة فتح', 'Reopen')}</button>
         <button className="btn ghost" onClick={() => { if (window.confirm(T('حذف هذا العرض؟', 'Delete this offer?'))) onRemove(); }}>{T('حذف', 'Delete')}</button>
