@@ -1,4 +1,4 @@
-import { dataStatus, districtScores } from '@/lib/db';
+import { allDistricts, dataStatus, q } from '@/lib/db';
 import { period } from '@/lib/format';
 import { getLang } from '@/lib/i18n';
 import OffersClient from './OffersClient';
@@ -7,8 +7,13 @@ export const revalidate = 3600;
 
 export default async function OffersPage() {
   const ar = (await getLang()) === 'ar';
-  const [ds, st] = await Promise.all([districtScores(), dataStatus()]);
-  const districts = ds.filter((d) => d.name_ar !== 'أخرى').map((d) => ({ id: d.id, ar: d.name_ar, en: d.name_en ?? d.name_ar, med: d.med_cur ?? null }));
+  const [ds, pts, st] = await Promise.all([allDistricts(), q<{ id: number; cx: number; cy: number; med: number | null }[]>('rpc/district_points'), dataStatus()]);
+  // same district median and inside-the-district point the map uses
+  const P = new Map(pts.map((x) => [x.id, x]));
+  const districts = ds.filter((d) => d.name_ar !== 'أخرى').map((d) => {
+    const x = P.get(d.id);
+    return { id: d.id, ar: d.name_ar, en: d.name_en ?? d.name_ar, med: x?.med != null ? Number(x.med) : null, cx: x ? Number(x.cx) : null, cy: x ? Number(x.cy) : null };
+  });
   return (
     <>
       <header>

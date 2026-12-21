@@ -1,0 +1,17 @@
+import { parseListing } from './listing';
+const D = [{ id: 1, ar: 'الروضة', en: 'Al Rawdah' }, { id: 2, ar: 'الزهراء', en: 'Al Zahra' }, { id: 3, ar: 'أبحر الشمالية', en: 'Obhur Al Shamaliyah' }, { id: 4, ar: 'الحمدانية', en: 'Al Hamdaniyah' }];
+let bad = 0;
+const eq = (name: string, a: unknown, b: unknown) => { if (a !== b) { bad++; console.log('FAIL', name, a, '!=', b); } };
+let p = parseListing('أرض للبيع في حي الروضة\nالمساحة: 900 م²\nالسعر 2,700,000 ريال\nعلى شارع 20 م\nhttps://sa.aqar.fm/ad/123', D);
+eq('price', p.price, 2700000); eq('area', p.area, 900); eq('ptype', p.ptype, 'land'); eq('dist', p.district, 1); eq('sw', p.streetW, 20); eq('url', p.url, 'https://sa.aqar.fm/ad/123'); eq('ppm', p.ppm, 3000); eq('kind', p.kind, 'sale');
+p = parseListing('عمارة للبيع بالزهراء ٦٠٠ متر مربع بسعر ٤.٥ مليون', D);
+eq('b price', p.price, 4500000); eq('b area', p.area, 600); eq('b type', p.ptype, 'building'); eq('b dist', p.district, 2);
+p = parseListing('أرض تجارية بأبحر الشمالية مساحة 5000م2 سعر المتر 2500 ريال', D);
+eq('c area', p.area, 5000); eq('c ppm', p.ppm, 2500); eq('c price', p.price, 12500000); eq('c fromppm', p.priceFromPpm, true); eq('c dist', p.district, 3);
+p = parseListing('شقة للبيع حي الحمدانية 3 غرف 150م السعر 650 ألف', D);
+eq('d price', p.price, 650000); eq('d area', p.area, 150); eq('d type', p.ptype, 'apartment'); eq('d dist', p.district, 4);
+p = parseListing('فرصة استثمارية: مركز تجاري في Al Rawdah, area 3,200 sqm, price SAR 28,000,000, 40m street', D);
+eq('e kind', p.kind, 'investment'); eq('e type', p.ptype, 'building'.length ? 'commercial' : ''); eq('e price', p.price, 28000000); eq('e area', p.area, 3200); eq('e dist', p.district, 1); eq('e sw', p.streetW, 40);
+p = parseListing('محل للبيع ٨٠ م ب 900 الف', D);
+eq('f price', p.price, 900000); eq('f area', p.area, 80); eq('f type', p.ptype, 'commercial');
+console.log(bad ? `${bad} failed` : 'all passed');

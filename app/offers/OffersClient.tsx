@@ -5,8 +5,10 @@ import { useOffers, type Offer } from '@/app/map/Offers';
 import { ZONES } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
 import Src from '@/components/Src';
+import PasteOffer from './PasteOffer';
+import { PTYPES } from '@/lib/listing';
 
-type D = { id: number; ar: string; en: string; med: number | null };
+type D = { id: number; ar: string; en: string; med: number | null; cx: number | null; cy: number | null };
 const norm = (s: string) => s.toLowerCase().replace(/[\s\-'’ـ]+/g, '').replace(/^(al|ال)/, '');
 const num = (s: string) => { const v = Number(s.replace(/[,،\s]/g, '')); return s.trim() && v >= 0 ? v : null; };
 
@@ -15,9 +17,9 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
   const off = useOffers();
   const byId = useMemo(() => new Map(districts.map((d) => [d.id, d])), [districts]);
   const dn = (id: number | null) => { const d = id ? byId.get(id) : null; return d ? (ar ? d.ar : d.en) : T('غير محدد', 'Not set'); };
-  const [f, setF] = useState({ text: '', kind: '', status: 'open', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
+  const [f, setF] = useState({ text: '', kind: '', status: 'open', ptype: '', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((o) => ({ ...o, [k]: e.target.value }));
-  const reset = () => setF({ text: '', kind: '', status: 'open', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
+  const reset = () => setF({ text: '', kind: '', status: 'open', ptype: '', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
 
   const rows = useMemo(() => {
     const ppm = (o: Offer) => (o.price_sar && o.area_m2 ? o.price_sar / o.area_m2 : null);
@@ -32,6 +34,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
       if (f.kind && o.kind !== f.kind) return false;
       if (f.status && o.status !== f.status) return false;
       if (f.zone && o.zone !== f.zone) return false;
+      if (f.ptype && o.ptype !== f.ptype) return false;
       if (dq) { const d = o.district_id ? byId.get(o.district_id) : null; if (!d || !(norm(d.ar).includes(dq) || norm(d.en).includes(dq))) return false; }
       if (tq && !norm(`${o.title} ${o.notes ?? ''} ${o.contact ?? ''}`).includes(tq)) return false;
       return inR(o.price_sar, f.pmin, f.pmax) && inR(o.area_m2, f.amin, f.amax) && inR(ppm(o), f.smin, f.smax);
@@ -47,6 +50,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
   const total = off.offers.length;
   return (
     <>
+      <PasteOffer ar={ar} districts={districts} onSave={off.add} />
       <section className="card fbar">
         <div className="fgrid main">
           <div className="ffield fwide">
@@ -69,6 +73,10 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
             <div className="pills">
               {[['open', T('مفتوح', 'Open')], ['closed', T('مغلق', 'Closed')], ['', T('الكل', 'All')]].map(([k, l]) => <button key={k} type="button" aria-pressed={f.status === k} onClick={() => setF((o) => ({ ...o, status: k }))}>{l}</button>)}
             </div>
+          </div>
+          <div className="ffield">
+            <span className="flab">{T('نوع العقار', 'Property type')}</span>
+            <select value={f.ptype} onChange={set('ptype')}><option value="">{T('كل الأنواع', 'All types')}</option>{PTYPES.map((x) => <option key={x.k} value={x.k}>{ar ? x.ar : x.en}</option>)}</select>
           </div>
           <div className="ffield">
             <span className="flab">{T('النطاق', 'Zone')}</span>
@@ -100,7 +108,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
         </div>
         <div className="fact">
           <button type="button" className="btn ghost" onClick={reset}>{T('مسح الفلاتر', 'Clear filters')}</button>
-          <Link className="btn" href="/map">{T('+ إضافة عرض من الخريطة', '+ Add an offer on the map')}</Link>
+          <Link className="btn ghost" href="/map">{T('+ إضافة عرض من الخريطة', '+ Add an offer on the map')}</Link>
         </div>
       </section>
 
@@ -132,7 +140,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                       <td>
                         <b>{o.title}</b>
                         <div className="muted" style={{ fontSize: 12 }}>
-                          {o.kind === 'sale' ? T('للبيع', 'For sale') : T('استثمارية', 'Investment')}{o.status === 'closed' ? T(' · مغلق', ' · closed') : ''} · <bdi dir="ltr">{o.created_at.slice(0, 10)}</bdi>
+                          {o.ptype ? `${(() => { const x = PTYPES.find((y) => y.k === o.ptype); return x ? (ar ? x.ar.split(' (')[0] : x.en.split(' (')[0]) : ''; })()} · ` : ''}{o.kind === 'sale' ? T('للبيع', 'For sale') : T('استثمارية', 'Investment')}{o.status === 'closed' ? T(' · مغلق', ' · closed') : ''} · <bdi dir="ltr">{o.created_at.slice(0, 10)}</bdi>
                           {o.contact ? ` · ${o.contact}` : ''}
                         </div>
                         {o.source_url && <a className="src src-asm" href={o.source_url} target="_blank" rel="noreferrer"><i aria-hidden="true" />{T('المصدر: إعلان خارجي ↗', 'Source: external ad ↗')}</a>}

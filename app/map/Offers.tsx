@@ -3,11 +3,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { sb } from '@/lib/supabaseClient';
 import { ZONES, type ZoneKey } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
+import { PTYPES, type PType } from '@/lib/listing';
 
 export type Offer = {
   id: string; kind: 'sale' | 'investment'; title: string; price_sar: number | null; area_m2: number | null;
   zone: string | null; street_w: number | null; district_id: number | null; lng: number; lat: number;
   source_url: string | null; contact: string | null; notes: string | null; status: 'open' | 'closed'; created_at: string;
+  ptype?: PType | null; loc_approx?: boolean;
 };
 
 /** Offers are open to everyone using the platform (internal use, no sign-in): rows with org_id null. */
@@ -37,7 +39,7 @@ export function OfferForm({ ar, at, district, districtId, init, onSave, onClose 
   onSave: (o: Omit<Offer, 'id' | 'created_at' | 'status'>) => Promise<string>; onClose: () => void;
 }) {
   const T = (a: string, e: string) => (ar ? a : e);
-  const [f, setF] = useState({ kind: 'sale', title: '', price: '', area: init?.area ? String(init.area) : '', zone: init?.zone ?? '', sw: init?.streetW ? String(init.streetW) : '', url: '', contact: '', notes: '' });
+  const [f, setF] = useState({ kind: 'sale', ptype: init?.zone ? 'land' : '', title: '', price: '', area: init?.area ? String(init.area) : '', zone: init?.zone ?? '', sw: init?.streetW ? String(init.streetW) : '', url: '', contact: '', notes: '' });
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
   const num = (s: string) => { const v = Number(s.replace(/[,،\s]/g, '')); return v > 0 ? v : null; };
   const price = num(f.price), area = num(f.area);
@@ -47,7 +49,7 @@ export function OfferForm({ ar, at, district, districtId, init, onSave, onClose 
     if (!f.title.trim()) { setMsg(T('اكتب عنواناً للعرض.', 'Give the offer a title.')); return; }
     if (f.url && !/^https?:\/\//.test(f.url)) { setMsg(T('رابط المصدر يجب أن يبدأ بـ https://', 'The source link must start with https://')); return; }
     setBusy(true);
-    const err = await onSave({ kind: f.kind as Offer['kind'], title: f.title.trim(), price_sar: price, area_m2: area, zone: f.zone || null, street_w: num(f.sw),
+    const err = await onSave({ kind: f.kind as Offer['kind'], ptype: (f.ptype || null) as PType | null, title: f.title.trim(), price_sar: price, area_m2: area, zone: f.zone || null, street_w: num(f.sw),
       district_id: districtId, lng: at.lng, lat: at.lat, source_url: f.url || null, contact: f.contact || null, notes: f.notes || null });
     setBusy(false);
     if (err) setMsg(err); else onClose();
@@ -62,6 +64,7 @@ export function OfferForm({ ar, at, district, districtId, init, onSave, onClose 
         <button type="button" aria-pressed={f.kind === 'sale'} onClick={() => setF((o) => ({ ...o, kind: 'sale' }))}>{T('للبيع', 'For sale')}</button>
         <button type="button" aria-pressed={f.kind === 'investment'} onClick={() => setF((o) => ({ ...o, kind: 'investment' }))}>{T('فرصة استثمارية', 'Investment')}</button>
       </div>
+      <label className="pf"><span>{T('نوع العقار', 'Property type')}</span><select value={f.ptype} onChange={set('ptype')}><option value="">{T('غير محدد', 'Not set')}</option>{PTYPES.map((x) => <option key={x.k} value={x.k}>{ar ? x.ar : x.en}</option>)}</select></label>
       <label className="pf"><span>{T('العنوان', 'Title')}</span><input value={f.title} onChange={set('title')} placeholder={T('أرض سكنية على شارع 20', 'Residential plot on a 20 m street')} maxLength={200} /></label>
       <div className="prow">
         <label className="pf"><span>{T('السعر المطلوب ر.س', 'Asking price SAR')}</span><input inputMode="decimal" dir="ltr" value={f.price} onChange={set('price')} /></label>
@@ -102,6 +105,8 @@ export function OfferCard({ o, ar, med, onClose, onStatus, onRemove, onCheck }: 
       </div>
       {diff != null && <p className="note">{T(`وسيط سعر المتر لصفقات الحي المسجلة ${n0(med)} ر.س/م² (كل الأنواع، صكوك وزارة العدل).`, `District median for recorded deals is ${n0(med)} SAR/m² (all types, MoJ deeds).`)}</p>}
       <ul className="plist">
+        {o.ptype && <li>{T('نوع العقار', 'Property type')}: {(() => { const x = PTYPES.find((y) => y.k === o.ptype); return x ? (ar ? x.ar : x.en) : o.ptype; })()}</li>}
+        {o.loc_approx && <li className="muted">{T('الموقع تقريبي: نقطة داخل الحي، وليس موقع القطعة', 'Approximate location: a point inside the district, not the plot itself')}</li>}
         {z && <li>{T('النطاق', 'Zone')}: {z.code} · {ar ? z.ar : z.en}{o.street_w ? T(` · شارع ${o.street_w} م`, ` · ${o.street_w} m street`) : ''}</li>}
         {o.contact && <li>{T('التواصل', 'Contact')}: {o.contact}</li>}
         {o.notes && <li>{o.notes}</li>}
