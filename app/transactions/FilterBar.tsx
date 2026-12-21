@@ -8,7 +8,7 @@ type F = Record<string, string>;
 
 // Arabic-insensitive matching: alef/taa marbuta/yaa variants, "حي" prefix, case.
 const keyOf = (o: F) => JSON.stringify(Object.entries(o).filter(([, v]) => v).sort());
-const norm = (s: string) => s.toLowerCase().replace(/^حي\s+/, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+const norm = (s: string) => s.toLowerCase().replace(/^حي\s+/, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\s\-'’ـ]+/g, '').trim();
 
 export default function FilterBar({ districts, init, ar, dataEnd, defaultFrom }: { districts: D[]; init: F; ar: boolean; dataEnd: string; defaultFrom: string }) {
   const router = useRouter(); const path = usePathname();
@@ -26,7 +26,7 @@ export default function FilterBar({ districts, init, ar, dataEnd, defaultFrom }:
   const name = (d: D) => (ar ? d.name_ar : d.name_en ?? d.name_ar);
   const matches = useMemo(() => {
     const n = norm(qtext); if (!n) return [];
-    return districts.filter((d) => !sel.includes(String(d.id)) && (norm(d.name_ar).includes(n) || (d.name_en ?? '').toLowerCase().includes(n)))
+    return districts.filter((d) => !sel.includes(String(d.id)) && (norm(d.name_ar).includes(n) || norm(d.name_en ?? '').includes(n)))
       .sort((a, b) => Number(!norm(a.name_ar).startsWith(n)) - Number(!norm(b.name_ar).startsWith(n))).slice(0, 8);
   }, [qtext, districts, sel]);
 
