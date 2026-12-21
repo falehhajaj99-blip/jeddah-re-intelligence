@@ -136,6 +136,15 @@ function MixWidget({ mix, ar, P }: { mix: MixRow[]; ar: boolean; P: string }) {
   );
 }
 
+/** offer dot colours by property type (Saudi palette only) */
+const OTYPES: { k: string; c: string; ar: string; en: string }[] = [
+  { k: 'land', c: '#D4AF61', ar: 'أرض', en: 'Land' }, { k: 'apartment', c: '#EFE6D2', ar: 'شقة', en: 'Apartment' },
+  { k: 'villa', c: '#4CC07A', ar: 'فيلا', en: 'Villa' }, { k: 'floor', c: '#C9B68A', ar: 'دور', en: 'Floor' },
+  { k: 'building', c: '#1E8A4C', ar: 'عمارة', en: 'Building' }, { k: 'commercial', c: '#E07A5F', ar: 'تجاري', en: 'Commercial' },
+  { k: 'other', c: '#9C9580', ar: 'أخرى', en: 'Other' },
+];
+const otype = (p: string | null | undefined) => (p && OTYPES.some((t) => t.k === p) ? p : 'other');
+const priceShort = (v: number | null, ar: boolean) => (!v ? '' : v >= 1e6 ? `${(v / 1e6).toFixed(v >= 1e7 ? 1 : 2).replace(/\.?0+$/, '')}${ar ? ' مليون' : 'M'}` : `${Math.round(v / 1e3)}${ar ? ' ألف' : 'K'}`);
 const SHOW_DISTRICT_BADGES = false;
 
 export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [], via }: { fc: DistrictFC; ar: boolean; cur: string; prev: string; q8?: QPoint[]; mix?: MixRow[]; via?: string }) {
@@ -156,6 +165,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const [showPins, setShowPins] = useState(true);
   const [tilt, setTilt] = useState(true);
   const [orbit, setOrbit] = useState(false);
+  const [offTypes, setOffTypes] = useState<string[]>(OTYPES.map((t) => t.k));
   const [wid, setWid] = useState(false);
   const [deals, setDeals] = useState<{ ref: string; deal_date: string; property_class: string; area_m2: number; price_sar: number; price_per_m2: number | null; is_valid_for_pricing: boolean }[] | null>(null);
   const [sel, setSel] = useState<number | null>(null);
@@ -531,9 +541,9 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     // the map shows only locations we are sure of: the advertiser's pin or one the team set by hand
     const isApprox = (o: (typeof open0)[number]) => locKind(o) !== 'pin' && locKind(o) !== 'manual';
     // ads with their own point (Bayut, hand-placed): one dot each, clustered
-    const data: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: open0.filter((o) => !isApprox(o))
+    const data: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: open0.filter((o) => !isApprox(o) && offTypes.includes(otype(o.ptype)))
       .map((o) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [o.lng!, o.lat!] },
-        properties: { id: o.id, did: o.district_id ?? 0, ap: 0, st: locKind(o) === 'street' ? 1 : 0, land: o.ptype === 'land' ? 1 : 0 } })) };
+        properties: { id: o.id, did: o.district_id ?? 0, ap: 0, st: locKind(o) === 'street' ? 1 : 0, land: o.ptype === 'land' ? 1 : 0, t: otype(o.ptype), pl: priceShort(o.price_sar, ar) } })) };
     // ads that only name a district (Aqar hides the location): one count badge per district, never stacked dots
     const per = new Map<number, { n: number; land: number; at: [number, number] }>();
     for (const o of open0) if (SHOW_DISTRICT_BADGES && isApprox(o) && o.district_id) {
@@ -561,13 +571,17 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 12, 'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true },
         paint: { 'text-color': '#EFE6D2' } });
       map.addLayer({ id: 'offp', type: 'circle', source: 'off', filter: ['!', ['has', 'point_count']], paint: {
-        'circle-color': ['case', ['==', ['get', 'land'], 1], '#D4AF61', '#EFE6D2'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 4, 16, 8],
+        'circle-color': ['match', ['get', 't'], ...OTYPES.flatMap((t) => [t.k, t.c]), '#9C9580'] as unknown as string, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 4, 16, 8],
         // a street-level placement gets a lighter ring so it never reads as an exact plot
         'circle-stroke-color': ['case', ['==', ['get', 'st'], 1], '#EFE6D2', '#0B140F'], 'circle-stroke-width': ['case', ['==', ['get', 'st'], 1], 2.5, 1.5],
         'circle-opacity': ['case', ['==', ['get', 'st'], 1], 0.7, 1] } });
+      // close in, every dot carries its asking price, like a price board on the street
+      map.addLayer({ id: 'offpl', type: 'symbol', source: 'off', minzoom: 15.2, filter: ['!', ['has', 'point_count']],
+        layout: { 'text-field': ['get', 'pl'], 'text-size': 11, 'text-font': ['Noto Sans Bold'], 'text-offset': [0, 1.25], 'text-anchor': 'top', 'text-allow-overlap': false, 'text-optional': true },
+        paint: { 'text-color': '#EFE6D2', 'text-halo-color': '#0B140F', 'text-halo-width': 1.6 } });
     }
     const vis = showOffers ? 'visible' : 'none';
-    for (const id of ['offd', 'offdn', 'offc', 'offcn', 'offp']) map.setLayoutProperty(id, 'visibility', vis);
+    for (const id of ['offd', 'offdn', 'offc', 'offcn', 'offp', 'offpl']) map.setLayoutProperty(id, 'visibility', vis);
     if (!offHandlers.current) {
       offHandlers.current = true;
       const open = (fn: () => void) => { if (toolRef.current !== 'none' || drawingRef.current) return; fn(); };
@@ -594,7 +608,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         map.on('mouseleave', id, () => { map.getCanvas().style.cursor = toolRef.current === 'none' ? '' : 'crosshair'; });
       }
     }
-  }, [off.offers, showOffers, ready, ar]);
+  }, [off.offers, showOffers, ready, ar, offTypes]);
 
   const offer = offSel ? off.offers.find((o) => o.id === offSel) ?? null : null;
   const startLocate = (id: string) => {
@@ -713,6 +727,19 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           <div className="mlegend onote">
             <div className="lt">{ar ? `على الخريطة ${n0(exact)} عرضاً بموقع مؤكد من أصل ${n0(open1.length)}` : `${n0(exact)} of ${n0(open1.length)} offers have a confirmed spot on the map`}</div>
             <p>{ar ? 'النقطة = موقع حدده المعلن أو فريقنا. اضغط على أي حي لعرض كل عروضه، ومنها ما لم يُحدد موقعه بعد.' : 'A dot = a spot set by the advertiser or our team. Tap any district for all its offers, including those not pinned yet.'}</p>
+            <div className="otypes">
+              {OTYPES.map((t) => {
+                const n = open1.filter((o) => otype(o.ptype) === t.k && (locKind(o) === 'pin' || locKind(o) === 'manual')).length;
+                if (!n) return null;
+                const on = offTypes.includes(t.k);
+                return (
+                  <button key={t.k} type="button" className={on ? 'on' : ''} aria-pressed={on}
+                    onClick={() => setOffTypes((v) => (v.includes(t.k) ? v.filter((x) => x !== t.k) : [...v, t.k]))}>
+                    <i style={{ background: t.c }} />{ar ? t.ar : t.en}<b>{n0(n)}</b>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         );
       })()}
@@ -727,10 +754,10 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         </div>
       )}
 
-      <button className={`mtour${orbit ? ' on' : ''}`} onClick={() => setOrbit((v) => !v)} aria-pressed={orbit}>
+      {mode !== 'offers' && <button className={`mtour${orbit ? ' on' : ''}`} onClick={() => setOrbit((v) => !v)} aria-pressed={orbit}>
         {orbit ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" /></svg>}
         {orbit ? (ar ? 'إيقاف الجولة' : 'Stop tour') : (ar ? 'جولة ثلاثية الأبعاد' : '3D tour')}
-      </button>
+      </button>}
 
       <div className="mrot" role="group" aria-label={ar ? 'تدوير الخريطة' : 'Rotate the map'}>
         <button type="button" onClick={() => { const m = mapRef.current; if (m) m.easeTo({ bearing: m.getBearing() - 45, duration: 500 }); }} title={ar ? 'تدوير 45° يساراً' : 'Rotate 45° left'} aria-label={ar ? 'تدوير يساراً' : 'Rotate left'}>⟲</button>
