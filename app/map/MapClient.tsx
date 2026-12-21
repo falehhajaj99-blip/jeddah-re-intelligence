@@ -180,7 +180,6 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const drawingRef = useRef(false);
   useEffect(() => { drawingRef.current = drawing; }, [drawing]);
   const [measured, setMeasured] = useState<number | null>(null);
-  const offMarkers = useRef<Marker[]>([]);
   const [trend, setTrend] = useState<{ yr: number; deals: number; median_ppsm: number }[] | null>(null);
 
   const params = useSearchParams();
@@ -270,7 +269,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       map.on('mousemove', 'ext', (e: MapMouseEvent & { features?: { id?: string | number; properties: unknown }[] }) => onMove(e));
       const leave = () => { if (hoverId.current != null) map.setFeatureState({ source: 'd', id: hoverId.current }, { hover: false }); hoverId.current = null; setTip(null); map.getCanvas().style.cursor = ''; };
       map.on('mouseleave', 'fill', leave); map.on('mouseleave', 'ext', leave);
-      const click = (e: MapMouseEvent & { features?: { id?: string | number }[] }) => { if (toolRef.current !== 'none' || drawingRef.current) return; const id = Number(e.features?.[0]?.id); if (id) setSel(id); };
+      const click = (e: MapMouseEvent & { features?: { id?: string | number }[] }) => { if (toolRef.current !== 'none' || drawingRef.current) return; if (map.getLayer('offp') && map.queryRenderedFeatures(e.point, { layers: ['offp', 'offc'] }).length) return; const id = Number(e.features?.[0]?.id); if (id) setSel(id); };
       map.on('click', 'fill', click); map.on('click', 'ext', click);
       // plot check / add offer: any spot on the map, inside a district polygon or not
       map.on('click', (e: MapMouseEvent) => {
@@ -314,6 +313,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         if (!deep) map.easeTo({ pitch: 52, bearing: -18, zoom: map.getZoom() + 0.55, duration: calm ? 0 : 3200, easing: (t) => 1 - Math.pow(1 - t, 3) });
       });
       mapRef.current = map;
+      if (process.env.NODE_ENV !== 'production') (window as unknown as { __jmap: MLMap }).__jmap = map;
     })();
     const mk = markers.current;
     return () => { cancelled = true; mk.forEach((v) => v.m.remove()); mk.clear(); mapRef.current?.remove(); mapRef.current = null; };
@@ -498,38 +498,54 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   };
   const cancelDraw = () => { setDrawing(false); setDrawPts([]); if (mapRef.current) mapRef.current.getCanvas().style.cursor = ''; };
 
-  // internal offers as gold diamonds
+  // offers for sale: one point per ad, clustered. Bayut and hand-placed offers carry their own point;
+  // Aqar ads only name a district, so they sit on the district point and open as a district list.
+  const offHandlers = useRef(false);
   useEffect(() => {
-    const map = mapRef.current, ml = libRef.current; if (!map || !ml || !ready) return;
-    offMarkers.current.forEach((m) => m.remove()); offMarkers.current = [];
-    if (!showOffers) return;
-    // offers placed by hand have an exact point; imported ads only know their district, so they are grouped into one count per district
-    const groups = new Map<number, { n: number; lng: number; lat: number }>();
-    for (const o of off.offers) {
-      if (o.status !== 'open' || o.lng == null || o.lat == null) continue;
-      if (o.loc_approx && o.district_id) {
-        const g = groups.get(o.district_id) ?? { n: 0, lng: o.lng, lat: o.lat }; g.n++; groups.set(o.district_id, g); continue;
+    const map = mapRef.current; if (!map || !ready) return;
+    const data: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: off.offers
+      .filter((o) => o.status === 'open' && o.lng != null && o.lat != null)
+      .map((o) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [o.lng!, o.lat!] },
+        properties: { id: o.id, did: o.district_id ?? 0, ap: o.loc_approx && o.source !== 'bayut' ? 1 : 0, land: o.ptype === 'land' ? 1 : 0 } })) };
+    const src = map.getSource('off') as unknown as { setData: (d: GeoJSON.FeatureCollection) => void } | undefined;
+    if (src) src.setData(data);
+    else {
+      map.addSource('off', { type: 'geojson', data, cluster: true, clusterRadius: 44, clusterMaxZoom: 15 });
+      map.addLayer({ id: 'offc', type: 'circle', source: 'off', filter: ['has', 'point_count'], paint: {
+        'circle-color': 'rgba(11,20,15,.85)', 'circle-stroke-color': '#D4AF61', 'circle-stroke-width': 2,
+        'circle-radius': ['step', ['get', 'point_count'], 14, 25, 18, 200, 23, 1000, 28] } });
+      map.addLayer({ id: 'offcn', type: 'symbol', source: 'off', filter: ['has', 'point_count'],
+        layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 12, 'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true },
+        paint: { 'text-color': '#EFE6D2' } });
+      map.addLayer({ id: 'offp', type: 'circle', source: 'off', filter: ['!', ['has', 'point_count']], paint: {
+        'circle-color': ['case', ['==', ['get', 'land'], 1], '#D4AF61', '#EFE6D2'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 4, 16, 8],
+        'circle-stroke-color': '#0B140F', 'circle-stroke-width': 1.5, 'circle-opacity': ['case', ['==', ['get', 'ap'], 1], 0.75, 1] } });
+    }
+    const vis = showOffers ? 'visible' : 'none';
+    for (const id of ['offc', 'offcn', 'offp']) map.setLayoutProperty(id, 'visibility', vis);
+    if (!offHandlers.current) {
+      offHandlers.current = true;
+      const open = (fn: () => void) => { if (toolRef.current !== 'none' || drawingRef.current) return; fn(); };
+      map.on('click', 'offc', (e) => open(() => {
+        const f = e.features?.[0]; if (!f) return;
+        const s = map.getSource('off') as unknown as { getClusterExpansionZoom: (id: number) => Promise<number>; getClusterLeaves: (id: number, n: number, o: number) => Promise<GeoJSON.Feature[]> };
+        const cid = Number(f.properties?.cluster_id);
+        const at = (f.geometry as GeoJSON.Point).coordinates as [number, number];
+        if (map.getZoom() >= 15) { s.getClusterLeaves(cid, 1, 0).then((l) => { const did = Number(l[0]?.properties?.did); if (did) { setDistOff(did); setOffSel(null); setSel(null); } }); return; }
+        s.getClusterExpansionZoom(cid).then((z) => map.easeTo({ center: at, zoom: Math.min(z, 16) }));
+      }));
+      map.on('click', 'offp', (e) => open(() => {
+        const fs = e.features ?? []; if (!fs.length) return;
+        const p = fs[0].properties as { id: string; did: number; ap: number };
+        if (p.ap === 1 && p.did) { setDistOff(p.did); setOffSel(null); } else { setOffSel(p.id); setDistOff(null); }
+        setPick(null); setDraft(null); setSel(null);
+      }));
+      for (const id of ['offc', 'offp']) {
+        map.on('mouseenter', id, () => { map.getCanvas().style.cursor = 'pointer'; });
+        map.on('mouseleave', id, () => { map.getCanvas().style.cursor = toolRef.current === 'none' ? '' : 'crosshair'; });
       }
-      const el = document.createElement('button'); el.type = 'button';
-      el.className = `omk${o.kind === 'investment' ? ' inv' : ''}`;
-      el.title = o.title; el.setAttribute('aria-label', o.title);
-      const ppm = o.price_sar && o.area_m2 ? Math.round(o.price_sar / o.area_m2) : null;
-      const b = document.createElement('b'); b.textContent = ppm ? n0(ppm) : (o.kind === 'sale' ? (ar ? 'للبيع' : 'Sale') : (ar ? 'استثمار' : 'Invest')); b.dir = 'ltr';
-      el.append(document.createElement('i'), b);
-      el.addEventListener('click', (ev) => { ev.stopPropagation(); setOffSel(o.id); setPick(null); setDraft(null); setSel(null); });
-      offMarkers.current.push(new ml.Marker({ element: el, anchor: 'bottom' }).setLngLat([o.lng, o.lat]).addTo(map));
     }
-    for (const [did, g] of groups) {
-      const el = document.createElement('a'); el.className = 'omk grp'; el.href = `/offers?district=${did}`;
-      const label = ar ? `${n0(g.n)} عرض` : `${n0(g.n)} offers`;
-      el.title = label; el.setAttribute('aria-label', label);
-      const b = document.createElement('b'); b.textContent = label;
-      el.append(document.createElement('i'), b);
-      el.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); setDistOff(did); setOffSel(null); setPick(null); setDraft(null); setSel(null); });
-      offMarkers.current.push(new ml.Marker({ element: el, anchor: 'top', offset: [0, 6] }).setLngLat([g.lng, g.lat]).addTo(map));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [off.offers, showOffers, ready, ar]);
+  }, [off.offers, showOffers, ready]);
 
   const offer = offSel ? off.offers.find((o) => o.id === offSel) ?? null : null;
   const medOf = (did: number | null) => (did ? byId.get(did)?.properties.med ?? null : null);
@@ -574,6 +590,13 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           </button>
           <button className={`mbtn${wid ? ' on' : ''}`} onClick={() => setWid((v) => !v)} aria-pressed={wid} aria-label={ar ? 'المؤشرات' : 'Insights'} title={ar ? 'المؤشرات' : 'Insights'}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
+          </button>
+          <button className={`mbtn tool${showPins && !clean ? ' on' : ''}`} aria-pressed={showPins && !clean} title={ar ? 'إظهار أو إخفاء الأسعار وألوان الأحياء' : 'Show or hide prices and district colours'}
+            onClick={() => { if (showPins && !clean) { setShowPins(false); setView('clean'); setWid(false); } else { setShowPins(true); setView('districts'); } }}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 4 8-9" /></svg><span>{ar ? 'الأسعار' : 'Prices'}</span>
+          </button>
+          <button className={`mbtn tool${showOffers ? ' on' : ''}`} aria-pressed={showOffers} onClick={() => setShowOffers((v) => !v)} title={ar ? 'إظهار أو إخفاء عروض البيع' : 'Show or hide offers for sale'}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="3" /><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /></svg><span>{ar ? `العروض (${n0(off.offers.filter((o) => o.status === 'open').length)})` : `Offers (${n0(off.offers.filter((o) => o.status === 'open').length)})`}</span>
           </button>
           <button className={`mbtn tool${tool === 'plot' ? ' on' : ''}`} onClick={() => setTool((t) => (t === 'plot' ? 'none' : 'plot'))} aria-pressed={tool === 'plot'} title={ar ? 'فحص قطعة: نظام البناء' : 'Plot check: building rules'}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z" /><path d="M4 10h16M10 4v16" /></svg><span>{ar ? 'فحص قطعة' : 'Plot check'}</span>
