@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import Src from '@/components/Src';
 import PlotPanel, { type PlotPick } from './PlotPanel';
 import { useOffers, OfferForm, OfferCard } from './Offers';
+import { rulesLine } from './OfferRules';
 import { streetHints, polygonArea, type ZoneKey } from '@/lib/zoning';
 import type { Map as MLMap, MapMouseEvent, Marker } from 'maplibre-gl';
 
@@ -171,6 +172,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const [draft, setDraft] = useState<{ lng: number; lat: number; did: number | null; init?: { zone?: ZoneKey; area?: number | null; streetW?: number | null } } | null>(null);
   const [offSel, setOffSel] = useState<string | null>(null);
   const [showOffers, setShowOffers] = useState(true);
+  const [distOff, setDistOff] = useState<number | null>(null);
   const off = useOffers();
   const pickMarker = useRef<Marker | null>(null);
   const [drawPts, setDrawPts] = useState<[number, number][]>([]);
@@ -523,7 +525,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       el.title = label; el.setAttribute('aria-label', label);
       const b = document.createElement('b'); b.textContent = label;
       el.append(document.createElement('i'), b);
-      el.addEventListener('click', (ev) => ev.stopPropagation());
+      el.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); setDistOff(did); setOffSel(null); setPick(null); setDraft(null); setSel(null); });
       offMarkers.current.push(new ml.Marker({ element: el, anchor: 'top', offset: [0, 6] }).setLngLat([g.lng, g.lat]).addTo(map));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -676,6 +678,32 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         <OfferForm ar={ar} at={draft} districtId={draft.did} district={draft.did ? name(byId.get(draft.did)!.properties) : null} init={draft.init}
           onSave={off.add} onClose={() => setDraft(null)} />
       )}
+      {distOff != null && !offer && !pick && !draft && (() => {
+        const list = off.offers.filter((o) => o.district_id === distOff && o.status === 'open');
+        const dp = byId.get(distOff)?.properties;
+        return (
+          <div className="ppanel olist" role="dialog" aria-label={ar ? 'عروض الحي' : 'District offers'}>
+            <button className="x" onClick={() => setDistOff(null)} aria-label={ar ? 'إغلاق' : 'Close'}>×</button>
+            <div className="fchip off"><i />{ar ? 'عروض البيع' : 'Offers for sale'}</div>
+            <h3>{dp ? name(dp) : ''} · {n0(list.length)} {ar ? 'عرض' : 'offers'}</h3>
+            {dp?.med != null && <p className="note">{ar ? `وسيط صفقات الحي المسجلة ${n0(dp.med)} ر.س/م² (${P})` : `District recorded-deal median ${n0(dp.med)} SAR/m² (${P})`}</p>}
+            <ul className="olist-ul">
+              {list.slice(0, 60).map((o) => {
+                const ppm = o.price_sar && o.area_m2 ? Math.round(o.price_sar / o.area_m2) : null;
+                const rl = rulesLine(o, ar);
+                return (
+                  <li key={o.id}><button type="button" onClick={() => setOffSel(o.id)}>
+                    <b>{o.title}</b>
+                    <span dir="auto">{o.price_sar ? `${n0(o.price_sar)} ${ar ? 'ر.س' : 'SAR'}` : '–'} · {o.area_m2 ? `${n0(o.area_m2)} ${ar ? 'م²' : 'm²'}` : '–'}{ppm ? ` · ${n0(ppm)} ${ar ? 'ر.س/م²' : 'SAR/m²'}` : ''}</span>
+                    {rl && <span className="rl">{ar ? 'نظام البناء: ' : 'Building rules: '}{rl}</span>}
+                  </button></li>
+                );
+              })}
+            </ul>
+            <Link className="btn" href={`/offers?district=${distOff}`}>{ar ? 'كل عروض الحي مع الفلاتر' : 'All district offers with filters'}</Link>
+          </div>
+        );
+      })()}
       {offer && !pick && !draft && (
         <OfferCard o={offer} ar={ar} med={medOf(offer.district_id)} onClose={() => setOffSel(null)}
           onStatus={(st) => off.setStatus(offer.id, st)} onRemove={() => { off.remove(offer.id); setOffSel(null); }}

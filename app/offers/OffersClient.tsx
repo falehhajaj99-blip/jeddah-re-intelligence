@@ -6,6 +6,7 @@ import { ZONES } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
 import Src from '@/components/Src';
 import PasteOffer from './PasteOffer';
+import { rulesLine } from '@/app/map/OfferRules';
 import { PTYPES } from '@/lib/listing';
 
 type D = { id: number; ar: string; en: string; med: number | null; cx: number | null; cy: number | null };
@@ -150,6 +151,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                           {o.ptype ? `${(() => { const x = PTYPES.find((y) => y.k === o.ptype); return x ? (ar ? x.ar.split(' (')[0] : x.en.split(' (')[0]) : ''; })()} · ` : ''}{o.kind === 'sale' ? T('للبيع', 'For sale') : T('استثمارية', 'Investment')}{o.status === 'closed' ? T(' · مغلق', ' · closed') : ''} · <bdi dir="ltr">{o.created_at.slice(0, 10)}</bdi>
                           {o.contact ? ` · ${o.contact}` : ''}{o.land_use ? ` · ${o.land_use}` : ''}
                         </div>
+                        {(() => { const rl = rulesLine(o, ar); return rl ? <div className="rl"><i>{T('نظام البناء (تقدير): ', 'Building rules (estimate): ')}</i>{rl}</div> : null; })()}
                         {o.source_url && <a className="src src-asm" href={o.source_url} target="_blank" rel="noreferrer"><i aria-hidden="true" />{o.source === 'aqar' ? T(`المصدر: إعلان في عقار، آخر ظهور ${o.seen_at?.slice(0, 10) ?? ''} ↗`, `Source: Aqar ad, last seen ${o.seen_at?.slice(0, 10) ?? ''} ↗`) : T('المصدر: إعلان خارجي ↗', 'Source: external ad ↗')}</a>}
                       </td>
                       <td data-l={T('الحي', 'District')}>{dn(o.district_id)}</td>

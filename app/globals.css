@@ -642,3 +642,10 @@ h1{background:linear-gradient(90deg,var(--sand) 30%,var(--gold));-webkit-backgro
 .paste input.bad{border-color:var(--down)}
 .paste .fact{justify-content:flex-start}.paste .fact .btn{flex:0 0 auto}
 .omk.grp{text-decoration:none}.omk.grp b{background:rgba(11,20,15,.82);border:1px solid #D4AF61;color:#EFE6D2}
+.orules{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid rgba(255,255,255,.08)}
+.orules h4{margin:0;font-size:13px;color:#D4AF61}.orules .muted{font-weight:400}
+.t.offers .rl{font-size:12px;color:#EFE6D2;margin-top:4px}.t.offers .rl i{color:#D4AF61;font-style:normal}
+.olist{max-height:min(78vh,720px);overflow:auto}
+.olist-ul{list-style:none;margin:6px 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.olist-ul button{width:100%;text-align:start;display:flex;flex-direction:column;gap:2px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:8px 10px;color:inherit;font:inherit;cursor:pointer}
+.olist-ul button:hover{border-color:#D4AF61}.olist-ul b{font-size:13px}.olist-ul span{font-size:12px;color:var(--gm)}.olist-ul .rl{color:#EFE6D2}

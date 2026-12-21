@@ -4,6 +4,7 @@ import { sb } from '@/lib/supabaseClient';
 import { ZONES, type ZoneKey } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
 import { PTYPES, type PType } from '@/lib/listing';
+import OfferRules from './OfferRules';
 
 export type Offer = {
   id: string; kind: 'sale' | 'investment'; title: string; price_sar: number | null; area_m2: number | null;
@@ -111,6 +112,7 @@ export function OfferCard({ o, ar, med, onClose, onStatus, onRemove, onCheck }: 
         <span><b dir="ltr">{diff == null ? '–' : `${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`}</b>{T('عن وسيط الحي', 'vs district median')}</span>
       </div>
       {diff != null && <p className="note">{T(`وسيط سعر المتر لصفقات الحي المسجلة ${n0(med)} ر.س/م² (كل الأنواع، صكوك وزارة العدل).`, `District median for recorded deals is ${n0(med)} SAR/m² (all types, MoJ deeds).`)}</p>}
+      <OfferRules o={o} ar={ar} />
       <ul className="plist">
         {o.ptype && <li>{T('نوع العقار', 'Property type')}: {(() => { const x = PTYPES.find((y) => y.k === o.ptype); return x ? (ar ? x.ar : x.en) : o.ptype; })()}</li>}
         {o.loc_approx && <li className="muted">{T('الموقع تقريبي: نقطة داخل الحي، وليس موقع القطعة', 'Approximate location: a point inside the district, not the plot itself')}</li>}

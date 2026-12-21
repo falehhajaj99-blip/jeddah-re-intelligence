@@ -230,3 +230,20 @@ export function polygonArea(pts: [number, number][]): number {
   for (let i = 0; i < xy.length; i++) { const [x1, y1] = xy[i], [x2, y2] = xy[(i + 1) % xy.length]; s += x1 * y2 - x2 * y1; }
   return Math.abs(s) / 2;
 }
+
+export type ZoneGuess = { zone: ZoneKey; why: { ar: string; en: string }; alt?: ZoneKey };
+/** Best guess of a land ad's zone. The plot's real zone is on the municipal atlas (not open data), so this is always labelled an estimate. */
+export function guessZone(o: { title?: string | null; notes?: string | null; land_use?: string | null; street_w?: number | null }): ZoneGuess {
+  const text = `${o.title ?? ''} ${o.notes ?? ''}`;
+  const roads = [...text.matchAll(/(?:شارع|طريق)\s+[^,،.\n|]{2,40}/g)].map((m) => m[0].trim());
+  const h = streetHints(roads)[0];
+  if (h) return { zone: h.zone, why: t(`الشارع "${h.road}" مذكور في قوائم المادتين 5/3 و6/3${h.seg ? ` (${h.seg})` : ''}.`, `"${h.road}" is listed in Art. 5/3 / 6/3${h.seg ? ` (${h.seg})` : ''}.`) };
+  const use = o.land_use ?? '';
+  const sw = o.street_w ?? null;
+  if (/تجاري/.test(use) || /تجاري|تجارية/.test(o.title ?? '')) {
+    return sw != null && sw >= 30
+      ? { zone: 'tr1', why: t(`الإعلان يصفها تجارية على شارع ${sw} م، فافترضنا شارعاً تجارياً رئيساً.`, `The ad says commercial on a ${sw} m street, so a main commercial street is assumed.`), alt: 'tr_sa' }
+      : { zone: 'tr_sa', why: t('الإعلان يصفها تجارية، فافترضنا شارعاً تجارياً محلياً في منطقة عمائر.', 'The ad says commercial, so a local commercial street in an apartment area is assumed.'), alt: 'tr1' };
+  }
+  return { zone: 'sa', why: t('الإعلان يصفها سكنية ولا يحدد النطاق، فافترضنا منطقة عمائر سكنية. إن كانت في منطقة فيلات فالنظام مختلف (انظر البديل).', 'The ad says residential without a zone, so an apartment-building zone is assumed. A villa zone has different rules (see the alternative).'), alt: 'sf' };
+}
