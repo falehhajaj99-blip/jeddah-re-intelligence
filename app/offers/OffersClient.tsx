@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { useOffers, type Offer } from '@/app/map/Offers';
+import { useOffers, factsLine, type Offer } from '@/app/map/Offers';
 import { ZONES } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
 import Src from '@/components/Src';
@@ -151,6 +151,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                           {o.ptype ? `${(() => { const x = PTYPES.find((y) => y.k === o.ptype); return x ? (ar ? x.ar.split(' (')[0] : x.en.split(' (')[0]) : ''; })()} · ` : ''}{o.kind === 'sale' ? T('للبيع', 'For sale') : T('استثمارية', 'Investment')}{o.status === 'closed' ? T(' · مغلق', ' · closed') : ''} · <bdi dir="ltr">{o.created_at.slice(0, 10)}</bdi>
                           {o.contact ? ` · ${o.contact}` : ''}{o.land_use ? ` · ${o.land_use}` : ''}
                         </div>
+                        {(() => { const fl = factsLine(o, ar); return fl ? <div className="rl">{fl}</div> : null; })()}
                         {(() => { const rl = rulesLine(o, ar); return rl ? <div className="rl"><i>{T('نظام البناء (تقدير): ', 'Building rules (estimate): ')}</i>{rl}</div> : null; })()}
                         {o.source_url && <a className="src src-asm" href={o.source_url} target="_blank" rel="noreferrer"><i aria-hidden="true" />{o.source === 'aqar' ? T(`المصدر: إعلان في عقار، آخر ظهور ${o.seen_at?.slice(0, 10) ?? ''} ↗`, `Source: Aqar ad, last seen ${o.seen_at?.slice(0, 10) ?? ''} ↗`) : T('المصدر: إعلان خارجي ↗', 'Source: external ad ↗')}</a>}
                       </td>
@@ -162,7 +163,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                       <td className="num" data-l={T('عن وسيط الحي', 'vs median')}><bdi dir="ltr" className={diff == null ? '' : diff <= 0 ? 'up' : 'down'}>{diff == null ? '–' : `${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`}</bdi></td>
                       <td className="oact">
                         {o.source_url && <><a className="btn" href={o.source_url} target="_blank" rel="noreferrer">{o.source === 'aqar' ? T('فتح الإعلان في عقار ↗', 'Open ad on Aqar ↗') : o.source === 'bayut' ? T('فتح الإعلان في بيوت ↗', 'Open ad on Bayut ↗') : T('فتح الإعلان ↗', 'Open ad ↗')}</a>{' '}</>}
-                        {o.lng != null && <><Link className="btn ghost" href={`/map?offer=${o.id}`}>{T('على الخريطة', 'On map')}</Link>{' '}</>}
+                        {o.lng != null && <><Link className="btn ghost" href={`/map?mode=offers&offer=${o.id}`}>{T('على الخريطة', 'On map')}</Link>{' '}</>}
                         <button type="button" className="btn ghost" onClick={() => off.setStatus(o.id, o.status === 'open' ? 'closed' : 'open')}>{o.status === 'open' ? T('إغلاق', 'Close') : T('إعادة فتح', 'Reopen')}</button>{' '}
                         <button type="button" className="btn ghost" onClick={() => { if (window.confirm(T('حذف هذا العرض؟', 'Delete this offer?'))) off.remove(o.id); }}>{T('حذف', 'Delete')}</button>
                       </td>

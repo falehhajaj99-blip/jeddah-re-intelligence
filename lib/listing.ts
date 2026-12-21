@@ -97,3 +97,52 @@ export function parseListing(raw: string, districts: DistrictName[]): Parsed {
   const title = first.slice(0, 120);
   return { title, kind, ptype, price, area, ppm: ppm ?? (price && area ? Math.round(price / area) : null), priceFromPpm, district, streetW, url };
 }
+
+/** Plot details an ad states in words: facade, corner, street widths, dimensions, plan and plot numbers, extras.
+ *  Only what the ad text says; nothing is inferred. */
+export type AdFeatures = {
+  facade: string[]; streets: number | null; corner: boolean; widths: number[]; dims: [number, number] | null;
+  plan: string | null; plot: string | null; extras: { k: string; ar: string; en: string }[];
+};
+const DIRS: [RegExp, string, string][] = [[/شمال/, 'شمالية', 'north'], [/جنوب/, 'جنوبية', 'south'], [/شرق/, 'شرقية', 'east'], [/غرب/, 'غربية', 'west']];
+const EXTRAS: [RegExp, string, string, string][] = [
+  [/(?:حديقه|حديقة|منتزه|ممشى)/, 'park', 'قريبة من حديقة أو ممشى', 'near a park or walkway'],
+  [/(?:مسجد|جامع)/, 'mosque', 'قريبة من مسجد', 'near a mosque'],
+  [/(?:مدرسه|مدرسة|مدارس)/, 'school', 'قريبة من مدارس', 'near schools'],
+  [/(?:صك\s*(?:الكتروني|إلكتروني|الكترونى)|صك\s*الكتروني)/, 'edeed', 'صك إلكتروني', 'electronic deed'],
+  [/(?:على|يطل\s*على|تطل\s*على)?\s*(?:البحر|الكورنيش|بحريه|بحرية)/, 'sea', 'قرب البحر أو الكورنيش', 'near the sea or corniche'],
+  [/(?:مسوره|مسورة|سور)/, 'fenced', 'مسوّرة', 'fenced'],
+  [/(?:مخطط\s*معتمد|معتمد)/, 'approved', 'مخطط معتمد', 'approved plan'],
+  [/(?:خدمات\s*(?:متوفره|متوفرة|مكتمله|مكتملة)|كهرباء|صرف\s*صحي)/, 'services', 'الخدمات متوفرة (كما يذكر الإعلان)', 'utilities available (per the ad)'],
+  [/(?:شارع\s*تجاري|تجاري)/, 'commercial', 'تجاري أو على شارع تجاري', 'commercial or on a commercial street'],
+  [/(?:صافي|صافى|نهائي)/, 'net', 'السعر صافٍ أو نهائي', 'net or final price'],
+  [/(?:قابل\s*للتفاوض|للتفاوض|سوم)/, 'nego', 'السعر قابل للتفاوض', 'price negotiable'],
+  [/(?:رهن|مرهون)/, 'mortgage', 'يذكر رهناً', 'mentions a mortgage'],
+];
+export function adFeatures(raw: string | null | undefined): AdFeatures {
+  const t = digits(raw ?? '').replace(/\u00a0/g, ' ').replace(/https?:\/\/\S+/g, ' ');
+  const facade: string[] = [];
+  // a facade word (واجهة/وجهه/الاتجاه) followed within ~30 characters by directions; else "شارع 16 شرقي"; else a lone direction adjective on its own line
+  const near = [...t.matchAll(/(?:واجه|وجهه|وجهة|الاتجاه|اتجاه)[\u0621-\u064A]*\s*[:/：\-()]*\s*([^\n]{0,30})/g)].map((m) => m[1]).join(' ');
+  const ftxt = near || (t.match(/شارع\s*\d{1,3}\s*(?:م|متر)?\s*((?:شمالي|جنوبي|شرقي|غربي)[هة]?)/)?.[1] ?? '') || (t.match(/(?:^|\n)\s*((?:شمالي|جنوبي|شرقي|غربي)[هة]?)\s*(?:$|\n)/)?.[1] ?? '');
+  for (const [re, a] of DIRS) if (re.test(ftxt)) facade.push(a);
+  let streets: number | null = null;
+  if (/(?:اربع|أربع|4)\s*(?:شوارع)/.test(t)) streets = 4;
+  else if (/(?:ثلاث|ثلاثة|ثلاثه|3)\s*(?:شوارع)/.test(t)) streets = 3;
+  else if (/(?:شارعين|2\s*شوارع)/.test(t)) streets = 2;
+  const corner = /(?:زاويه|زاوية|ناصيه|ناصية|ركنيه|ركنية|corner)/i.test(t);
+  const widths: number[] = [];
+  for (const m of t.matchAll(/(?:شارع|الشارع|street)\s*(?:تجاري\s*|امامي\s*|أمامي\s*|خلفي\s*|جانبي\s*)?(?:عرض|بعرض|عرضه|width)?\s*[:/：]?\s*(\d{1,3})(?:\s*(?:م|متر|m)(?![\u0621-\u064A])|\s*(?:امامي|أمامي|خلفي|جانبي)|(?=\s|$|[.,،*]))/gi)) {
+    const v = Number(m[1]); if (v >= 6 && v <= 120 && !widths.includes(v)) widths.push(v);
+  }
+  let dims: [number, number] | null = null;
+  const dm = t.match(/(\d{1,3}(?:\.\d+)?)\s*[*×xX]\s*(\d{1,3}(?:\.\d+)?)/);
+  if (dm) { const a = Number(dm[1]), b = Number(dm[2]); if (a >= 5 && b >= 5 && a <= 500 && b <= 500) dims = [a, b]; }
+  const pm = t.match(/(?:مخطط|رقم\s*المخطط)\s*(?:رقم)?\s*[:：(]?\s*([^\n،,.()\-:]{2,40})/);
+  const STOP = /^(?:قطعه|قطعة|القطعه|القطعة|رقم|مساحه|مساحة|مساحتها|المساحه|المساحة|واجهه|واجهة|الواجهه|الواجهة|على|في|بسعر|السعر|شارع|حي|بحي|جزء|الجزء|مطلوب|المطلوب|بمساحة|بمساحه)$/;
+  const pw: string[] = []; for (const w of (pm?.[1] ?? '').trim().split(/\s+/)) { if (STOP.test(w) || pw.length >= 3) break; pw.push(w); }
+  const plan = pw.length ? pw.join(' ') : null;
+  const plot = t.match(/(?:(?:قطعه|قطعة|القطعه|القطعة)\s*(?:رقم|رقمها|no\.?)|رقم\s*(?:ال)?(?:قطعه|قطعة))\s*[:：(]?\s*(\d{1,5})(?!\d)/)?.[1] ?? null;
+  const extras = EXTRAS.filter(([re]) => re.test(t)).map(([, k, ar, en]) => ({ k, ar, en }));
+  return { facade, streets, corner, widths, dims, plan, plot, extras };
+}

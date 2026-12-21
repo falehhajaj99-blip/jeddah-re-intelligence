@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { sb } from '@/lib/supabaseClient';
 import { ZONES, type ZoneKey } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
-import { PTYPES, type PType } from '@/lib/listing';
+import { PTYPES, adFeatures, type PType } from '@/lib/listing';
 import OfferRules from './OfferRules';
 
 export type Offer = {
@@ -112,13 +112,14 @@ export function OfferCard({ o, ar, med, onClose, onStatus, onRemove, onCheck }: 
         <span><b dir="ltr">{diff == null ? '–' : `${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`}</b>{T('عن وسيط الحي', 'vs district median')}</span>
       </div>
       {diff != null && <p className="note">{T(`وسيط سعر المتر لصفقات الحي المسجلة ${n0(med)} ر.س/م² (كل الأنواع، صكوك وزارة العدل).`, `District median for recorded deals is ${n0(med)} SAR/m² (all types, MoJ deeds).`)}</p>}
+      <OfferFacts o={o} ar={ar} />
       <OfferRules o={o} ar={ar} />
       <ul className="plist">
         {o.ptype && <li>{T('نوع العقار', 'Property type')}: {(() => { const x = PTYPES.find((y) => y.k === o.ptype); return x ? (ar ? x.ar : x.en) : o.ptype; })()}</li>}
         {o.loc_approx && <li className="muted">{T('الموقع تقريبي: نقطة داخل الحي، وليس موقع القطعة', 'Approximate location: a point inside the district, not the plot itself')}</li>}
         {z && <li>{T('النطاق', 'Zone')}: {z.code} · {ar ? z.ar : z.en}{o.street_w ? T(` · شارع ${o.street_w} م`, ` · ${o.street_w} m street`) : ''}</li>}
         {o.contact && <li>{T('التواصل', 'Contact')}: {o.contact}</li>}
-        {o.notes && <li>{o.notes}</li>}
+        {o.notes && <li className="onotes" dir="auto">{o.notes}</li>}
         <li className="muted">{T('أُضيف', 'Added')} <bdi dir="ltr">{o.created_at.slice(0, 10)}</bdi></li>
       </ul>
       {o.source_url && <a className="src src-asm" href={o.source_url} target="_blank" rel="noreferrer"><i aria-hidden="true" />{T('المصدر: إعلان خارجي (سعر مطلوب، وليس صفقة مسجلة) ↗', 'Source: external ad (asking price, not a recorded deal) ↗')}</a>}
@@ -130,4 +131,37 @@ export function OfferCard({ o, ar, med, onClose, onStatus, onRemove, onCheck }: 
       </div>
     </div>
   );
+}
+
+/** The plot's own details as the ad states them: street, facade, corner, dimensions, plan and plot, extras. */
+export function OfferFacts({ o, ar }: { o: Offer; ar: boolean }) {
+  const T = (a: string, e: string) => (ar ? a : e);
+  const f = adFeatures(`${o.title ?? ''}\n${o.notes ?? ''}`);
+  const DIR: Record<string, string> = { 'شمالية': 'north', 'جنوبية': 'south', 'شرقية': 'east', 'غربية': 'west' };
+  const widths = [...new Set([...(o.street_w ? [Number(o.street_w)] : []), ...f.widths])];
+  const rows: [string, string][] = [];
+  if (widths.length) rows.push([T('عرض الشارع', 'Street width'), widths.map((w) => `${w} ${T('م', 'm')}`).join(T(' و ', ' & '))]);
+  if (f.facade.length) rows.push([T('الواجهة', 'Facade'), f.facade.map((d) => (ar ? d : DIR[d])).join(T(' و ', ' & '))]);
+  if (f.streets || f.corner) rows.push([T('الشوارع', 'Streets'), [f.streets ? T(`على ${f.streets === 2 ? 'شارعين' : `${f.streets} شوارع`}`, `${f.streets} streets`) : '', f.corner ? T('زاوية', 'corner') : ''].filter(Boolean).join(' · ')]);
+  if (f.dims) rows.push([T('الأضلاع', 'Dimensions'), `${f.dims[0]} × ${f.dims[1]} ${T('م', 'm')}`]);
+  if (f.plan) rows.push([T('المخطط', 'Plan'), f.plan]);
+  if (f.plot) rows.push([T('رقم القطعة', 'Plot no.'), f.plot]);
+  if (o.land_use) rows.push([T('الاستخدام', 'Use'), o.land_use]);
+  if (!rows.length && !f.extras.length) return null;
+  return (
+    <div className="ofacts">
+      <h4>{T('مواصفات العقار حسب الإعلان', 'Property details, as the ad states')}</h4>
+      {rows.length > 0 && <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd dir="auto">{v}</dd></div>)}</dl>}
+      {f.extras.length > 0 && <div className="otags">{f.extras.map((x) => <span key={x.k}>{ar ? x.ar : x.en}</span>)}</div>}
+      <p className="note muted">{T('مقروءة آلياً من نص الإعلان؛ تحقّق منها في الإعلان الأصلي.', 'Read automatically from the ad text; check against the original ad.')}</p>
+    </div>
+  );
+}
+
+/** Short one-line facts for lists: street · facade · corner. */
+export function factsLine(o: Offer, ar: boolean): string {
+  const f = adFeatures(`${o.title ?? ''}\n${o.notes ?? ''}`);
+  const w = o.street_w ? Number(o.street_w) : f.widths[0];
+  return [w ? (ar ? `شارع ${w} م` : `${w} m street`) : '', f.facade.length ? (ar ? `واجهة ${f.facade.join(' و ')}` : `${f.facade.length} facade`) : '',
+    f.streets && f.streets > 1 ? (ar ? (f.streets === 2 ? 'شارعين' : `${f.streets} شوارع`) : `${f.streets} streets`) : '', f.corner ? (ar ? 'زاوية' : 'corner') : ''].filter(Boolean).join(' · ');
 }

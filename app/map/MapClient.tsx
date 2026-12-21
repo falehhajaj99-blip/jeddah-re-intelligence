@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Src from '@/components/Src';
 import PlotPanel, { type PlotPick } from './PlotPanel';
-import { useOffers, OfferForm, OfferCard } from './Offers';
+import { useOffers, OfferForm, OfferCard, factsLine } from './Offers';
 import { rulesLine } from './OfferRules';
 import { streetHints, polygonArea, type ZoneKey } from '@/lib/zoning';
 import type { Map as MLMap, MapMouseEvent, Marker } from 'maplibre-gl';
@@ -154,7 +154,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const [showPins, setShowPins] = useState(true);
   const [tilt, setTilt] = useState(true);
   const [orbit, setOrbit] = useState(false);
-  const [wid, setWid] = useState(true);
+  const [wid, setWid] = useState(false);
   const [deals, setDeals] = useState<{ ref: string; deal_date: string; property_class: string; area_m2: number; price_sar: number; price_per_m2: number | null; is_valid_for_pricing: boolean }[] | null>(null);
   const [sel, setSel] = useState<number | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number; p: DistrictProps } | null>(null);
@@ -171,9 +171,10 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const [pick, setPick] = useState<(PlotPick & { did: number | null }) | null>(null);
   const [draft, setDraft] = useState<{ lng: number; lat: number; did: number | null; init?: { zone?: ZoneKey; area?: number | null; streetW?: number | null } } | null>(null);
   const [offSel, setOffSel] = useState<string | null>(null);
-  const [showOffers, setShowOffers] = useState(true);
+  const [showOffers, setShowOffers] = useState(false);
   const [distOff, setDistOff] = useState<number | null>(null);
   const off = useOffers();
+  const offModeRef = useRef(false);
   const pickMarker = useRef<Marker | null>(null);
   const [drawPts, setDrawPts] = useState<[number, number][]>([]);
   const [drawing, setDrawing] = useState(false);
@@ -188,6 +189,11 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const clean = view === 'clean';
   const pricesOn = showPins && !clean;
   const hidePrices = () => { setShowPins(false); setView('clean'); setWid(false); setSel(null); };
+  // two clear modes, like deal/listing maps: recorded deals (district prices) or offers for sale (ads only)
+  const mode: 'deals' | 'offers' | 'mixed' = showOffers ? (pricesOn ? 'mixed' : 'offers') : 'deals';
+  const toDeals = () => { setShowOffers(false); setShowPins(true); setView('districts'); setOffSel(null); setDistOff(null); };
+  useEffect(() => { offModeRef.current = showOffers && !pricesOn; }, [showOffers, pricesOn]);
+  const toOffers = () => { setShowOffers(true); setShowPins(false); setView('clean'); setWid(false); setSel(null); setSheet(false); };
 
   const M: { k: Metric; l: string; div: boolean; fmt: (p: DistrictProps) => string; pin: (p: DistrictProps) => string; unit: string }[] = [
     { k: 'med', l: ar ? 'الوسيط ر.س/م²' : 'Median SAR/m²', div: false, fmt: (p) => n0(p.med), pin: (p) => n0(p.med), unit: ar ? 'ر.س/م²' : 'SAR/m²' },
@@ -271,7 +277,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       map.on('mousemove', 'ext', (e: MapMouseEvent & { features?: { id?: string | number; properties: unknown }[] }) => onMove(e));
       const leave = () => { if (hoverId.current != null) map.setFeatureState({ source: 'd', id: hoverId.current }, { hover: false }); hoverId.current = null; setTip(null); map.getCanvas().style.cursor = ''; };
       map.on('mouseleave', 'fill', leave); map.on('mouseleave', 'ext', leave);
-      const click = (e: MapMouseEvent & { features?: { id?: string | number }[] }) => { if (toolRef.current !== 'none' || drawingRef.current) return; if (map.getLayer('offp') && map.queryRenderedFeatures(e.point, { layers: ['offp', 'offc'] }).length) return; const id = Number(e.features?.[0]?.id); if (id) setSel(id); };
+      const click = (e: MapMouseEvent & { features?: { id?: string | number }[] }) => { if (toolRef.current !== 'none' || drawingRef.current) return; if (map.getLayer('offp') && map.queryRenderedFeatures(e.point, { layers: ['offp', 'offc', 'offd'] }).length) return; const id = Number(e.features?.[0]?.id); if (!id) return; if (offModeRef.current) { setDistOff(id); setOffSel(null); } else setSel(id); };
       map.on('click', 'fill', click); map.on('click', 'ext', click);
       // plot check / add offer: any spot on the map, inside a district polygon or not
       map.on('click', (e: MapMouseEvent) => {
@@ -325,7 +331,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   // phone / tablet / desktop
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 899px)');
-    const f = () => { setMobile(mq.matches); setWid(!mq.matches); };
+    const f = () => { setMobile(mq.matches); if (mq.matches) setWid(false); };
     f(); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f);
   }, []);
   useEffect(() => { mapRef.current?.resize(); }, [mobile]);
@@ -333,11 +339,13 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
 
   // follow ?d= in the address (deep links, quick search)
   useEffect(() => { const d = Number(params.get('d')); if (d && byId.has(d)) setSel(d); }, [params, byId]);
+  useEffect(() => { if (params.get('mode') === 'offers') toOffers(); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
   // ?offer=<id> from the offers page: open that offer and fly to it
   useEffect(() => {
     const id = params.get('offer'); if (!id || !ready) return;
     const o = off.offers.find((x) => x.id === id); if (!o) return;
-    setOffSel(o.id); setShowOffers(true);
+    setOffSel(o.id); toOffers();
     if (o.lng != null && o.lat != null) mapRef.current?.flyTo({ center: [o.lng, o.lat], zoom: o.loc_approx ? 14 : 16, duration: 1200 });
   }, [params, ready, off.offers]);
 
@@ -395,7 +403,8 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     map.setPaintProperty('fill', 'fill-opacity', clean ? 0 : opacity);
     map.setLayoutProperty('fill', 'visibility', threeD && !clean ? 'none' : 'visible');
     map.setLayoutProperty('ext', 'visibility', threeD && !clean ? 'visible' : 'none');
-    map.setLayoutProperty('line', 'visibility', clean ? 'none' : 'visible');
+    map.setLayoutProperty('line', 'visibility', clean && !showOffers ? 'none' : 'visible');
+    map.setPaintProperty('line', 'line-opacity', clean ? 0.35 : 0.55);
     map.setLayoutProperty('hl', 'visibility', clean ? 'none' : 'visible');
     map.setLayoutProperty('sat', 'visibility', base === 'light' ? 'none' : 'visible');
     map.setLayoutProperty('light', 'visibility', base === 'light' ? 'visible' : 'none');
@@ -403,7 +412,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     map.setLayoutProperty('roads', 'visibility', base === 'satl' ? 'visible' : 'none');
     map.setPaintProperty('line', 'line-color', base === 'light' ? '#F2EEE3' : '#FFFFFF');
     if (map.getLayer('bld')) map.setLayoutProperty('bld', 'visibility', bld ? 'visible' : 'none');
-  }, [ready, colorExpr, opacity, threeD, base, bld, clean]);
+  }, [ready, colorExpr, opacity, threeD, base, bld, clean, showOffers]);
 
   // 2D / 3D camera
   const firstTilt = useRef(true);
@@ -505,13 +514,31 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const offHandlers = useRef(false);
   useEffect(() => {
     const map = mapRef.current; if (!map || !ready) return;
-    const data: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: off.offers
-      .filter((o) => o.status === 'open' && o.lng != null && o.lat != null)
+    const open0 = off.offers.filter((o) => o.status === 'open' && o.lng != null && o.lat != null);
+    const isApprox = (o: (typeof open0)[number]) => !!o.loc_approx && o.source !== 'bayut';
+    // ads with their own point (Bayut, hand-placed): one dot each, clustered
+    const data: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: open0.filter((o) => !isApprox(o))
       .map((o) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [o.lng!, o.lat!] },
-        properties: { id: o.id, did: o.district_id ?? 0, ap: o.loc_approx && o.source !== 'bayut' ? 1 : 0, land: o.ptype === 'land' ? 1 : 0 } })) };
+        properties: { id: o.id, did: o.district_id ?? 0, ap: 0, land: o.ptype === 'land' ? 1 : 0 } })) };
+    // ads that only name a district (Aqar hides the location): one count badge per district, never stacked dots
+    const per = new Map<number, { n: number; land: number; at: [number, number] }>();
+    for (const o of open0) if (isApprox(o) && o.district_id) {
+      const c = per.get(o.district_id) ?? { n: 0, land: 0, at: [o.lng!, o.lat!] as [number, number] };
+      c.n++; if (o.ptype === 'land') c.land++; per.set(o.district_id, c);
+    }
+    const dData: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [...per].map(([did, c]) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: c.at },
+      properties: { did, n: c.n, label: ar ? `${c.n} عرض` : `${c.n} ads` } })) };
     const src = map.getSource('off') as unknown as { setData: (d: GeoJSON.FeatureCollection) => void } | undefined;
-    if (src) src.setData(data);
+    const dsrc = map.getSource('offd') as unknown as { setData: (d: GeoJSON.FeatureCollection) => void } | undefined;
+    if (src && dsrc) { src.setData(data); dsrc.setData(dData); }
     else {
+      map.addSource('offd', { type: 'geojson', data: dData });
+      map.addLayer({ id: 'offd', type: 'circle', source: 'offd', paint: {
+        'circle-color': 'rgba(11,20,15,.82)', 'circle-stroke-color': '#EFE6D2', 'circle-stroke-width': 1.5, 'circle-stroke-opacity': 0.8,
+        'circle-radius': ['interpolate', ['linear'], ['get', 'n'], 1, 11, 50, 16, 300, 22] } });
+      map.addLayer({ id: 'offdn', type: 'symbol', source: 'offd',
+        layout: { 'text-field': ['to-string', ['get', 'n']], 'text-size': 11, 'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true },
+        paint: { 'text-color': '#EFE6D2' } });
       map.addSource('off', { type: 'geojson', data, cluster: true, clusterRadius: 44, clusterMaxZoom: 15 });
       map.addLayer({ id: 'offc', type: 'circle', source: 'off', filter: ['has', 'point_count'], paint: {
         'circle-color': 'rgba(11,20,15,.85)', 'circle-stroke-color': '#D4AF61', 'circle-stroke-width': 2,
@@ -524,7 +551,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         'circle-stroke-color': '#0B140F', 'circle-stroke-width': 1.5, 'circle-opacity': ['case', ['==', ['get', 'ap'], 1], 0.75, 1] } });
     }
     const vis = showOffers ? 'visible' : 'none';
-    for (const id of ['offc', 'offcn', 'offp']) map.setLayoutProperty(id, 'visibility', vis);
+    for (const id of ['offd', 'offdn', 'offc', 'offcn', 'offp']) map.setLayoutProperty(id, 'visibility', vis);
     if (!offHandlers.current) {
       offHandlers.current = true;
       const open = (fn: () => void) => { if (toolRef.current !== 'none' || drawingRef.current) return; fn(); };
@@ -536,18 +563,22 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         if (map.getZoom() >= 15) { s.getClusterLeaves(cid, 1, 0).then((l) => { const did = Number(l[0]?.properties?.did); if (did) { setDistOff(did); setOffSel(null); setSel(null); } }); return; }
         s.getClusterExpansionZoom(cid).then((z) => map.easeTo({ center: at, zoom: Math.min(z, 16) }));
       }));
+      map.on('click', 'offd', (e) => open(() => {
+        const did = Number(e.features?.[0]?.properties?.did); if (!did) return;
+        setDistOff(did); setOffSel(null); setPick(null); setDraft(null); setSel(null);
+      }));
       map.on('click', 'offp', (e) => open(() => {
         const fs = e.features ?? []; if (!fs.length) return;
         const p = fs[0].properties as { id: string; did: number; ap: number };
         if (p.ap === 1 && p.did) { setDistOff(p.did); setOffSel(null); } else { setOffSel(p.id); setDistOff(null); }
         setPick(null); setDraft(null); setSel(null);
       }));
-      for (const id of ['offc', 'offp']) {
+      for (const id of ['offd', 'offc', 'offp']) {
         map.on('mouseenter', id, () => { map.getCanvas().style.cursor = 'pointer'; });
         map.on('mouseleave', id, () => { map.getCanvas().style.cursor = toolRef.current === 'none' ? '' : 'crosshair'; });
       }
     }
-  }, [off.offers, showOffers, ready]);
+  }, [off.offers, showOffers, ready, ar]);
 
   const offer = offSel ? off.offers.find((o) => o.id === offSel) ?? null : null;
   const medOf = (did: number | null) => (did ? byId.get(did)?.properties.med ?? null : null);
@@ -593,13 +624,14 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           <button className={`mbtn${wid ? ' on' : ''}`} onClick={() => setWid((v) => !v)} aria-pressed={wid} aria-label={ar ? 'المؤشرات' : 'Insights'} title={ar ? 'المؤشرات' : 'Insights'}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
           </button>
-          <button className={`mbtn tool${pricesOn ? ' on' : ''}`} aria-pressed={pricesOn} title={ar ? 'إظهار أو إخفاء الأسعار وألوان الأحياء' : 'Show or hide prices and district colours'}
-            onClick={() => { if (pricesOn) hidePrices(); else { setShowPins(true); setView('districts'); } }}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 4 8-9" /></svg><span>{ar ? 'الأسعار' : 'Prices'}</span>
-          </button>
-          <button className={`mbtn tool${showOffers ? ' on' : ''}`} aria-pressed={showOffers} onClick={() => setShowOffers((v) => !v)} title={ar ? 'إظهار أو إخفاء عروض البيع' : 'Show or hide offers for sale'}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="3" /><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /></svg><span>{ar ? `العروض (${n0(off.offers.filter((o) => o.status === 'open').length)})` : `Offers (${n0(off.offers.filter((o) => o.status === 'open').length)})`}</span>
-          </button>
+          <span className="mmode" role="group" aria-label={ar ? 'ماذا تعرض الخريطة' : 'What the map shows'}>
+            <button aria-pressed={mode === 'deals'} onClick={toDeals} title={ar ? 'صفقات وزارة العدل المسجلة: أسعار وألوان الأحياء' : 'Recorded MoJ deals: district prices and colours'}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 4 8-9" /></svg>{ar ? 'الصفقات' : 'Deals'}
+            </button>
+            <button aria-pressed={mode === 'offers'} onClick={toOffers} title={ar ? 'عروض البيع فقط' : 'Offers for sale only'}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="3" /><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /></svg>{ar ? `العروض (${n0(off.offers.filter((o) => o.status === 'open').length)})` : `Offers (${n0(off.offers.filter((o) => o.status === 'open').length)})`}
+            </button>
+          </span>
           <button className={`mbtn tool${tool === 'plot' ? ' on' : ''}`} onClick={() => setTool((t) => (t === 'plot' ? 'none' : 'plot'))} aria-pressed={tool === 'plot'} title={ar ? 'فحص قطعة: نظام البناء' : 'Plot check: building rules'}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z" /><path d="M4 10h16M10 4v16" /></svg><span>{ar ? 'فحص قطعة' : 'Plot check'}</span>
           </button>
@@ -722,6 +754,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
                   <li key={o.id}><button type="button" onClick={() => setOffSel(o.id)}>
                     <b>{o.title}</b>
                     <span dir="auto">{o.price_sar ? `${n0(o.price_sar)} ${ar ? 'ر.س' : 'SAR'}` : '–'} · {o.area_m2 ? `${n0(o.area_m2)} ${ar ? 'م²' : 'm²'}` : '–'}{ppm ? ` · ${n0(ppm)} ${ar ? 'ر.س/م²' : 'SAR/m²'}` : ''}</span>
+                    {(() => { const fl = factsLine(o, ar); return fl ? <span className="fl">{fl}</span> : null; })()}
                     {rl && <span className="rl">{ar ? 'نظام البناء: ' : 'Building rules: '}{rl}</span>}
                   </button></li>
                 );

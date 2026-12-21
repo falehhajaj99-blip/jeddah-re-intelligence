@@ -31,10 +31,10 @@ export default async function MapPage() {
     <div className="mappage" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <header>
         <div className="eyebrow">{ar ? 'الخريطة' : 'Jeddah map'}</div>
-        <h1>{ar ? 'خريطة أسعار الأحياء في جدة' : 'District intelligence map'}</h1>
+        <h1>{ar ? 'خريطة الصفقات والعروض في جدة' : 'Jeddah deals and offers map'}</h1>
         <p className="sub">{ar
-          ? `${fc.features.length} حياً فوق صور الأقمار الصناعية ومبانٍ ثلاثية الأبعاد. اضغط على دبوس السعر لعرض بطاقة الحي وآخر صفقة، أو اختر "خريطة عادية" لإخفاء الحدود والألوان.`
-          : `${fc.features.length} districts on satellite imagery with 3D buildings. Tap a price pin for the district card and latest deal, or pick "Normal map" to hide borders and colours.`}</p>
+          ? `${fc.features.length} حياً. اختر "الصفقات" لأسعار الصفقات المسجلة في كل حي، أو "العروض" لإعلانات البيع ومواصفاتها ونظام البناء.`
+          : `${fc.features.length} districts. Pick "Deals" for recorded deal prices by district, or "Offers" for ads for sale with their details and building rules.`}</p>
       </header>
       <Suspense><MapClient fc={fc} ar={ar} cur={period(st.cur_from, st.cur_to, ar)} prev={period(st.prev_from, st.prev_to, ar)} q8={q8} mix={mix} via={viaNote(st, ar)} /></Suspense>
     </div>
