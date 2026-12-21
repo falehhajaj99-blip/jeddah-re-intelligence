@@ -732,6 +732,13 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         {orbit ? (ar ? 'إيقاف الجولة' : 'Stop tour') : (ar ? 'جولة ثلاثية الأبعاد' : '3D tour')}
       </button>
 
+      <div className="mrot" role="group" aria-label={ar ? 'تدوير الخريطة' : 'Rotate the map'}>
+        <button type="button" onClick={() => { const m = mapRef.current; if (m) m.easeTo({ bearing: m.getBearing() - 45, duration: 500 }); }} title={ar ? 'تدوير 45° يساراً' : 'Rotate 45° left'} aria-label={ar ? 'تدوير يساراً' : 'Rotate left'}>⟲</button>
+        <button type="button" className="r360" onClick={() => { const m = mapRef.current; if (!m) return; setOrbit(false); if (m.getPitch() < 35) m.easeTo({ pitch: 55, duration: 600 }); const b0 = m.getBearing(); let raf = 0, t0 = 0; const stop = () => cancelAnimationFrame(raf); m.once('mousedown', stop); m.once('touchstart', stop); m.once('wheel', stop); const step = (t: number) => { if (!t0) t0 = t; const k = Math.min(1, (t - t0) / 14000); m.setBearing(b0 + 360 * k); if (k < 1) raf = requestAnimationFrame(step); }; raf = requestAnimationFrame(step); }} title={ar ? 'دوران كامل 360° حول المكان' : 'Full 360° turn'}>360°</button>
+        <button type="button" onClick={() => { const m = mapRef.current; if (m) m.easeTo({ bearing: m.getBearing() + 45, duration: 500 }); }} title={ar ? 'تدوير 45° يميناً' : 'Rotate 45° right'} aria-label={ar ? 'تدوير يميناً' : 'Rotate right'}>⟳</button>
+        <span className="mrot-tip">{ar ? 'أو اسحب بالزر الأيمن / Ctrl + سحب' : 'or right-drag / Ctrl + drag'}</span>
+      </div>
+
       {tip && !mobile && !showCard && (
         <div className="maptip" style={{ left: tip.x + 14, top: tip.y + 14 }}>
           <b>{name(tip.p)}</b>
