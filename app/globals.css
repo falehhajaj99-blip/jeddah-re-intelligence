@@ -561,3 +561,8 @@ h1{background:linear-gradient(90deg,var(--sand) 30%,var(--gold));-webkit-backgro
 .src-calc i{background:var(--gold)}.src-score i,.src-asm i{background:var(--down)}.src-geo i{background:#8C8676}
 .kpi .src{margin-top:6px}
 .herostats .src{color:#CFC6AE}
+
+/* v1.0 notice when a filter can't apply to the chosen period */
+.warnbox { border: 1px solid rgba(212,175,97,.55); background: rgba(212,175,97,.10); margin: 12px 0; padding: 14px 16px; }
+.warnbox strong { color: var(--gold); }
+.warnbox a { color: var(--gold); font-weight: 600; }

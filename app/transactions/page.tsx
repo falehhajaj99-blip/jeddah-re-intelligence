@@ -14,6 +14,11 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
   const st = await dataStatus();
   const from = f.from ?? st.cur_from_date;
   const cur: Record<string, string> = Object.fromEntries(Object.entries({ ...f, from }).filter(([, v]) => typeof v === 'string' && v)) as Record<string, string>;
+  // MoJ recorded property type (land, apartment, villa...) only for Q1-Q3 2023 deals. For any other period a type
+  // filter would silently return 0, so drop it and say so plainly above the results.
+  const typeNA = !!cur.type && ((cur.from ?? '') > '2023-09-30' || (!!cur.to && cur.to < '2023-01-01'));
+  const droppedType = typeNA ? cur.type : '';
+  if (typeNA) delete cur.type;
   const [districts, rows, last, total, valid, trend] = await Promise.all([
     allDistricts(), q<Deed[]>(deedQuery(cur)), q<{ deal_date: string }[]>('deeds?select=deal_date&order=deal_date.desc&limit=1'),
     qCount(deedQuery(cur, 1, 'ref')),
@@ -57,6 +62,15 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
     <>
       <header><div className="eyebrow">{L.eb}</div><h1>{L.h}</h1><p className="sub">{L.sub}</p></header>
       <FilterBar districts={districts.filter((d) => d.name_ar !== 'أخرى')} init={init} ar={ar} dataEnd={dataEnd} defaultFrom={st.cur_from_date} />
+      {droppedType && (
+        <div className="card warnbox" role="status">
+          <strong>{ar ? `لا يمكن فرز «${droppedType}» في هذه الفترة` : `“${droppedType}” can't be filtered for this period`}</strong>
+          <p style={{ margin: '6px 0 0' }}>{ar
+            ? 'وزارة العدل لم تعد تذكر نوع العقار (أرض، شقة، فيلا…) في صكوك البيع بعد الربع الثالث من 2023، فلا يوجد مصدر يفصل صفقات الأراضي عن غيرها في هذه الفترة. لذلك نعرض كل صفقات الفترة المطابقة لبقية الفلاتر، بدل أن نعرض صفر. يمكنك تضييقها بالتصنيف (سكني/تجاري) وبالمساحة.'
+            : 'The Ministry of Justice stopped stating property type (land, apartment, villa…) in sale deeds after Q3 2023, so no source separates land deals from others in this period. We show every deal matching your other filters instead of zero. Narrow it with class (residential/commercial) and area.'}</p>
+          <p style={{ margin: '6px 0 0' }}><Link href={`/transactions?${new URLSearchParams({ ...cur, type: droppedType, from: '2023-01-01', to: '2023-09-30' }).toString()}`}>{ar ? `عرض صفقات «${droppedType}» المسجلة (الربع الأول إلى الثالث 2023) ←` : `See recorded “${droppedType}” deals (Q1–Q3 2023) →`}</Link></p>
+        </div>
+      )}
       <div className="activef">
         <span className="note">{ar ? 'الفلاتر الحالية:' : 'Active filters:'}</span>
         {chips.map((c) => <Link key={c.label} className="chip" href={href(c.drop, c.extra)} scroll={false} title={ar ? 'إزالة' : 'Remove'}><bdi>{c.label}</bdi><span aria-hidden="true">×</span></Link>)}
