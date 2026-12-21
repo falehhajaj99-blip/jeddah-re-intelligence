@@ -688,3 +688,5 @@ h1{background:linear-gradient(90deg,var(--sand) 30%,var(--gold));-webkit-backgro
 .otypes button.on{opacity:1;background:rgba(212,175,97,.12)}
 .otypes button i{width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 1.5px #0B140F}
 .otypes button b{font-weight:600;opacity:.7}
+.otypes button.pj i{background:#D4AF61;box-shadow:0 0 0 2px #0B140F,0 0 0 4px rgba(212,175,97,.6)}
+.fchip.proj i{background:#D4AF61}
