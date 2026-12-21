@@ -186,6 +186,8 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const byId = useMemo(() => new Map(fc.features.map((f) => [f.id, f])), [fc]);
   const name = (p: DistrictProps) => (ar ? p.ar : p.en);
   const clean = view === 'clean';
+  const pricesOn = showPins && !clean;
+  const hidePrices = () => { setShowPins(false); setView('clean'); setWid(false); setSel(null); };
 
   const M: { k: Metric; l: string; div: boolean; fmt: (p: DistrictProps) => string; pin: (p: DistrictProps) => string; unit: string }[] = [
     { k: 'med', l: ar ? 'الوسيط ر.س/م²' : 'Median SAR/m²', div: false, fmt: (p) => n0(p.med), pin: (p) => n0(p.med), unit: ar ? 'ر.س/م²' : 'SAR/m²' },
@@ -591,8 +593,8 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           <button className={`mbtn${wid ? ' on' : ''}`} onClick={() => setWid((v) => !v)} aria-pressed={wid} aria-label={ar ? 'المؤشرات' : 'Insights'} title={ar ? 'المؤشرات' : 'Insights'}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
           </button>
-          <button className={`mbtn tool${showPins && !clean ? ' on' : ''}`} aria-pressed={showPins && !clean} title={ar ? 'إظهار أو إخفاء الأسعار وألوان الأحياء' : 'Show or hide prices and district colours'}
-            onClick={() => { if (showPins && !clean) { setShowPins(false); setView('clean'); setWid(false); } else { setShowPins(true); setView('districts'); } }}>
+          <button className={`mbtn tool${pricesOn ? ' on' : ''}`} aria-pressed={pricesOn} title={ar ? 'إظهار أو إخفاء الأسعار وألوان الأحياء' : 'Show or hide prices and district colours'}
+            onClick={() => { if (pricesOn) hidePrices(); else { setShowPins(true); setView('districts'); } }}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 4 8-9" /></svg><span>{ar ? 'الأسعار' : 'Prices'}</span>
           </button>
           <button className={`mbtn tool${showOffers ? ' on' : ''}`} aria-pressed={showOffers} onClick={() => setShowOffers((v) => !v)} title={ar ? 'إظهار أو إخفاء عروض البيع' : 'Show or hide offers for sale'}>
@@ -610,13 +612,15 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
             </button>
           )}
         </div>
-        <div className="mchips" role="group" aria-label={ar ? 'المؤشر' : 'Metric'}>
+        {pricesOn && <div className="mchips" role="group" aria-label={ar ? 'المؤشر' : 'Metric'}>
           <span className="mview" role="group" aria-label={ar ? 'نمط الخريطة' : 'Map style'}>
             <button aria-pressed={!clean} onClick={() => setView('districts')}>{ar ? 'الأحياء ملوّنة' : 'Districts'}</button>
             <button aria-pressed={clean} onClick={() => setView('clean')}>{ar ? 'خريطة عادية' : 'Normal map'}</button>
           </span>
-          {M.map((m) => <button key={m.k} aria-pressed={metric === m.k} onClick={() => setMetric(m.k)}>{m.l}</button>)}
-        </div>
+          {M.map((m) => <button key={m.k} aria-pressed={metric === m.k} title={metric === m.k ? (ar ? 'اضغط مرة ثانية للإخفاء' : 'Press again to hide') : undefined}
+            onClick={() => { if (metric === m.k) hidePrices(); else setMetric(m.k); }}>{m.l}</button>)}
+          <button className="mhide" onClick={hidePrices} aria-label={ar ? 'إخفاء الأسعار' : 'Hide prices'} title={ar ? 'إخفاء الأسعار' : 'Hide prices'}>× {ar ? 'إخفاء' : 'Hide'}</button>
+        </div>}
         {layers && (
           <div className="mlayers">
             <div className="mlh">{ar ? 'الخريطة الأساسية' : 'Base map'}</div>
