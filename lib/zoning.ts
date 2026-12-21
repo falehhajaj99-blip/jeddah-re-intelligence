@@ -176,3 +176,57 @@ export function plotRules(zone: ZoneKey, area: number, streetW: number | null): 
         notes: [t('أنظمة هذه المناطق تُحدد بلوحات أطلس المخطط المحلي أو بقرار الجهة المختصة، وليست جدولاً عاماً. راجع المادة الخاصة بالمنطقة.', 'Rules for these zones are set by the Local Plan Atlas panels or by the competent authority, not by a general table. See the zone\u2019s own article.')] };
   }
 }
+
+/** Streets named in the document as commercial axes (Art. 5/3, p.35) and main commercial streets (Art. 6/3, p.44–45).
+ *  Matching a road name near the plot gives a suggestion only: the rule applies to the first block facing the road,
+ *  and some entries cover only a segment. */
+const STREETS: { k: ZoneKey; names: string[]; seg?: string }[] = [
+  { k: 'th1', names: ['الكورنيش'], seg: 'مقاطع محددة (5/3-1)' },
+  { k: 'th1', names: ['طريق المدينة', 'المدينة المنورة'], seg: 'من ميدان البيعة حتى شارع الأمل (5/3-1)' },
+  { k: 'th1', names: ['الملك فهد'] }, { k: 'th1', names: ['الأمير ماجد'] },
+  { k: 'th1', names: ['الملك عبدالله', 'الملك عبد الله'], seg: 'حتى تقاطعه مع طريق الحرمين (5/3-1)' },
+  { k: 'th1', names: ['الملك فيصل'], seg: 'من كوبري الفلاح جنوباً (5/3-1)' },
+  { k: 'th1', names: ['الملك عبدالعزيز', 'الملك عبد العزيز', 'الأندلس'] },
+  { k: 'th1', names: ['الليث'], seg: 'من طريق الحرمين جنوباً (5/3-1)' },
+  { k: 'th2', names: ['طريق مكة', 'مكة المكرمة'], seg: 'من طريق الملك خالد إلى طريق الحرمين (5/3-2)' },
+  { k: 'th2', names: ['فلسطين'], seg: 'حتى طريق الحرمين شرقاً (5/3-2)' },
+  { k: 'th2', names: ['الأمير محمد بن عبدالعزيز', 'الأمير محمد بن عبد العزيز', 'التحلية'], seg: 'حتى طريق الحرمين شرقاً (5/3-2)' },
+  { k: 'th2', names: ['صاري'] },
+  { k: 'tr1', names: ['الأمير سلطان'] }, { k: 'tr1', names: ['الأمير أحمد بن عبدالعزيز', 'النزهة'] },
+  { k: 'tr1', names: ['المكرونة'] }, { k: 'tr1', names: ['عبدالله السليمان', 'عبد الله السليمان'] },
+  { k: 'tr1', names: ['الأمير متعب'] }, { k: 'tr1', names: ['عبدالعزيز بن باز', 'عبد العزيز بن باز', 'ابن باز'] },
+  { k: 'tr1', names: ['الحرمين'] }, { k: 'tr1', names: ['الملك خالد'] }, { k: 'tr1', names: ['مكة القديم'] },
+  { k: 'tr1', names: ['البترجي'], seg: 'بعد توفير الحلول المرورية (6/3)' }, { k: 'tr1', names: ['الفلاح'] },
+  { k: 'tr1', names: ['محمد إبراهيم مسعود', 'محمد ابراهيم مسعود'], seg: 'بعد توفير الحلول المرورية (6/3)' },
+  { k: 'tr1', names: ['حراء'] }, { k: 'tr1', names: ['جدة مكة'] },
+  { k: 'tr1', names: ['الأمير سعود الفيصل', 'الروضة'] }, { k: 'tr1', names: ['هدى الشام'] }, { k: 'tr1', names: ['عسفان'] },
+];
+
+const normAr = (s: string) => s.replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+
+export type StreetHint = { road: string; zone: ZoneKey; seg?: string };
+/** Road names found near the clicked spot → zones the document gives those roads. */
+export function streetHints(roads: string[]): StreetHint[] {
+  const out: StreetHint[] = [];
+  for (const road of roads) {
+    const r = normAr(road);
+    for (const s of STREETS) {
+      if (s.names.some((n) => r.includes(normAr(n)))) {
+        // "طريق المدينة" also matches "شارع المدينة..." etc. — keep one hint per road and zone
+        if (!out.some((o) => o.road === road && o.zone === s.k)) out.push({ road, zone: s.k, seg: s.seg });
+      }
+    }
+  }
+  return out;
+}
+
+/** Area of a polygon given as [lng, lat] points, in m² (local equirectangular projection; plots are small). */
+export function polygonArea(pts: [number, number][]): number {
+  if (pts.length < 3) return 0;
+  const lat0 = (pts.reduce((a, p) => a + p[1], 0) / pts.length) * Math.PI / 180;
+  const R = 6371008.8;
+  const xy = pts.map(([lo, la]) => [lo * Math.PI / 180 * R * Math.cos(lat0), la * Math.PI / 180 * R]);
+  let s = 0;
+  for (let i = 0; i < xy.length; i++) { const [x1, y1] = xy[i], [x2, y2] = xy[(i + 1) % xy.length]; s += x1 * y2 - x2 * y1; }
+  return Math.abs(s) / 2;
+}

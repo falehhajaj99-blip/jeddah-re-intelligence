@@ -1,24 +1,27 @@
 'use client';
-import { useMemo, useState } from 'react';
-import { ZONES, plotRules, type ZoneKey } from '@/lib/zoning';
+import { useEffect, useMemo, useState } from 'react';
+import { ZONES, plotRules, type ZoneKey, type StreetHint } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
 
-export type PlotPick = { lng: number; lat: number; district: string | null; med: number | null };
+export type PlotPick = { lng: number; lat: number; district: string | null; med: number | null; hints?: StreetHint[]; roads?: string[] };
 
 const DOC = 'وثيقة أنظمة وضوابط البناء للمخطط المحلي لمحافظة جدة، أمانة محافظة جدة 1447هـ/2025م';
 const DOC_EN = 'Jeddah Local Plan Building Regulations, Jeddah Municipality, 1447H/2025';
 
 /** Plot check: the person picks the zone code (from the Local Plan Atlas) and enters area and street width;
  *  the panel shows what the general rules allow, each line with its article. */
-export default function PlotPanel({ pick, ar, onClose, onOffer, init }: {
+export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, drawing, onDraw }: {
   pick: PlotPick; ar: boolean; onClose: () => void; onOffer?: (z: { zone: ZoneKey; area: number | null; streetW: number | null }) => void;
   init?: { zone?: ZoneKey; area?: number | null; streetW?: number | null };
+  measured?: number | null; drawing?: boolean; onDraw?: () => void;
 }) {
   const T = (a: string, e: string) => (ar ? a : e);
   const L = (x: { ar: string; en: string }) => (ar ? x.ar : x.en);
-  const [zone, setZone] = useState<ZoneKey>(init?.zone ?? 'sa');
+  const hint = pick.hints?.[0];
+  const [zone, setZone] = useState<ZoneKey>(init?.zone ?? hint?.zone ?? 'sa');
   const [area, setArea] = useState(init?.area ? String(init.area) : '');
   const [sw, setSw] = useState(init?.streetW ? String(init.streetW) : '');
+  useEffect(() => { if (measured && measured > 0) setArea(String(Math.round(measured))); }, [measured]);
   const a = Number(area.replace(/[,،\s]/g, '')); const w = Number(sw.replace(/[,،\s]/g, ''));
   const r = useMemo(() => (a > 0 ? plotRules(zone, a, w > 0 ? w : null) : null), [zone, a, w]);
   const gmaps = `https://www.google.com/maps?q=${pick.lat.toFixed(6)},${pick.lng.toFixed(6)}`;
@@ -37,11 +40,30 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init }: {
       </label>
       <p className="note pz">{T('المنصة لا تعرف نطاق كل قطعة تلقائياً، لأن أطلس المخطط المحلي غير منشور كبيانات مفتوحة. تحقق منه في ', 'The platform can\u2019t tell each plot\u2019s zone by itself, because the Local Plan Atlas isn\u2019t published as open data. Check it on ')}
         <a href="https://balady.gov.sa/ar/services/urban-maps" target="_blank" rel="noreferrer">{T('الخرائط الحضرية (بلدي)', 'Balady Urban Maps')}</a>{T(' أو خريطة أمانة جدة.', ' or Jeddah Municipality\u2019s map.')}</p>
+      {pick.hints && pick.hints.length > 0 && (
+        <div className="phint">
+          <b>{T('اقتراح من اسم الشارع:', 'Suggested from the street name:')}</b>
+          {pick.hints.map((h, i) => {
+            const z = ZONES.find((x) => x.k === h.zone)!;
+            return <button key={i} type="button" aria-pressed={zone === h.zone} onClick={() => setZone(h.zone)}>{h.road} → {z.code} · {ar ? z.ar : z.en}{h.seg ? (ar ? ` · ${h.seg}` : ' · segment only') : ''}</button>;
+          })}
+          <span>{T('ينطبق فقط إذا كانت القطعة في البلوك الأول المطل على الشارع. الشارع من OpenStreetMap والتصنيف من المادتين 5 و6.', 'Applies only if the plot is in the first block facing the street. Street from OpenStreetMap; classification from Articles 5 and 6.')}</span>
+        </div>
+      )}
+      {pick.hints && pick.hints.length === 0 && pick.roads && pick.roads.length > 0 && (
+        <p className="note pz">{T(`الشوارع القريبة (${pick.roads.slice(0, 3).join('، ')}) ليست ضمن المحاور والشوارع التجارية المسماة في الوثيقة، فالأرجح أن القطعة في منطقة سكنية. تحقق من النطاق في الأطلس.`, `Nearby streets (${pick.roads.slice(0, 3).join(', ')}) are not among the commercial axes and streets named in the document, so the plot is most likely residential. Check the zone in the Atlas.`)}</p>
+      )}
       <div className="prow">
         <label className="pf"><span>{T('مساحة الأرض م²', 'Plot area m²')}</span><input inputMode="decimal" value={area} onChange={(e) => setArea(e.target.value)} placeholder="1,000" dir="ltr" /></label>
         <label className="pf"><span>{T('عرض الشارع م', 'Street width m')}</span><input inputMode="decimal" value={sw} onChange={(e) => setSw(e.target.value)} placeholder="20" dir="ltr" /></label>
       </div>
 
+      {onDraw && (
+        <button type="button" className={`btn ghost pdraw${drawing ? ' on' : ''}`} onClick={onDraw}>
+          {drawing ? T('ارسم الحدود: اضغط على أركان القطعة… ثم «إنهاء» في الأسفل', 'Drawing: tap the plot\u2019s corners… then Finish below') : T('قِس المساحة برسم حدود القطعة على صورة القمر الصناعي', 'Measure the area by drawing the plot outline on the satellite image')}
+        </button>
+      )}
+      {measured ? <p className="note pz">{T(`المساحة مقاسة من الرسم: ${n0(Math.round(measured))} م² (تقريبية، والمساحة الرسمية في الصك أو الكروكي).`, `Area measured from the drawing: ${n0(Math.round(measured))} m² (approximate; the official area is on the deed or survey sketch).`)}</p> : null}
       {!r ? <p className="note">{T('أدخل مساحة الأرض لعرض النظام.', 'Enter the plot area to see the rules.')}</p> : (
         <>
           {r.floors != null && (

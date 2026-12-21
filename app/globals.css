@@ -608,3 +608,15 @@ h1{background:linear-gradient(90deg,var(--sand) 30%,var(--gold));-webkit-backgro
   .mhint{bottom:74px;font-size:12px}
 }
 .tooling .gpin,.tooling .omk{pointer-events:none}
+.pwrap.hide .ppanel{display:none}
+.mhint.draw{bottom:auto;top:120px}
+.mhint button.go{background:var(--lime);color:#1A1406;font-weight:700}
+.mhint button:disabled{opacity:.4;cursor:default}
+.phint{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:12px;background:rgba(212,175,97,.08);border:1px solid var(--gb);font-size:12.5px}
+.phint b{color:var(--lime);font-size:12px}
+.phint button{text-align:start;border:1px solid var(--gb);background:rgba(255,255,255,.04);color:var(--gt);border-radius:10px;padding:7px 10px;font:inherit;cursor:pointer}
+.phint button[aria-pressed=true]{border-color:var(--lime);background:rgba(212,175,97,.18)}
+.phint span{font-size:11px;color:var(--gm)}
+.pdraw{width:100%}
+.mhint.draw{flex-wrap:wrap;justify-content:center;border-radius:16px;text-align:center}
+@media (max-width:700px){.mhint.draw{width:calc(100% - 24px);top:auto;bottom:150px}.mhint.draw>:first-child{flex-basis:100%}}
