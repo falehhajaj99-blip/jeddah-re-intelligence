@@ -1,5 +1,5 @@
 /** Reads a pasted property ad (Arabic or English) into offer fields. Every value is a guess the person checks before saving. */
-export type PType = 'land' | 'apartment' | 'villa' | 'building' | 'commercial' | 'other';
+export type PType = 'land' | 'apartment' | 'villa' | 'floor' | 'building' | 'commercial' | 'resthouse' | 'other';
 export type DistrictName = { id: number; ar: string; en: string };
 export type Parsed = {
   title: string; kind: 'sale' | 'investment'; ptype: PType | null; price: number | null; area: number | null;
@@ -7,9 +7,9 @@ export type Parsed = {
 };
 
 export const PTYPES: { k: PType; ar: string; en: string }[] = [
-  { k: 'land', ar: 'أرض', en: 'Land' }, { k: 'apartment', ar: 'شقة', en: 'Apartment' }, { k: 'villa', ar: 'فيلا', en: 'Villa' },
+  { k: 'land', ar: 'أرض', en: 'Land' }, { k: 'apartment', ar: 'شقة', en: 'Apartment' }, { k: 'villa', ar: 'فيلا', en: 'Villa' }, { k: 'floor', ar: 'دور', en: 'Floor' },
   { k: 'building', ar: 'عمارة', en: 'Building' }, { k: 'commercial', ar: 'تجاري (محل، معرض، مركز، مكتب)', en: 'Commercial (shop, showroom, centre, office)' },
-  { k: 'other', ar: 'أخرى', en: 'Other' },
+  { k: 'resthouse', ar: 'استراحة', en: 'Rest house' }, { k: 'other', ar: 'أخرى', en: 'Other' },
 ];
 
 const digits = (s: string) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));

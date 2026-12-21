@@ -7,9 +7,9 @@ import { PTYPES, type PType } from '@/lib/listing';
 
 export type Offer = {
   id: string; kind: 'sale' | 'investment'; title: string; price_sar: number | null; area_m2: number | null;
-  zone: string | null; street_w: number | null; district_id: number | null; lng: number; lat: number;
+  zone: string | null; street_w: number | null; district_id: number | null; lng: number | null; lat: number | null;
   source_url: string | null; contact: string | null; notes: string | null; status: 'open' | 'closed'; created_at: string;
-  ptype?: PType | null; loc_approx?: boolean;
+  ptype?: PType | null; loc_approx?: boolean; source?: string | null; land_use?: string | null; seen_at?: string | null;
 };
 
 /** Offers are open to everyone using the platform (internal use, no sign-in): rows with org_id null. */
@@ -18,8 +18,15 @@ export function useOffers() {
   const [err, setErr] = useState('');
   const [loaded, setLoaded] = useState(false);
   const load = useCallback(async () => {
-    const { data, error } = await sb().from('offers').select('*').is('org_id', null).order('created_at', { ascending: false });
-    if (error) setErr(error.message); else { setErr(''); setOffers((data ?? []) as Offer[]); }
+    // the API returns at most 1,000 rows per request, so read in pages
+    const all: Offer[] = [];
+    for (let from = 0; from < 50000; from += 1000) {
+      const { data, error } = await sb().from('offers').select('*').is('org_id', null).order('created_at', { ascending: false }).order('id').range(from, from + 999);
+      if (error) { setErr(error.message); break; }
+      all.push(...((data ?? []) as Offer[]));
+      if (!data || data.length < 1000) break;
+    }
+    setErr(''); setOffers(all);
     setLoaded(true);
   }, []);
   useEffect(() => { load(); }, [load]);

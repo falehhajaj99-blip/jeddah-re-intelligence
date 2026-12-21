@@ -334,7 +334,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     const id = params.get('offer'); if (!id || !ready) return;
     const o = off.offers.find((x) => x.id === id); if (!o) return;
     setOffSel(o.id); setShowOffers(true);
-    mapRef.current?.flyTo({ center: [o.lng, o.lat], zoom: 16, duration: 1200 });
+    if (o.lng != null && o.lat != null) mapRef.current?.flyTo({ center: [o.lng, o.lat], zoom: o.loc_approx ? 14 : 16, duration: 1200 });
   }, [params, ready, off.offers]);
 
   // glass price pins, placed at a point guaranteed inside each district's real boundary
@@ -501,15 +501,30 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     const map = mapRef.current, ml = libRef.current; if (!map || !ml || !ready) return;
     offMarkers.current.forEach((m) => m.remove()); offMarkers.current = [];
     if (!showOffers) return;
+    // offers placed by hand have an exact point; imported ads only know their district, so they are grouped into one count per district
+    const groups = new Map<number, { n: number; lng: number; lat: number }>();
     for (const o of off.offers) {
+      if (o.status !== 'open' || o.lng == null || o.lat == null) continue;
+      if (o.loc_approx && o.district_id) {
+        const g = groups.get(o.district_id) ?? { n: 0, lng: o.lng, lat: o.lat }; g.n++; groups.set(o.district_id, g); continue;
+      }
       const el = document.createElement('button'); el.type = 'button';
-      el.className = `omk${o.status === 'closed' ? ' closed' : ''}${o.kind === 'investment' ? ' inv' : ''}`;
+      el.className = `omk${o.kind === 'investment' ? ' inv' : ''}`;
       el.title = o.title; el.setAttribute('aria-label', o.title);
       const ppm = o.price_sar && o.area_m2 ? Math.round(o.price_sar / o.area_m2) : null;
       const b = document.createElement('b'); b.textContent = ppm ? n0(ppm) : (o.kind === 'sale' ? (ar ? 'للبيع' : 'Sale') : (ar ? 'استثمار' : 'Invest')); b.dir = 'ltr';
       el.append(document.createElement('i'), b);
       el.addEventListener('click', (ev) => { ev.stopPropagation(); setOffSel(o.id); setPick(null); setDraft(null); setSel(null); });
       offMarkers.current.push(new ml.Marker({ element: el, anchor: 'bottom' }).setLngLat([o.lng, o.lat]).addTo(map));
+    }
+    for (const [did, g] of groups) {
+      const el = document.createElement('a'); el.className = 'omk grp'; el.href = `/offers?district=${did}`;
+      const label = ar ? `${n0(g.n)} عرض` : `${n0(g.n)} offers`;
+      el.title = label; el.setAttribute('aria-label', label);
+      const b = document.createElement('b'); b.textContent = label;
+      el.append(document.createElement('i'), b);
+      el.addEventListener('click', (ev) => ev.stopPropagation());
+      offMarkers.current.push(new ml.Marker({ element: el, anchor: 'top', offset: [0, 6] }).setLngLat([g.lng, g.lat]).addTo(map));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [off.offers, showOffers, ready, ar]);
@@ -593,7 +608,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
               </label>
             )}
             <label className="opt chk"><input type="checkbox" checked={showPins} onChange={(e) => setShowPins(e.target.checked)} />{ar ? 'دبابيس الأسعار' : 'Price pins'}</label>
-            {<label className="opt chk"><input type="checkbox" checked={showOffers} onChange={(e) => setShowOffers(e.target.checked)} />{ar ? `العروض الداخلية (${off.offers.length})` : `Internal offers (${off.offers.length})`}</label>}
+            {<label className="opt chk"><input type="checkbox" checked={showOffers} onChange={(e) => setShowOffers(e.target.checked)} />{ar ? `عروض البيع (${n0(off.offers.filter((o) => o.status === 'open').length)})` : `Offers for sale (${n0(off.offers.filter((o) => o.status === 'open').length)})`}</label>}
             <label className="opt chk"><input type="checkbox" checked={tilt} onChange={(e) => setTilt(e.target.checked)} />{ar ? 'منظور مائل ثلاثي الأبعاد' : 'Tilted 3D camera'}</label>
             <label className="opt chk"><input type="checkbox" checked={bld} onChange={(e) => setBld(e.target.checked)} />{ar ? 'مباني ثلاثية الأبعاد (قرّب لتظهر)' : '3D buildings (zoom in to see)'}</label>
             {!clean && <label className="opt chk"><input type="checkbox" checked={threeD} onChange={(e) => setThreeD(e.target.checked)} />{ar ? `أعمدة الأحياء (الارتفاع = صفقات ${P})` : `District columns (height = deals, ${P})`}</label>}
@@ -664,7 +679,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       {offer && !pick && !draft && (
         <OfferCard o={offer} ar={ar} med={medOf(offer.district_id)} onClose={() => setOffSel(null)}
           onStatus={(st) => off.setStatus(offer.id, st)} onRemove={() => { off.remove(offer.id); setOffSel(null); }}
-          onCheck={() => { const p = offer.district_id ? byId.get(offer.district_id)?.properties : undefined; setPick({ lng: offer.lng, lat: offer.lat, did: offer.district_id, district: p ? name(p) : null, med: p?.med ?? null }); }} />
+          onCheck={() => { const p = offer.district_id ? byId.get(offer.district_id)?.properties : undefined; if (offer.lng == null || offer.lat == null) return; setPick({ lng: offer.lng, lat: offer.lat, did: offer.district_id, district: p ? name(p) : null, med: p?.med ?? null }); }} />
       )}
 
       {/* floating glass card above the selected pin (desktop) */}

@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useOffers, type Offer } from '@/app/map/Offers';
 import { ZONES } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
@@ -19,6 +19,13 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
   const dn = (id: number | null) => { const d = id ? byId.get(id) : null; return d ? (ar ? d.ar : d.en) : T('غير محدد', 'Not set'); };
   const [f, setF] = useState({ text: '', kind: '', status: 'open', ptype: '', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((o) => ({ ...o, [k]: e.target.value }));
+  const [shown, setShown] = useState(200);
+  useEffect(() => { setShown(200); }, [f]);
+  // ?district=<id> from the map's district offer count
+  useEffect(() => {
+    const id = Number(new URLSearchParams(window.location.search).get('district'));
+    const d = id ? byId.get(id) : null; if (d) setF((o) => ({ ...o, district: ar ? d.ar : d.en }));
+  }, [byId, ar]);
   const reset = () => setF({ text: '', kind: '', status: 'open', ptype: '', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
 
   const rows = useMemo(() => {
@@ -130,7 +137,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                   <th className="num">{T('المساحة م²', 'Area m²')}</th><th className="num">{T('السعر ر.س', 'Price SAR')}</th>
                   <th className="num">{T('ر.س/م²', 'SAR/m²')}</th><th className="num">{T('عن وسيط الحي', 'vs district median')}</th><th />
                 </tr></thead>
-                <tbody>{rows.map((o) => {
+                <tbody>{rows.slice(0, shown).map((o) => {
                   const ppm = o.price_sar && o.area_m2 ? Math.round(o.price_sar / o.area_m2) : null;
                   const med = o.district_id ? byId.get(o.district_id)?.med ?? null : null;
                   const diff = ppm && med ? (ppm / med - 1) * 100 : null;
@@ -141,9 +148,9 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                         <b>{o.title}</b>
                         <div className="muted" style={{ fontSize: 12 }}>
                           {o.ptype ? `${(() => { const x = PTYPES.find((y) => y.k === o.ptype); return x ? (ar ? x.ar.split(' (')[0] : x.en.split(' (')[0]) : ''; })()} · ` : ''}{o.kind === 'sale' ? T('للبيع', 'For sale') : T('استثمارية', 'Investment')}{o.status === 'closed' ? T(' · مغلق', ' · closed') : ''} · <bdi dir="ltr">{o.created_at.slice(0, 10)}</bdi>
-                          {o.contact ? ` · ${o.contact}` : ''}
+                          {o.contact ? ` · ${o.contact}` : ''}{o.land_use ? ` · ${o.land_use}` : ''}
                         </div>
-                        {o.source_url && <a className="src src-asm" href={o.source_url} target="_blank" rel="noreferrer"><i aria-hidden="true" />{T('المصدر: إعلان خارجي ↗', 'Source: external ad ↗')}</a>}
+                        {o.source_url && <a className="src src-asm" href={o.source_url} target="_blank" rel="noreferrer"><i aria-hidden="true" />{o.source === 'aqar' ? T(`المصدر: إعلان في عقار، آخر ظهور ${o.seen_at?.slice(0, 10) ?? ''} ↗`, `Source: Aqar ad, last seen ${o.seen_at?.slice(0, 10) ?? ''} ↗`) : T('المصدر: إعلان خارجي ↗', 'Source: external ad ↗')}</a>}
                       </td>
                       <td data-l={T('الحي', 'District')}>{dn(o.district_id)}</td>
                       <td data-l={T('النطاق', 'Zone')}>{z ? z.code : '–'}{o.street_w ? <span className="muted"> · {T(`شارع ${o.street_w} م`, `${o.street_w} m st`)}</span> : null}</td>
@@ -152,7 +159,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                       <td className="num" data-l={T('ر.س/م²', 'SAR/m²')}>{ppm ? n0(ppm) : '–'}</td>
                       <td className="num" data-l={T('عن وسيط الحي', 'vs median')}><bdi dir="ltr" className={diff == null ? '' : diff <= 0 ? 'up' : 'down'}>{diff == null ? '–' : `${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`}</bdi></td>
                       <td className="oact">
-                        <Link className="btn ghost" href={`/map?offer=${o.id}`}>{T('على الخريطة', 'On map')}</Link>{' '}
+                        {o.lng != null && <><Link className="btn ghost" href={`/map?offer=${o.id}`}>{T('على الخريطة', 'On map')}</Link>{' '}</>}
                         <button type="button" className="btn ghost" onClick={() => off.setStatus(o.id, o.status === 'open' ? 'closed' : 'open')}>{o.status === 'open' ? T('إغلاق', 'Close') : T('إعادة فتح', 'Reopen')}</button>{' '}
                         <button type="button" className="btn ghost" onClick={() => { if (window.confirm(T('حذف هذا العرض؟', 'Delete this offer?'))) off.remove(o.id); }}>{T('حذف', 'Delete')}</button>
                       </td>
@@ -160,6 +167,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                   );
                 })}</tbody>
               </table>
+              {rows.length > shown && <div className="fact" style={{ marginTop: 10 }}><button type="button" className="btn ghost" onClick={() => setShown((v) => v + 200)}>{T(`عرض المزيد (${n0(rows.length - shown)} متبقية)`, `Show more (${n0(rows.length - shown)} left)`)}</button></div>}
             </div>
           )}
         <p className="note">{T(

@@ -641,3 +641,4 @@ h1{background:linear-gradient(90deg,var(--sand) 30%,var(--gold));-webkit-backgro
 .paste .prow{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
 .paste input.bad{border-color:var(--down)}
 .paste .fact{justify-content:flex-start}.paste .fact .btn{flex:0 0 auto}
+.omk.grp{text-decoration:none}.omk.grp b{background:rgba(11,20,15,.82);border:1px solid #D4AF61;color:#EFE6D2}
