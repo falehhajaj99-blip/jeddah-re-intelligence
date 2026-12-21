@@ -485,6 +485,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
             <label className="opt chk"><input type="checkbox" checked={tilt} onChange={(e) => setTilt(e.target.checked)} />{ar ? 'منظور مائل ثلاثي الأبعاد' : 'Tilted 3D camera'}</label>
             <label className="opt chk"><input type="checkbox" checked={bld} onChange={(e) => setBld(e.target.checked)} />{ar ? 'مباني ثلاثية الأبعاد (قرّب لتظهر)' : '3D buildings (zoom in to see)'}</label>
             {!clean && <label className="opt chk"><input type="checkbox" checked={threeD} onChange={(e) => setThreeD(e.target.checked)} />{ar ? `أعمدة الأحياء (الارتفاع = صفقات ${P})` : `District columns (height = deals, ${P})`}</label>}
+            {!clean && <Src k="geo" ar={ar} how={ar ? 'قد تختلف قليلاً عن الحدود الرسمية' : 'may differ slightly from official borders'} />}
           </div>
         )}
       </div>
@@ -632,8 +633,8 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
             </>
           )}
           <p className="note msrc">{ar
-            ? 'المصادر: صفقات وزارة العدل (أ)؛ حدود الأحياء من بيانات العنوان الوطني (ج)؛ الصور من Esri؛ المباني من OpenStreetMap.'
-            : 'Sources: MoJ deeds (A); district boundaries from National Address data (C); imagery by Esri; buildings from OpenStreetMap.'}</p>
+            ? 'المصادر: صفقات وزارة العدل (أ)؛ حدود الأحياء من نسخة غير رسمية لبيانات العنوان الوطني (ج)، وليست حدوداً رسمية؛ الصور وأسماء الشوارع من Esri؛ المباني من OpenStreetMap.'
+            : 'Sources: MoJ deeds (A); district boundaries from an unofficial copy of National Address data (C), not official borders; imagery and street names by Esri; buildings from OpenStreetMap.'}</p>
         </aside>
       )}
     </div>
