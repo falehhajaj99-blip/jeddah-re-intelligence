@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Src from '@/components/Src';
+import PlotPanel, { type PlotPick } from './PlotPanel';
+import { useOffers, OfferForm, OfferCard } from './Offers';
+import type { ZoneKey } from '@/lib/zoning';
 import type { Map as MLMap, MapMouseEvent, Marker } from 'maplibre-gl';
 
 export type DistrictProps = {
@@ -159,6 +162,18 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const [sheet, setSheet] = useState(false);
   const [layers, setLayers] = useState(false);
   const [mobile, setMobile] = useState(false);
+  // plot check and internal offers
+  type Tool = 'none' | 'plot' | 'offer';
+  const [tool, setTool] = useState<Tool>('none');
+  const toolRef = useRef<Tool>('none');
+  useEffect(() => { toolRef.current = tool; if (mapRef.current) mapRef.current.getCanvas().style.cursor = tool === 'none' ? '' : 'crosshair'; }, [tool]);
+  const [pick, setPick] = useState<(PlotPick & { did: number | null }) | null>(null);
+  const [draft, setDraft] = useState<{ lng: number; lat: number; did: number | null; init?: { zone?: ZoneKey; area?: number | null; streetW?: number | null } } | null>(null);
+  const [offSel, setOffSel] = useState<string | null>(null);
+  const [showOffers, setShowOffers] = useState(true);
+  const off = useOffers();
+  const pickMarker = useRef<Marker | null>(null);
+  const offMarkers = useRef<Marker[]>([]);
   const [trend, setTrend] = useState<{ yr: number; deals: number; median_ppsm: number }[] | null>(null);
 
   const params = useSearchParams();
@@ -242,8 +257,19 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       map.on('mousemove', 'ext', (e: MapMouseEvent & { features?: { id?: string | number; properties: unknown }[] }) => onMove(e));
       const leave = () => { if (hoverId.current != null) map.setFeatureState({ source: 'd', id: hoverId.current }, { hover: false }); hoverId.current = null; setTip(null); map.getCanvas().style.cursor = ''; };
       map.on('mouseleave', 'fill', leave); map.on('mouseleave', 'ext', leave);
-      const click = (e: MapMouseEvent & { features?: { id?: string | number }[] }) => { const id = Number(e.features?.[0]?.id); if (id) setSel(id); };
+      const click = (e: MapMouseEvent & { features?: { id?: string | number }[] }) => { if (toolRef.current !== 'none') return; const id = Number(e.features?.[0]?.id); if (id) setSel(id); };
       map.on('click', 'fill', click); map.on('click', 'ext', click);
+      // plot check / add offer: any spot on the map, inside a district polygon or not
+      map.on('click', (e: MapMouseEvent) => {
+        const t = toolRef.current; if (t === 'none') return;
+        const f = map.queryRenderedFeatures(e.point, { layers: ['fill'] })[0];
+        const did = f ? Number(f.id) : null;
+        const p = did ? byId.get(did)?.properties : undefined;
+        const at = { lng: e.lngLat.lng, lat: e.lngLat.lat };
+        if (t === 'plot') setPick({ ...at, did, district: p ? (ar ? p.ar : p.en) : null, med: p?.med ?? null });
+        else setDraft({ ...at, did });
+        setOffSel(null); setSel(null); setTool('none');
+      });
       function onMove(e: MapMouseEvent & { features?: { id?: string | number; properties: unknown }[] }) {
         const f = e.features?.[0]; if (!f) return;
         const id = Number(f.id);
@@ -412,6 +438,36 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     return () => { map.off('move', upd); };
   }, [sel, ready, mobile, byId]);
 
+  // a pin where the plot check or new offer is
+  useEffect(() => {
+    const map = mapRef.current, ml = libRef.current; if (!map || !ml || !ready) return;
+    pickMarker.current?.remove(); pickMarker.current = null;
+    const at = pick ?? draft; if (!at) return;
+    const el = document.createElement('div'); el.className = `ppin${draft ? ' off' : ''}`; el.innerHTML = '<i></i>';
+    pickMarker.current = new ml.Marker({ element: el, anchor: 'bottom' }).setLngLat([at.lng, at.lat]).addTo(map);
+  }, [pick, draft, ready]);
+
+  // internal offers as gold diamonds (only for signed-in members)
+  useEffect(() => {
+    const map = mapRef.current, ml = libRef.current; if (!map || !ml || !ready) return;
+    offMarkers.current.forEach((m) => m.remove()); offMarkers.current = [];
+    if (!showOffers) return;
+    for (const o of off.offers) {
+      const el = document.createElement('button'); el.type = 'button';
+      el.className = `omk${o.status === 'closed' ? ' closed' : ''}${o.kind === 'investment' ? ' inv' : ''}`;
+      el.title = o.title; el.setAttribute('aria-label', o.title);
+      const ppm = o.price_sar && o.area_m2 ? Math.round(o.price_sar / o.area_m2) : null;
+      const b = document.createElement('b'); b.textContent = ppm ? n0(ppm) : (o.kind === 'sale' ? (ar ? 'للبيع' : 'Sale') : (ar ? 'استثمار' : 'Invest')); b.dir = 'ltr';
+      el.append(document.createElement('i'), b);
+      el.addEventListener('click', (ev) => { ev.stopPropagation(); setOffSel(o.id); setPick(null); setDraft(null); setSel(null); });
+      offMarkers.current.push(new ml.Marker({ element: el, anchor: 'bottom' }).setLngLat([o.lng, o.lat]).addTo(map));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [off.offers, showOffers, ready, ar]);
+
+  const offer = offSel ? off.offers.find((o) => o.id === offSel) ?? null : null;
+  const medOf = (did: number | null) => (did ? byId.get(did)?.properties.med ?? null : null);
+
   const s = sel != null ? byId.get(sel)?.properties : undefined;
   const matches = query.trim()
     ? fc.features.filter((f) => f.properties.ar.includes(query.trim()) || f.properties.en.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 8)
@@ -426,7 +482,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const showCard = !!(s && cpos && !mobile && !sheet);
 
   return (
-    <div className={`mapstage glass${sheet ? ' open' : ''}${clean ? ' clean' : ''}${wid ? ' wid' : ''}`}>
+    <div className={`mapstage glass${sheet ? ' open' : ''}${clean ? ' clean' : ''}${wid ? ' wid' : ''}${tool !== 'none' ? ' tooling' : ''}`}>
       <div ref={box} className="mapbox" dir="ltr" />
       <div className="mvignette" aria-hidden="true" />
 
@@ -452,6 +508,12 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           </button>
           <button className={`mbtn${wid ? ' on' : ''}`} onClick={() => setWid((v) => !v)} aria-pressed={wid} aria-label={ar ? 'المؤشرات' : 'Insights'} title={ar ? 'المؤشرات' : 'Insights'}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
+          </button>
+          <button className={`mbtn tool${tool === 'plot' ? ' on' : ''}`} onClick={() => setTool((t) => (t === 'plot' ? 'none' : 'plot'))} aria-pressed={tool === 'plot'} title={ar ? 'فحص قطعة: نظام البناء' : 'Plot check: building rules'}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z" /><path d="M4 10h16M10 4v16" /></svg><span>{ar ? 'فحص قطعة' : 'Plot check'}</span>
+          </button>
+          <button className={`mbtn tool${tool === 'offer' ? ' on' : ''}`} onClick={() => setTool((t) => (t === 'offer' ? 'none' : 'offer'))} aria-pressed={tool === 'offer'} title={ar ? 'أضف عرضاً على الخريطة' : 'Add an offer on the map'}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l5 10-5 10-5-10z" /></svg><span>{ar ? 'عرض +' : 'Offer +'}</span>
           </button>
           {!sheet && (
             <button className="mbtn" onClick={() => setSheet(true)} aria-label={ar ? 'القائمة' : 'List'} title={ar ? 'الأعلى' : 'Top districts'}>
@@ -482,6 +544,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
               </label>
             )}
             <label className="opt chk"><input type="checkbox" checked={showPins} onChange={(e) => setShowPins(e.target.checked)} />{ar ? 'دبابيس الأسعار' : 'Price pins'}</label>
+            {off.signedIn && <label className="opt chk"><input type="checkbox" checked={showOffers} onChange={(e) => setShowOffers(e.target.checked)} />{ar ? `العروض الداخلية (${off.offers.length})` : `Internal offers (${off.offers.length})`}</label>}
             <label className="opt chk"><input type="checkbox" checked={tilt} onChange={(e) => setTilt(e.target.checked)} />{ar ? 'منظور مائل ثلاثي الأبعاد' : 'Tilted 3D camera'}</label>
             <label className="opt chk"><input type="checkbox" checked={bld} onChange={(e) => setBld(e.target.checked)} />{ar ? 'مباني ثلاثية الأبعاد (قرّب لتظهر)' : '3D buildings (zoom in to see)'}</label>
             {!clean && <label className="opt chk"><input type="checkbox" checked={threeD} onChange={(e) => setThreeD(e.target.checked)} />{ar ? `أعمدة الأحياء (الارتفاع = صفقات ${P})` : `District columns (height = deals, ${P})`}</label>}
@@ -521,6 +584,34 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         </div>
       )}
       {!ready && <div className="maploading"><span className="spin" />{ar ? 'جارٍ تحميل صور الأقمار الصناعية…' : 'Loading satellite imagery…'}</div>}
+
+      {tool !== 'none' && (
+        <div className="mhint" role="status">
+          {tool === 'plot' ? (ar ? 'اضغط على أي أرض في الخريطة لعرض نظام البناء المصرح به.' : 'Tap any plot on the map to see its permitted building rules.')
+            : off.signedIn ? (ar ? 'اضغط على موقع الأرض لإضافة العرض.' : 'Tap the plot\u2019s location to add the offer.')
+            : (ar ? 'العروض داخلية: سجّل الدخول من صفحة مساحة العمل أولاً.' : 'Offers are internal: sign in from the Workspace page first.')}
+          <button onClick={() => setTool('none')}>{ar ? 'إلغاء' : 'Cancel'}</button>
+        </div>
+      )}
+      {pick && !draft && (
+        <PlotPanel key={`${pick.lng},${pick.lat}`} pick={pick} ar={ar} onClose={() => setPick(null)}
+          onOffer={off.signedIn ? (z) => { setDraft({ lng: pick.lng, lat: pick.lat, did: pick.did, init: z }); setPick(null); } : undefined}
+          init={offer ? { zone: (offer.zone ?? undefined) as ZoneKey | undefined, area: offer.area_m2, streetW: offer.street_w } : undefined} />
+      )}
+      {draft && (off.signedIn ? (
+        <OfferForm ar={ar} at={draft} districtId={draft.did} district={draft.did ? name(byId.get(draft.did)!.properties) : null} init={draft.init}
+          onSave={off.add} onClose={() => setDraft(null)} />
+      ) : (
+        <div className="ppanel"><button className="x" onClick={() => setDraft(null)} aria-label={ar ? 'إغلاق' : 'Close'}>×</button>
+          <h3>{ar ? 'سجّل الدخول لإضافة العروض' : 'Sign in to add offers'}</h3>
+          <p className="note">{ar ? 'العروض داخلية ويراها أعضاء مؤسستك فقط. سجّل الدخول بالبريد من صفحة مساحة العمل ثم عد إلى الخريطة.' : 'Offers are internal and only your organisation sees them. Sign in by email on the Workspace page, then come back.'}</p>
+          <Link className="btn" href="/workspace">{ar ? 'مساحة العمل' : 'Workspace'}</Link></div>
+      ))}
+      {offer && !pick && !draft && (
+        <OfferCard o={offer} ar={ar} med={medOf(offer.district_id)} onClose={() => setOffSel(null)}
+          onStatus={(st) => off.setStatus(offer.id, st)} onRemove={() => { off.remove(offer.id); setOffSel(null); }}
+          onCheck={() => { const p = offer.district_id ? byId.get(offer.district_id)?.properties : undefined; setPick({ lng: offer.lng, lat: offer.lat, did: offer.district_id, district: p ? name(p) : null, med: p?.med ?? null }); }} />
+      )}
 
       {/* floating glass card above the selected pin (desktop) */}
       {showCard && s && (
