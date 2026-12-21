@@ -13,6 +13,19 @@ export type Offer = {
   ptype?: PType | null; loc_approx?: boolean; loc_kind?: 'pin' | 'street' | 'district' | 'manual' | null; source?: string | null; land_use?: string | null; seen_at?: string | null;
 };
 
+/** Advertisers sometimes type the project's land area into a unit ad (e.g. a 9,582 m² "apartment" for SAR 548k).
+ *  Such an area is shown with a warning and no SAR/m² is computed from it. */
+export function areaDoubt(o: Pick<Offer, 'ptype' | 'price_sar' | 'area_m2'>): boolean {
+  if (!o.area_m2) return false;
+  if (o.ptype === 'apartment' || o.ptype === 'floor') {
+    if (o.area_m2 > 1000) return true;
+    if (o.price_sar && o.price_sar / o.area_m2 < 800) return true;
+  }
+  if (o.ptype === 'villa' && (o.area_m2 > 5000 || (o.price_sar && o.price_sar / o.area_m2 < 300))) return true;
+  return false;
+}
+export const offerPpm = (o: Pick<Offer, 'ptype' | 'price_sar' | 'area_m2'>) => (o.price_sar && o.area_m2 && !areaDoubt(o) ? Math.round(o.price_sar / o.area_m2) : null);
+
 /** Offers are open to everyone using the platform (internal use, no sign-in): rows with org_id null. */
 export function useOffers() {
   const [offers, setOffers] = useState<Offer[]>([]);
@@ -102,7 +115,7 @@ export function OfferCard({ o, ar, med, onClose, onStatus, onRemove, onCheck, on
   o: Offer; ar: boolean; med: number | null; onClose: () => void; onStatus: (s: 'open' | 'closed') => void; onRemove: () => void; onCheck: () => void; onLocate?: () => void;
 }) {
   const T = (a: string, e: string) => (ar ? a : e);
-  const ppm = o.price_sar && o.area_m2 ? Math.round(o.price_sar / o.area_m2) : null;
+  const ppm = offerPpm(o);
   const diff = ppm && med ? (ppm / med - 1) * 100 : null;
   const z = ZONES.find((x) => x.k === o.zone);
   return (
@@ -112,7 +125,7 @@ export function OfferCard({ o, ar, med, onClose, onStatus, onRemove, onCheck, on
       <h3>{o.title}</h3>
       <div className="pgrid">
         <span><b>{o.price_sar ? (o.price_sar / 1e6).toFixed(2) : '–'}</b>{T('مليون ر.س', 'SAR m')}</span>
-        <span><b>{o.area_m2 ? n0(o.area_m2) : '–'}</b>{T('م²', 'm²')}</span>
+        <span><b>{o.area_m2 ? n0(o.area_m2) : '–'}</b>{T('م²', 'm²')}{areaDoubt(o) ? <em className="down" style={{ display: 'block', fontStyle: 'normal', fontSize: 11 }}>{T('مساحة غير منطقية في الإعلان', 'Implausible area in the ad')}</em> : null}</span>
         <span><b>{ppm ? n0(ppm) : '–'}</b>{T('ر.س/م²', 'SAR/m²')}</span>
         <span><b dir="ltr">{diff == null ? '–' : `${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`}</b>{T('عن وسيط الحي', 'vs district median')}</span>
       </div>

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Src from '@/components/Src';
 import PlotPanel, { type PlotPick } from './PlotPanel';
-import { useOffers, OfferForm, OfferCard, factsLine, locKind } from './Offers';
+import { useOffers, OfferForm, OfferCard, factsLine, locKind, offerPpm } from './Offers';
 import { rulesLine } from './OfferRules';
 import { streetHints, polygonArea, type ZoneKey } from '@/lib/zoning';
 import type { Map as MLMap, MapMouseEvent, Marker } from 'maplibre-gl';
@@ -780,7 +780,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
             {dp?.med != null && <p className="note">{ar ? `وسيط صفقات الحي المسجلة ${n0(dp.med)} ر.س/م² (${P})` : `District recorded-deal median ${n0(dp.med)} SAR/m² (${P})`}</p>}
             <ul className="olist-ul">
               {list.slice(0, 60).map((o) => {
-                const ppm = o.price_sar && o.area_m2 ? Math.round(o.price_sar / o.area_m2) : null;
+                const ppm = offerPpm(o);
                 const rl = rulesLine(o, ar);
                 return (
                   <li key={o.id}><button type="button" onClick={() => setOffSel(o.id)}>

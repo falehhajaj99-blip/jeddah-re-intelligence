@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { useOffers, factsLine, locKind, type Offer } from '@/app/map/Offers';
+import { useOffers, factsLine, locKind, offerPpm, areaDoubt, type Offer } from '@/app/map/Offers';
 import { ZONES } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
 import Src from '@/components/Src';
@@ -30,7 +30,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
   const reset = () => setF({ text: '', kind: '', status: 'open', ptype: '', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
 
   const rows = useMemo(() => {
-    const ppm = (o: Offer) => (o.price_sar && o.area_m2 ? o.price_sar / o.area_m2 : null);
+    const ppm = (o: Offer) => offerPpm(o);
     const inR = (v: number | null, lo: string, hi: string) => {
       const a = num(lo), b = num(hi);
       if (a == null && b == null) return true;
@@ -139,7 +139,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                   <th className="num">{T('ر.س/م²', 'SAR/m²')}</th><th className="num">{T('عن وسيط الحي', 'vs district median')}</th><th />
                 </tr></thead>
                 <tbody>{rows.slice(0, shown).map((o) => {
-                  const ppm = o.price_sar && o.area_m2 ? Math.round(o.price_sar / o.area_m2) : null;
+                  const ppm = offerPpm(o);
                   const med = o.district_id ? byId.get(o.district_id)?.med ?? null : null;
                   const diff = ppm && med ? (ppm / med - 1) * 100 : null;
                   const z = ZONES.find((x) => x.k === o.zone);
@@ -157,7 +157,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                       </td>
                       <td data-l={T('الحي', 'District')}>{dn(o.district_id)}</td>
                       <td data-l={T('النطاق', 'Zone')}>{z ? z.code : '–'}{o.street_w ? <span className="muted"> · {T(`شارع ${o.street_w} م`, `${o.street_w} m st`)}</span> : null}</td>
-                      <td className="num" data-l={T('المساحة م²', 'Area m²')}>{o.area_m2 ? n0(o.area_m2) : '–'}</td>
+                      <td className="num" data-l={T('المساحة م²', 'Area m²')}>{o.area_m2 ? n0(o.area_m2) : '–'}{areaDoubt(o) ? <div className="down" style={{ fontSize: 11 }}>{T('غير منطقية', 'implausible')}</div> : null}</td>
                       <td className="num" data-l={T('السعر ر.س', 'Price SAR')}>{o.price_sar ? n0(o.price_sar) : '–'}</td>
                       <td className="num" data-l={T('ر.س/م²', 'SAR/m²')}>{ppm ? n0(ppm) : '–'}</td>
                       <td className="num" data-l={T('عن وسيط الحي', 'vs median')}><bdi dir="ltr" className={diff == null ? '' : diff <= 0 ? 'up' : 'down'}>{diff == null ? '–' : `${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`}</bdi></td>
