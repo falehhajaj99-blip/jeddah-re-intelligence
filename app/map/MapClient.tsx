@@ -372,7 +372,8 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   useEffect(() => {
     const id = Number(params.get('project')); if (!id || !ready) return;
     const p = projects.find((x) => x.id === id); if (!p || p.lng == null || p.lat == null) return;
-    setProjSel(id); setOffSel(null); setSel(null); mapRef.current?.flyTo({ center: [p.lng, p.lat], zoom: 16.5 });
+    setProjSel(id); setOffSel(null); setSel(null); const wide = window.innerWidth >= 900; // keep the marker clear of the card
+    mapRef.current?.flyTo({ center: [p.lng, p.lat], zoom: 16.5, offset: wide ? [190, 0] : [0, -140] });
   }, [params, ready, projects]);
   // ?offer=<id> from the offers page: open that offer and fly to it
   useEffect(() => {
