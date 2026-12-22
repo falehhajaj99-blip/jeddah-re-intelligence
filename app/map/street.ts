@@ -26,7 +26,8 @@ export const streetLayers = (ar: boolean): LayerSpecification[] => {
     road('st-r3', big, '#F3E3B8', [[9.4, 0], [13, 3.6], [18, 30]], 9),
     { id: 'st-bld', type: 'fill', ...V, 'source-layer': 'building', minzoom: 14.5, layout: off, paint: { 'fill-color': '#E4DDCB', 'fill-outline-color': '#CFC6AF' } },
     { id: 'st-rn', type: 'symbol', ...V, 'source-layer': 'transportation_name', minzoom: 12, layout: { visibility: 'none', 'symbol-placement': 'line', 'text-field': nm, 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10, 17, 13] }, paint: { 'text-color': '#6A6350', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.4 } },
-    { id: 'st-pn', type: 'symbol', ...V, 'source-layer': 'place', minzoom: 9, layout: { visibility: 'none', 'text-field': nm, 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 9, 10.5, 15, 14], 'text-max-width': 8, 'text-padding': 6 }, paint: { 'text-color': '#4B4A38', 'text-halo-color': '#FBF9F2', 'text-halo-width': 1.6 } },
+    // district names from our own 178 district boundaries
+    { id: 'st-pn', type: 'symbol', source: 'dn', minzoom: 10.8, layout: { visibility: 'none', 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 11, 15, 15], 'text-max-width': 8, 'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'], 'text-radial-offset': 1.2, 'text-justify': 'auto' }, paint: { 'text-color': '#4B4A38', 'text-halo-color': '#FBF9F2', 'text-halo-width': 1.8 } },
   ];
 };
 export const STREET_IDS = ['st-bg', 'st-res', 'st-park', 'st-water', 'st-aero', 'st-r1c', 'st-r2c', 'st-r3c', 'st-r1', 'st-r2', 'st-r3', 'st-bld', 'st-rn', 'st-pn'];

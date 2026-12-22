@@ -274,6 +274,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
             lbl: { type: 'raster', tiles: [`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19 },
             roads: { type: 'raster', tiles: [`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19 },
             d: { type: 'geojson', data: fc as unknown as GeoJSON.FeatureCollection, promoteId: 'id' },
+            dn: { type: 'geojson', data: { type: 'FeatureCollection', features: fc.features.filter((f) => f.properties.cx != null && f.properties.cy != null).map((f) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [f.properties.cx!, f.properties.cy!] }, properties: { n: name(f.properties) } })) } },
             draw: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
           },
           layers: [
