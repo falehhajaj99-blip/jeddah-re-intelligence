@@ -40,11 +40,15 @@ export function useOffers() {
   const load = useCallback(async () => {
     // the API returns at most 1,000 rows per request, so read in pages
     const all: Offer[] = []; setErr('');
-    for (let from = 0; from < 50000; from += 1000) {
-      const { data, error } = await sb().from('offers').select('*').is('org_id', null).order('created_at', { ascending: false }).order('id').range(from, from + 999);
-      if (error) { setErr(error.message); break; }
-      all.push(...((data ?? []) as Offer[]));
-      if (!data || data.length < 1000) break;
+    const page = (from: number) => sb().from('offers').select('*').is('org_id', null).order('created_at', { ascending: false }).order('id').range(from, from + 999);
+    // six pages at a time; rows are kept in order, and reading stops at the first short page
+    read: for (let from = 0; from < 60000; from += 6000) {
+      const got = await Promise.all([0, 1, 2, 3, 4, 5].map((i) => page(from + i * 1000)));
+      for (const { data, error } of got) {
+        if (error) { setErr(error.message); break read; }
+        all.push(...((data ?? []) as Offer[]));
+        if (!data || data.length < 1000) break read;
+      }
     }
     const c = cleanOffers(all);
     setOffers(c.shown); setHidden(c.hidden);
