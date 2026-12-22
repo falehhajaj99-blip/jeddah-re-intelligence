@@ -49,6 +49,7 @@ export function useOffers() {
         all.push(...((data ?? []) as Offer[]));
         if (!data || data.length < 1000) break read;
       }
+      if (from === 0) setOffers((o) => (o.length ? o : cleanOffers(all).shown)); // show the newest ads at once, the rest follow
     }
     const c = cleanOffers(all);
     setOffers(c.shown); setHidden(c.hidden);

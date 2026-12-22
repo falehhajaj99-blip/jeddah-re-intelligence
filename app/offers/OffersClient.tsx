@@ -1,4 +1,5 @@
 'use client';
+import { ProjectList } from '@/app/map/Projects';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useOffers, factsLine, locKind, offerPpm, areaDoubt, type Offer } from '@/app/map/Offers';
@@ -120,6 +121,8 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
         </div>
       </section>
 
+      <ProjectList ar={ar} />
+
       <section className="card">
         <h2>{T(`النتائج: ${n0(rows.length)} من ${n0(total)} عرض`, `Results: ${n0(rows.length)} of ${n0(total)} offers`)}</h2>
         {off.err && <p className="note err">{off.err}</p>}
@@ -127,7 +130,8 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
           <p className="note">{T(`استُبعد ${n0(h.duplicate)} إعلاناً مكرراً (النوع والسعر والمساحة والموقع نفسها)، و${n0(bad)} إعلاناً غير صالح: ${n0(h.sold)} مباع، ${n0(h.rent)} عنوانه للإيجار، ${n0(h.bad_price)} بسعر مستحيل، ${n0(h.other_city)} خارج جدة.`,
             `Left out: ${n0(h.duplicate)} repeated ads (same type, price, area and spot) and ${n0(bad)} invalid ones: ${n0(h.sold)} sold, ${n0(h.rent)} titled for rent, ${n0(h.bad_price)} with an impossible price, ${n0(h.other_city)} outside Jeddah.`)}</p>
         ) : null; })()}
-        {!off.loaded ? <p className="muted">{T('جارٍ التحميل…', 'Loading…')}</p>
+        {!off.loaded && <p className="muted">{total ? T('تظهر أحدث العروض أولاً، ويكتمل تحميل الباقي خلال ثوانٍ…', 'Newest offers shown first; the rest load in a few seconds…') : T('جارٍ التحميل…', 'Loading…')}</p>}
+        {!off.loaded && !total ? null
           : total === 0 ? (
             <div className="warnbox" style={{ padding: 14 }}>
               <p>{T('لا توجد عروض بعد. أضف أول عرض من الخريطة: اضغط "عرض +" ثم موقع الأرض، أو من نافذة "فحص قطعة".', 'No offers yet. Add the first one on the map: press "Offer +" then tap the plot, or from the "Plot check" panel.')}</p>

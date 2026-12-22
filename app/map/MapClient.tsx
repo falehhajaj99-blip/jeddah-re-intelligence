@@ -368,6 +368,12 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     if (off.offers.some((x) => x.id === id) && locRef.current !== id) startLocate(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params, ready, off.loaded]);
+  // ?project=<id>: open that project and fly to it
+  useEffect(() => {
+    const id = Number(params.get('project')); if (!id || !ready) return;
+    const p = projects.find((x) => x.id === id); if (!p || p.lng == null || p.lat == null) return;
+    setProjSel(id); setOffSel(null); setSel(null); mapRef.current?.flyTo({ center: [p.lng, p.lat], zoom: 16.5 });
+  }, [params, ready, projects]);
   // ?offer=<id> from the offers page: open that offer and fly to it
   useEffect(() => {
     const id = params.get('offer'); if (!id || !ready) return;

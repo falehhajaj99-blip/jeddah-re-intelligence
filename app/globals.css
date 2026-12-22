@@ -726,3 +726,4 @@ h1{background:linear-gradient(90deg,var(--sand) 30%,var(--gold));-webkit-backgro
   .report table.t th{background:#F4EEDF;color:#14241A}
   .report table.t td{color:#14241A;border-color:#E6DEC9}
 }
+.plistbox summary{cursor:pointer}
