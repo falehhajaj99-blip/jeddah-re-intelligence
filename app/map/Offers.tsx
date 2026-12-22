@@ -6,6 +6,7 @@ import { n0 } from '@/lib/format';
 import { PTYPES, adFeatures, type PType } from '@/lib/listing';
 import { cleanOffers, type HideReason } from '@/lib/cleanOffers';
 import OfferRules from './OfferRules';
+import SimilarDeals from './SimilarDeals';
 
 export type Offer = {
   id: string; kind: 'sale' | 'investment'; title: string; price_sar: number | null; area_m2: number | null;
@@ -136,6 +137,7 @@ export function OfferCard({ o, ar, med, onClose, onStatus, onRemove, onCheck, on
         <span><b dir="ltr">{diff == null ? '–' : `${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`}</b>{T('عن وسيط الحي', 'vs district median')}</span>
       </div>
       {diff != null && <p className="note">{T(`وسيط سعر المتر لصفقات الحي المسجلة ${n0(med)} ر.س/م² (كل الأنواع، صكوك وزارة العدل).`, `District median for recorded deals is ${n0(med)} SAR/m² (all types, MoJ deeds).`)}</p>}
+      <SimilarDeals o={o} ar={ar} />
       <OfferFacts o={o} ar={ar} />
       <OfferRules o={o} ar={ar} />
       <ul className="plist">

@@ -658,6 +658,9 @@ h1{background:linear-gradient(90deg,var(--sand) 30%,var(--gold));-webkit-backgro
 .mmode button[aria-pressed=true]{background:#D4AF61;color:#14200F}
 .ofacts{margin:10px 0;padding:10px 12px;border-radius:12px;background:rgba(239,230,210,.06);border:1px solid var(--gb)}
 .ofacts h4{margin:0 0 6px;font-size:13px}
+.sdeals table.t{width:100%;margin:8px 0;font-size:12px}
+.sdeals table.t th,.sdeals table.t td{padding:5px 4px}
+.sdeals .btn{margin:4px 0 8px}
 .ofacts dl{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:0}
 .ofacts dl div{display:flex;flex-direction:column}
 .ofacts dt{font-size:11px;opacity:.7}
