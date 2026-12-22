@@ -8,6 +8,7 @@ import PlotPanel, { type PlotPick } from './PlotPanel';
 import { useOffers, OfferForm, OfferCard, factsLine, locKind, offerPpm } from './Offers';
 import { rulesLine } from './OfferRules';
 import { drawTag, tagZooms, TAG_RATIO, TAG_TIP_GAP } from './tags';
+import { streetLayers, STREET_IDS } from './street';
 import { useProjects, ProjectCard } from './Projects';
 import { streetHints, polygonArea, type ZoneKey } from '@/lib/zoning';
 import type { Map as MLMap, MapMouseEvent, Marker } from 'maplibre-gl';
@@ -272,13 +273,12 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
             sat: { type: 'raster', tiles: [`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' },
             lbl: { type: 'raster', tiles: [`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19 },
             roads: { type: 'raster', tiles: [`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19 },
-            light: { type: 'raster', tiles: ['https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png', 'https://b.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png'], tileSize: 256, maxzoom: 19, attribution: '© OpenStreetMap contributors © CARTO' },
             d: { type: 'geojson', data: fc as unknown as GeoJSON.FeatureCollection, promoteId: 'id' },
             draw: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
           },
           layers: [
             { id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-saturation': 0.12, 'raster-contrast': 0.1 } },
-            { id: 'light', type: 'raster', source: 'light', layout: { visibility: 'none' } },
+            ...streetLayers(ar),
             { id: 'fill', type: 'fill', source: 'd', paint: { 'fill-color': '#8C8676', 'fill-opacity': 0.55 } },
             { id: 'ext', type: 'fill-extrusion', source: 'd', layout: { visibility: 'none' }, paint: { 'fill-extrusion-color': '#8C8676', 'fill-extrusion-opacity': 0.85, 'fill-extrusion-height': ['*', ['coalesce', ['get', 'deals'], 0], 6] } },
             { id: 'line', type: 'line', source: 'd', paint: { 'line-color': '#FFFFFF', 'line-opacity': 0.55, 'line-width': 0.8 } },
@@ -466,10 +466,10 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     map.setPaintProperty('line', 'line-opacity', clean ? 0.35 : 0.55);
     map.setLayoutProperty('hl', 'visibility', clean ? 'none' : 'visible');
     map.setLayoutProperty('sat', 'visibility', base === 'light' ? 'none' : 'visible');
-    map.setLayoutProperty('light', 'visibility', base === 'light' ? 'visible' : 'none');
+    for (const id of STREET_IDS) map.setLayoutProperty(id, 'visibility', base === 'light' ? 'visible' : 'none');
     map.setLayoutProperty('lbl', 'visibility', base === 'satl' ? 'visible' : 'none');
     map.setLayoutProperty('roads', 'visibility', base === 'satl' ? 'visible' : 'none');
-    map.setPaintProperty('line', 'line-color', base === 'light' ? '#F2EEE3' : '#FFFFFF');
+    map.setPaintProperty('line', 'line-color', base === 'light' ? '#A89C7C' : '#FFFFFF');
     if (map.getLayer('bld')) map.setLayoutProperty('bld', 'visibility', bld ? 'visible' : 'none');
   }, [ready, colorExpr, opacity, threeD, base, bld, clean, showOffers]);
 
@@ -620,7 +620,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         'circle-color': ['match', ['get', 't'], ...OTYPES.flatMap((t) => [t.k, t.c]), '#5F6A5C'] as unknown as string,
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 1.6, 12, 3, 14, 5, 17, 7],
         'circle-stroke-color': '#0B140F', 'circle-stroke-opacity': 0.75, 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 9, 0.4, 13, 1, 16, 1.5] } });
-      map.addLayer({ id: 'offt', type: 'symbol', source: 'off', filter: ['>=', ['zoom'], ['get', 'mz']],
+      map.addLayer({ id: 'offt', type: 'symbol', source: 'off', filter: ['>=', ['+', ['zoom'], 1], ['get', 'mz']],
         layout: { 'icon-image': ['step', ['zoom'], ['get', 'i0'], TYPE_ZOOM, ['get', 'i1']], 'icon-anchor': 'bottom', 'icon-offset': [0, TAG_TIP_GAP], 'icon-padding': 0, 'symbol-sort-key': ['get', 'mz'],
           'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.86, 13, 1] } });
       // the open ad stays marked, larger and always on top
@@ -672,12 +672,13 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     if (src) src.setData(data);
     else {
       map.addSource('proj', { type: 'geojson', data });
+      const under = map.getLayer('offt') ? 'offt' : undefined; // the ring never covers a price
       map.addLayer({ id: 'projr', type: 'circle', source: 'proj', paint: {
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 9, 16, 17], 'circle-color': 'rgba(212,175,97,.18)',
-        'circle-stroke-color': '#D4AF61', 'circle-stroke-width': 1.5, 'circle-stroke-opacity': 0.9 } });
+        'circle-stroke-color': '#D4AF61', 'circle-stroke-width': 1.5, 'circle-stroke-opacity': 0.9 } }, under);
       map.addLayer({ id: 'projp', type: 'circle', source: 'proj', paint: {
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 4.5, 16, 8], 'circle-color': ['case', ['==', ['get', 'done'], 1], '#EFE6D2', '#D4AF61'],
-        'circle-stroke-color': '#0B140F', 'circle-stroke-width': 2 } });
+        'circle-stroke-color': '#0B140F', 'circle-stroke-width': 2 } }, under);
       map.addLayer({ id: 'projl', type: 'symbol', source: 'proj', minzoom: 11,
         layout: { 'icon-image': ['get', 'i'], 'icon-anchor': 'bottom', 'icon-offset': [0, TAG_TIP_GAP - 8], 'icon-padding': 0 } });
     }
@@ -709,11 +710,11 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const latest = deals?.find((d) => d.is_valid_for_pricing) ?? deals?.[0];
 
   const close = () => { setSel(null); if (mobile) setSheet(false); };
-  const baseOpts: [Base, string][] = [['satl', ar ? 'قمر صناعي + أسماء' : 'Satellite + labels'], ['sat', ar ? 'قمر صناعي' : 'Satellite'], ['light', ar ? 'خريطة فاتحة' : 'Light map']];
+  const baseOpts: [Base, string][] = [['satl', ar ? 'قمر صناعي + أسماء' : 'Satellite + labels'], ['sat', ar ? 'قمر صناعي' : 'Satellite'], ['light', ar ? 'خريطة الشوارع' : 'Street map']];
   const showCard = !!(s && cpos && !mobile && !sheet);
 
   return (
-    <div className={`mapstage glass${sheet ? ' open' : ''}${clean ? ' clean' : ''}${wid ? ' wid' : ''}${tool !== 'none' || drawing ? ' tooling' : ''}`}>
+    <div className={`mapstage glass${base === 'light' ? ' onlight' : ''}${sheet ? ' open' : ''}${clean ? ' clean' : ''}${wid ? ' wid' : ''}${tool !== 'none' || drawing ? ' tooling' : ''}`}>
       <div ref={box} className="mapbox" dir="ltr" />
       <div className="mvignette" aria-hidden="true" />
 

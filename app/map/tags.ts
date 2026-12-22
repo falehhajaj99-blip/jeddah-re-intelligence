@@ -1,5 +1,5 @@
 /** Price tags for the offers map: a coloured label whose tip stands on the ad's own spot.
- *  Drawn on a canvas, because the map's own text engine does not join Arabic letters. */
+ *  Drawn on a canvas so it uses the site's own Arabic font. */
 export type TagLook = { text: string; bg: string; fg: string; n?: number; sel?: boolean };
 
 const FONT = `'IBM Plex Sans Arabic','IBM Plex Sans',system-ui,sans-serif`;

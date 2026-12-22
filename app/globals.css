@@ -345,6 +345,7 @@ h1{background:linear-gradient(90deg,#0D1812,#D4AF61);-webkit-background-clip:tex
 
 /* ---- v0.7: map v2, dark-olive glass, lime accent (inspired by the user's reference video) ---- */
 .mapstage.glass{--gl:rgba(17,27,21,.62);--gl2:rgba(26,40,31,.78);--gb:rgba(212,175,97,.16);--gt:#EEF3E6;--gm:#A9B8A0;--lime:#D4AF61;background:#0B140F;color:var(--gt)}
+.mapstage.glass.onlight{--gl:rgba(17,27,21,.93);--gl2:rgba(26,40,31,.95);--gb:rgba(212,175,97,.3)}
 .mvignette{position:absolute;inset:0;pointer-events:none;z-index:1;background:radial-gradient(120% 90% at 50% 40%,transparent 55%,rgba(5,10,7,.45) 100%),linear-gradient(180deg,rgba(5,10,7,.35),transparent 22%)}
 .glass .msearch,.glass .mbtn,.glass .mlayers,.glass .mlegend,.glass .mpanel,.glass .suggest,.glass .mchips button,.glass .wcard,.glass .mtour,.glass .fcard,.glass .maptip{background:var(--gl);-webkit-backdrop-filter:blur(16px) saturate(150%);backdrop-filter:blur(16px) saturate(150%);border:1px solid var(--gb);color:var(--gt);box-shadow:0 10px 30px rgba(0,0,0,.35)}
 .glass .msearch input{color:var(--gt)}.glass .msearch input::placeholder{color:var(--gm)}.glass .msearch svg{stroke:var(--gm)}
