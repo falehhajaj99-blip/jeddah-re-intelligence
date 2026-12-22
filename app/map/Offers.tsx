@@ -40,7 +40,7 @@ export function useOffers() {
   const load = useCallback(async () => {
     // the API returns at most 1,000 rows per request, so read in pages
     const all: Offer[] = []; setErr('');
-    const page = (from: number) => sb().from('offers').select('*').is('org_id', null).order('created_at', { ascending: false }).order('id').range(from, from + 999);
+    const page = (from: number) => sb().from('offers').select('*').is('org_id', null).is('gone', null).order('created_at', { ascending: false }).order('id').range(from, from + 999);
     // six pages at a time; rows are kept in order, and reading stops at the first short page
     read: for (let from = 0; from < 60000; from += 6000) {
       const got = await Promise.all([0, 1, 2, 3, 4, 5].map((i) => page(from + i * 1000)));

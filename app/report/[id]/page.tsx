@@ -10,7 +10,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const ar = (await getLang()) === 'ar';
-  const [o] = await q<Offer[]>(`offers?select=*&org_id=is.null&id=eq.${id}`, 60);
+  const [o] = await q<Offer[]>(`offers?select=*&org_id=is.null&gone=is.null&id=eq.${id}`, 60);
   if (!o) notFound();
   const cls = o.ptype === 'commercial' ? 'commercial' : 'residential';
   const [ds, tr] = o.district_id ? await Promise.all([
