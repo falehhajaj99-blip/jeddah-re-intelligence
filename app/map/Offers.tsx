@@ -4,6 +4,7 @@ import { sb } from '@/lib/supabaseClient';
 import { ZONES, type ZoneKey } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
 import { PTYPES, adFeatures, type PType } from '@/lib/listing';
+import { cleanOffers, type HideReason } from '@/lib/cleanOffers';
 import OfferRules from './OfferRules';
 
 export type Offer = {
@@ -11,6 +12,8 @@ export type Offer = {
   zone: string | null; street_w: number | null; district_id: number | null; lng: number | null; lat: number | null;
   source_url: string | null; contact: string | null; notes: string | null; status: 'open' | 'closed'; created_at: string;
   ptype?: PType | null; loc_approx?: boolean; loc_kind?: 'pin' | 'street' | 'district' | 'manual' | null; source?: string | null; land_use?: string | null; seen_at?: string | null;
+  /** set when matching ads (same type, price, area and spot) were folded into this one */
+  repeats?: number;
 };
 
 /** Advertisers sometimes type the project's land area into a unit ad (e.g. a 9,582 m² "apartment" for SAR 548k).
@@ -21,6 +24,7 @@ export function areaDoubt(o: Pick<Offer, 'ptype' | 'price_sar' | 'area_m2'>): bo
     if (o.area_m2 > 1000) return true;
     if (o.price_sar && o.price_sar / o.area_m2 < 800) return true;
   }
+  if ((o.ptype === 'building' || o.ptype === 'commercial') && o.price_sar && o.price_sar / o.area_m2 > 60000) return true;
   if (o.ptype === 'villa' && (o.area_m2 > 5000 || (o.price_sar && o.price_sar / o.area_m2 < 300))) return true;
   return false;
 }
@@ -31,16 +35,18 @@ export function useOffers() {
   const [offers, setOffers] = useState<Offer[]>([]);
   const [err, setErr] = useState('');
   const [loaded, setLoaded] = useState(false);
+  const [hidden, setHidden] = useState<Record<HideReason, number> | null>(null);
   const load = useCallback(async () => {
     // the API returns at most 1,000 rows per request, so read in pages
-    const all: Offer[] = [];
+    const all: Offer[] = []; setErr('');
     for (let from = 0; from < 50000; from += 1000) {
       const { data, error } = await sb().from('offers').select('*').is('org_id', null).order('created_at', { ascending: false }).order('id').range(from, from + 999);
       if (error) { setErr(error.message); break; }
       all.push(...((data ?? []) as Offer[]));
       if (!data || data.length < 1000) break;
     }
-    setErr(''); setOffers(all);
+    const c = cleanOffers(all);
+    setOffers(c.shown); setHidden(c.hidden);
     setLoaded(true);
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -56,7 +62,7 @@ export function useOffers() {
     await load(); return error?.message ?? '';
   };
   const remove = async (id: string) => { await sb().from('offers').delete().eq('id', id); await load(); };
-  return { offers, err, loaded, add, setStatus, setLoc, remove, reload: load };
+  return { offers, hidden, err, loaded, add, setStatus, setLoc, remove, reload: load };
 }
 
 export function OfferForm({ ar, at, district, districtId, init, onSave, onClose }: {
@@ -136,6 +142,7 @@ export function OfferCard({ o, ar, med, onClose, onStatus, onRemove, onCheck, on
         {o.ptype && <li>{T('نوع العقار', 'Property type')}: {(() => { const x = PTYPES.find((y) => y.k === o.ptype); return x ? (ar ? x.ar : x.en) : o.ptype; })()}</li>}
         <li className="muted">{locNote(o, ar)}</li>
         {z && <li>{T('النطاق', 'Zone')}: {z.code} · {ar ? z.ar : z.en}{o.street_w ? T(` · شارع ${o.street_w} م`, ` · ${o.street_w} m street`) : ''}</li>}
+        {o.repeats ? <li>{T(`نُشر ${o.repeats} مرات بالنوع والسعر والمساحة والموقع نفسها، ونعرضه مرة واحدة (قد تكون وحدات متطابقة في المبنى نفسه)`, `Posted ${o.repeats} times with the same type, price, area and spot; shown once (these may be identical units in one building)`)}</li> : null}
         {o.contact && <li>{T('التواصل', 'Contact')}: {o.contact}</li>}
         {o.notes && <li className="onotes" dir="auto">{o.notes}</li>}
         <li className="muted">{T('أُضيف', 'Added')} <bdi dir="ltr">{o.created_at.slice(0, 10)}</bdi></li>

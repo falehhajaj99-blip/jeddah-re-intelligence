@@ -123,6 +123,10 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
       <section className="card">
         <h2>{T(`النتائج: ${n0(rows.length)} من ${n0(total)} عرض`, `Results: ${n0(rows.length)} of ${n0(total)} offers`)}</h2>
         {off.err && <p className="note err">{off.err}</p>}
+        {off.hidden && (() => { const h = off.hidden, bad = h.sold + h.rent + h.other_city + h.bad_price; return h.duplicate + bad > 0 ? (
+          <p className="note">{T(`استُبعد ${n0(h.duplicate)} إعلاناً مكرراً (النوع والسعر والمساحة والموقع نفسها)، و${n0(bad)} إعلاناً غير صالح: ${n0(h.sold)} مباع، ${n0(h.rent)} عنوانه للإيجار، ${n0(h.bad_price)} بسعر مستحيل، ${n0(h.other_city)} خارج جدة.`,
+            `Left out: ${n0(h.duplicate)} repeated ads (same type, price, area and spot) and ${n0(bad)} invalid ones: ${n0(h.sold)} sold, ${n0(h.rent)} titled for rent, ${n0(h.bad_price)} with an impossible price, ${n0(h.other_city)} outside Jeddah.`)}</p>
+        ) : null; })()}
         {!off.loaded ? <p className="muted">{T('جارٍ التحميل…', 'Loading…')}</p>
           : total === 0 ? (
             <div className="warnbox" style={{ padding: 14 }}>
@@ -149,7 +153,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                         <b>{o.title}</b>
                         <div className="muted" style={{ fontSize: 12 }}>
                           {o.ptype ? `${(() => { const x = PTYPES.find((y) => y.k === o.ptype); return x ? (ar ? x.ar.split(' (')[0] : x.en.split(' (')[0]) : ''; })()} · ` : ''}{o.kind === 'sale' ? T('للبيع', 'For sale') : T('استثمارية', 'Investment')}{o.status === 'closed' ? T(' · مغلق', ' · closed') : ''} · <bdi dir="ltr">{o.created_at.slice(0, 10)}</bdi>
-                          {o.contact ? ` · ${o.contact}` : ''}{o.land_use ? ` · ${o.land_use}` : ''}
+                          {o.contact ? ` · ${o.contact}` : ''}{o.land_use ? ` · ${o.land_use}` : ''}{o.repeats ? T(` · نُشر ${o.repeats} مرات`, ` · posted ${o.repeats} times`) : ''}
                         </div>
                         {(() => { const fl = factsLine(o, ar); return fl ? <div className="rl">{fl}</div> : null; })()}
                         {(() => { const rl = rulesLine(o, ar); return rl ? <div className="rl"><i>{T('نظام البناء (تقدير): ', 'Building rules (estimate): ')}</i>{rl}</div> : null; })()}
