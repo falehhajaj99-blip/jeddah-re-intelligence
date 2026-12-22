@@ -693,3 +693,36 @@ h1{background:linear-gradient(90deg,var(--sand) 30%,var(--gold));-webkit-backgro
 .otypes button b{font-weight:600;opacity:.7}
 .otypes button.pj i{background:#D4AF61;box-shadow:0 0 0 2px #0B140F,0 0 0 4px rgba(212,175,97,.6)}
 .fchip.proj i{background:#D4AF61}
+/* one-page offer report */
+.report{display:flex;flex-direction:column;gap:14px;max-width:1040px}
+.report .ract{display:flex;gap:8px;flex-wrap:wrap}
+.report h1{font-size:23px;line-height:1.5}
+.report .rcols{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.report .pgrid a{font-size:12px}
+.report .note{font-size:12px;margin:4px 0;line-height:1.6}
+.rbars{display:flex;gap:6px;align-items:flex-end;margin:8px 0;font-size:10px;text-align:center}
+.rbars>div{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--gm)}
+.rbars .v{font-family:'IBM Plex Mono',monospace;color:var(--gt)}
+.rbars i{display:block;width:70%;background:var(--sgreen);border-radius:3px 3px 0 0;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+@media (max-width:760px){.report .rcols{grid-template-columns:1fr}.report .pgrid{grid-template-columns:1fr 1fr}}
+@media print{
+  @page{size:A4;margin:0}
+  html{color-scheme:light!important}
+  html,body{background:#fff!important}
+  body:has(.report){--gt:#14241A;--gm:#4A5A4F;--ink:#14241A;--muted:#4A5A4F;--teal:#7A5C14;--up:#1E8A4C;--down:#B4472C;--gb:#D9CFB8;color:#14241A;color-scheme:light}
+  body:has(.report) .side,body:has(.report) .ract,body:has(.report) .navt,body:has(.report) .bgfx,body:has(.report) .sdeals .btn{display:none!important}
+  body:has(.report) .shell,body:has(.report) main{display:block;padding:0;max-width:none;min-height:0}
+  .report{gap:9px;zoom:.82;max-width:none;padding:10mm}
+  .report .eyebrow,.report .orules b,.report .pgrid a{color:#7A5C14}
+  .report .ofacts *{text-shadow:none}
+  .report .orules{padding:8px 12px;border-radius:12px}
+  .report .orules *{color:#4A5A4F!important}
+  .report .orules b,.report .src{color:#14241A!important}
+  .report .otags span{color:#14241A;background:#F4EEDF;border-color:#D9CFB8}
+  .report .rcols{grid-template-columns:1fr 1fr;gap:9px}
+  .report .pgrid{grid-template-columns:repeat(4,1fr)}
+  .report h1{background:none;color:#14241A;font-size:19px}
+  .report .ofacts,.report .orules,.report .pgrid span{background:#fff;border:1px solid #D9CFB8;break-inside:avoid}
+  .report table.t th{background:#F4EEDF;color:#14241A}
+  .report table.t td{color:#14241A;border-color:#E6DEC9}
+}
