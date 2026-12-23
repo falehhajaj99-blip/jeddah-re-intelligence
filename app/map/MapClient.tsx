@@ -317,6 +317,10 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
               'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
               'fill-extrusion-vertical-gradient': true,
             } },
+            // realistic view: buildings whose height is not recorded stay see-through, so the real rooftops show
+            { id: 'bldu', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 13.5, layout: { visibility: 'none' }, filter: ['<=', ['coalesce', ['get', 'render_height'], 5], 6], paint: {
+              'fill-extrusion-color': '#E9E0CC', 'fill-extrusion-opacity': 0.28,
+              'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.6, ['coalesce', ['get', 'render_height'], 5]], 'fill-extrusion-vertical-gradient': true } },
             { id: 'lbl', type: 'raster', source: 'lbl' },
             // invisible road names, used only to suggest a plot's zone from the street it faces
             { id: 'rdn', type: 'line', source: 'omt', 'source-layer': 'transportation_name', minzoom: 11, paint: { 'line-opacity': 0, 'line-width': 12 } },
@@ -501,6 +505,8 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     map.setLayoutProperty('lbl', 'visibility', base === 'satl' ? 'visible' : 'none');
     map.setLayoutProperty('roads', 'visibility', base === 'satl' ? 'visible' : 'none');
     map.setPaintProperty('line', 'line-color', base === 'light' ? '#A89C7C' : '#FFFFFF');
+    map.setFilter('bld', onSat ? ['>', ['coalesce', ['get', 'render_height'], 5], 6] : null);
+    map.setLayoutProperty('bldu', 'visibility', bld && onSat ? 'visible' : 'none');
     if (map.getLayer('bld')) map.setLayoutProperty('bld', 'visibility', bld ? 'visible' : 'none');
   }, [ready, colorExpr, opacity, threeD, base, bld, clean, showOffers]);
 
@@ -722,7 +728,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 4.5, 16, 8], 'circle-color': ['case', ['==', ['get', 'done'], 1], '#EFE6D2', '#D4AF61'],
         'circle-stroke-color': '#0B140F', 'circle-stroke-width': 2 } }, under);
       map.addLayer({ id: 'projl', type: 'symbol', source: 'proj',
-        layout: { 'icon-image': ['step', ['zoom'], ['get', 's'], 13, ['get', 'i']], 'icon-anchor': 'bottom', 'icon-offset': [0, TAG_TIP_GAP - 8], 'icon-padding': 0 } });
+        layout: { 'icon-image': ['step', ['zoom'], ['get', 's'], 13, ['get', 'i']], 'icon-anchor': 'bottom', 'icon-offset': [0, TAG_TIP_GAP - 8], 'icon-padding': 0 } }, under); // a project's name gives way to a price tag
     }
     const vis = showOffers ? 'visible' : 'none';
     for (const id of ['projr', 'projp', 'projl']) map.setLayoutProperty(id, 'visibility', vis);

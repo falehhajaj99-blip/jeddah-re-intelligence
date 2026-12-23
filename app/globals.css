@@ -770,3 +770,4 @@ h1{background:linear-gradient(90deg,var(--sand) 30%,var(--gold));-webkit-backgro
 .mreal .go{background:#1E8A4C;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.35)}
 @media (max-width:760px){.mreal{right:50px}}
 .offmode .maplibregl-ctrl-scale{display:none}
+.mapstage.glass.offmode{--gl:rgba(17,27,21,.93);--gl2:rgba(26,40,31,.95);--gb:rgba(212,175,97,.3)}
