@@ -19,5 +19,9 @@ eq('team ad untouched', f(ad('apartment', 1, 9999, '', 'team')), [1, 9999, 'ok']
 eq('three and a half million', f(ad('building', 35000000, 411, 'مساحة الأرض 411.84 م²\nالسعر 3 مليون و 500 قابل للتفاوض')), [3500000, 411, 'text']);
 eq('million and a half', f(ad('building', 15000000, 300, 'مساحة الأرض 300 م²\nالسعر 1 مليون ونص')), [1500000, 300, 'text']);
 eq('million, then an area', f(ad('building', 30000000, 400, 'مساحة الأرض 400 م²\nالسعر 3 مليون و 500 متر مواقف')), [3000000, 400, 'text']);
+eq('street width is not an area', f(ad('apartment', 365000, 625, 'وشارع 15 م\nعلى شارع مزدوج بعرض 25 متر')), [365000, 625, 'area?']);
+eq('compound land stated twice', f(ad('apartment', 320000, 9982, 'مجتمع سكني على مساحة 10,000 م²\nالمساحات من 59 م² وتصل إلى 411 م²')), [320000, 9982, 'area?']);
+eq('building, flat area typed', f(ad('building', 9000000, 124, 'المساحة ٥٢٥.٥ متر مربع\nمساحة الشقق من ١٢٥م')), [9000000, 525.5, 'text']);
+eq('luxury flat stays', f(ad('apartment', 18000000, 521, 'المساحة: 520 متر مربع')), [18000000, 521, 'ok']);
 eq('no price', f(ad('apartment', null, 120)), [null, 120, 'ok']);
 console.log(bad ? `${bad} of ${n} failed` : `all ${n} passed`); process.exit(bad ? 1 : 0);

@@ -21,8 +21,10 @@ const one = (xs: number[]) => (xs.length && Math.max(...xs) / Math.min(...xs) <=
 
 /** Areas the text gives, most specific wording first. */
 export function textAreas(text: string, t: string): number[][] {
-  const grab = (re: RegExp) => [...text.matchAll(re)].map((m) => val(m[1])).filter((v) => v >= 15 && v <= 200_000);
   const land = t === 'villa' || t === 'building' || t === 'land' || t === 'resthouse';
+  const least = t === 'apartment' || t === 'floor' ? 30 : 15;
+  // "المساحات من 59 م² وتصل إلى 411" is a range of units, not this unit; "شارع 15 م", "بعرض 25 متر", "على بعد 300 متر" are widths and distances, not areas
+  const grab = (re: RegExp) => [...text.matchAll(re)].filter((m) => !/(?:شارع|شوارع|عرض|عرضه|طريق|طول|ارتفاع|بعد|واجه[ةه]|ممر|ارتداد)[^\n\d]{0,12}$|مساحات[^\n\d]{0,14}$|(?:من|[إا]ل[ىي]|تبد[أا]|تصل)\s*:?\s*$/.test(text.slice(Math.max(0, m.index! - 26), m.index! + m[0].indexOf(m[1])))).map((m) => val(m[1])).filter((v) => v >= least && v <= 200_000);
   const lead = land ? '(?:مساح[ةه]\\s*(?:ال)?(?:[أا]رض|قطع[ةه])|المساح[ةه]\\s*(?:ال)?(?:[أا]رض))' : '(?:مساح[ةه]\\s*(?:ال)?(?:شق[ةه]|وحد[ةه]|روف|محل|معرض|دور|ملحق)|المساح[ةه]\\s*(?:ال)?(?:[إا]جمالي[ةه]|صافي[ةه]))';
   return [grab(new RegExp(`${lead}[^\\d\\n]{0,14}${NUM}`, 'g')), grab(new RegExp(`(?:ب?مساح[ةه]|المساح[ةه]|مساحته[ا]?)(?!\\s*(?:البناء|المباني|بناء|مباني|ال?سطح|الحوش|الميزان))[^\\d\\n]{0,10}${NUM}(?!\\s*(?:[-–إ]|الى|وحد|شق))`, 'g')),
     land ? [] : grab(new RegExp(`${NUM}\\s*(?:م²|م2|متر\\s*مربع|متر|م(?![\\u0621-\\u064A]))`, 'g'))];
@@ -49,6 +51,8 @@ export function checkAd(o: CheckRow): Checked {
   // a price no such property can have
   const low = price != null && price < MIN_PRICE[t];
   // an area that fits the price is right even if the price per m² is unusual, when the text says the same
+  const ppm = price && area ? price / area : 0;
+  const sane = area != null && area <= (MAX_AREA[t] ?? Infinity) && ppm >= PPM[t][0] / 2 && ppm <= PPM[t][1] * 1.5;
   const said = area != null && textAreas(text, t).some((xs) => xs.some((v) => Math.abs(v / area - 1) <= 0.03));
   if (price && area && !low && inRange(t, price, area)) return base;
   if (price == null) return area != null && area > (MAX_AREA[t] ?? Infinity) ? { ...base, ...fixArea(text, t, null) } : base;
@@ -57,7 +61,8 @@ export function checkAd(o: CheckRow): Checked {
     // the area is right (or it is a plot): the price is the odd one
     const okp = one(tp.filter((v) => v >= MIN_PRICE[t] && inRange(t, v, area)));
     if (okp) return { price_sar: okp, area_m2: area, price_src: 'text' };
-    if (said && !low && t !== 'land') return base; // stated twice: unusual, but the advertiser's own figure
+    if (said && sane && !low && t !== 'land') return base; // stated twice: unusual, but the advertiser's own figure
+    if (said && !sane && !low && t !== 'land') return { ...base, ...fixArea(text, t, price) };
     if (t === 'land') { const a = fixArea(text, t, price); if (a.area_src) return { ...base, ...a }; }
     return { ...base, price_bad: true };
   }
