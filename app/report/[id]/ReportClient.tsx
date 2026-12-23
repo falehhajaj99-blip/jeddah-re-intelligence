@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { OfferFacts, areaDoubt, locKind, locNote, offerPpm, type Offer } from '@/app/map/Offers';
+import { OfferFacts, areaText, figureNotes, locKind, locNote, offerPpm, type Offer } from '@/app/map/Offers';
 import OfferRules from '@/app/map/OfferRules';
 import SimilarDeals from '@/app/map/SimilarDeals';
 import Src from '@/components/Src';
@@ -32,7 +32,7 @@ export default function ReportClient({ ar, o, district, cls, trend, today }: { a
       </header>
       <div className="pgrid">
         <span><b>{o.price_sar ? n0(o.price_sar) : '–'}</b>{T('السعر المطلوب ر.س', 'Asking price SAR')}</span>
-        <span><b>{o.area_m2 ? n0(o.area_m2) : '–'}</b>{T('المساحة م²', 'Area m²')}{areaDoubt(o) ? T(' (غير منطقية في الإعلان)', ' (implausible in the ad)') : ''}</span>
+        <span><b>{areaText(o, ar)}</b>{T('المساحة م²', 'Area m²')}</span>
         <span><b>{ppm ? n0(ppm) : '–'}</b>{T('ر.س/م² (السعر ÷ المساحة)', 'SAR/m² (price ÷ area)')}</span>
         <span><b>{pinned ? <a dir="ltr" href={`https://www.google.com/maps?q=${o.lat},${o.lng}`} target="_blank" rel="noreferrer">{o.lat!.toFixed(5)}, {o.lng!.toFixed(5)}</a> : '–'}</b>{T('الموقع', 'Location')}</span>
       </div>
@@ -51,6 +51,7 @@ export default function ReportClient({ ar, o, district, cls, trend, today }: { a
           <OfferRules o={o} ar={ar} />
           <div className="ofacts"><h4>{T('المصادر والحدود', 'Sources and limits')}</h4>
             <p className="note">{T(`بيانات العرض من إعلان في ${src}${o.seen_at ? `، آخر ظهور ${o.seen_at.slice(0, 10)}` : ''}. السعر مطلوب من المعلن وليس صفقة.`, `Offer details from an ad on ${src}${o.seen_at ? `, last seen ${o.seen_at.slice(0, 10)}` : ''}. The price is an asking price, not a deal.`)}</p>
+            {figureNotes(o, ar).map((x) => <p key={x} className="note">{x}</p>)}
             <p className="note">{locNote(o, ar)}.</p>
             <p className="note">{T('الصفقات من صكوك وزارة العدل المفتوحة. تحليل مبدئي للاستخدام الداخلي، وليس تقييماً معتمداً ولا استشارة استثمارية.', 'Deals from the Ministry of Justice open deeds. Preliminary analysis for internal use; not a certified valuation or investment advice.')}</p>
             {o.source_url && <a className="src src-asm" href={o.source_url} target="_blank" rel="noreferrer"><i aria-hidden="true" />{T('الإعلان الأصلي ↗', 'Original ad ↗')}</a>}

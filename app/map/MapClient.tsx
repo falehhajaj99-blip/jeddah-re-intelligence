@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Src from '@/components/Src';
 import PlotPanel, { type PlotPick } from './PlotPanel';
-import { useOffers, OfferForm, OfferCard, factsLine, locKind, offerPpm } from './Offers';
+import { useOffers, OfferForm, OfferCard, areaDoubt, factsLine, locKind, offerPpm } from './Offers';
 import { rulesLine } from './OfferRules';
 import { drawTag, tagLevels, TAG_RATIO, TAG_TIP_GAP, type TagLevels } from './tags';
 import { streetLayers, STREET_IDS } from './street';
@@ -752,6 +752,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     return { typeN, shownN, noPinN };
   }, [off.offers, flt]);
 
+  const openN = useMemo(() => off.offers.reduce((n, o) => n + (o.status === 'open' ? 1 : 0), 0), [off.offers]);
   const offer = offSel ? off.offers.find((o) => o.id === offSel) ?? null : null;
   const startLocate = (id: string) => {
     const o = off.offers.find((x) => x.id === id); locRef.current = id; toOffers(); setOffSel(null); setDistOff(null); setTool('locate');
@@ -811,7 +812,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 4 8-9" /></svg>{ar ? 'الصفقات' : 'Deals'}
             </button>
             <button aria-pressed={mode === 'offers'} onClick={toOffers} title={ar ? 'عروض البيع فقط' : 'Offers for sale only'}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="3" /><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /></svg>{ar ? `العروض (${n0(off.offers.filter((o) => o.status === 'open').length)})` : `Offers (${n0(off.offers.filter((o) => o.status === 'open').length)})`}
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="3" /><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /></svg>{ar ? `العروض (${n0(openN)})` : `Offers (${n0(openN)})`}
             </button>
           </span>
           <button className={`mbtn tool${tool === 'plot' ? ' on' : ''}`} onClick={() => setTool((t) => (t === 'plot' ? 'none' : 'plot'))} aria-pressed={tool === 'plot'} title={ar ? 'فحص قطعة: نظام البناء' : 'Plot check: building rules'}>
@@ -852,7 +853,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
               </label>
             )}
             <label className="opt chk"><input type="checkbox" checked={showPins} onChange={(e) => setShowPins(e.target.checked)} />{ar ? 'دبابيس الأسعار' : 'Price pins'}</label>
-            {<label className="opt chk"><input type="checkbox" checked={showOffers} onChange={(e) => setShowOffers(e.target.checked)} />{ar ? `عروض البيع (${n0(off.offers.filter((o) => o.status === 'open').length)})` : `Offers for sale (${n0(off.offers.filter((o) => o.status === 'open').length)})`}</label>}
+            {<label className="opt chk"><input type="checkbox" checked={showOffers} onChange={(e) => setShowOffers(e.target.checked)} />{ar ? `عروض البيع (${n0(openN)})` : `Offers for sale (${n0(openN)})`}</label>}
             <label className="opt chk"><input type="checkbox" checked={tilt} onChange={(e) => setTilt(e.target.checked)} />{ar ? 'منظور مائل ثلاثي الأبعاد' : 'Tilted 3D camera'}</label>
             <label className="opt chk"><input type="checkbox" checked={bld} onChange={(e) => setBld(e.target.checked)} />{ar ? 'مباني ثلاثية الأبعاد (قرّب لتظهر)' : '3D buildings (zoom in to see)'}</label>
             {!clean && <label className="opt chk"><input type="checkbox" checked={threeD} onChange={(e) => setThreeD(e.target.checked)} />{ar ? `أعمدة الأحياء (الارتفاع = صفقات ${P})` : `District columns (height = deals, ${P})`}</label>}
@@ -938,7 +939,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         <PlotPanel key={`${pick.lng},${pick.lat}`} pick={pick} ar={ar} onClose={() => { setPick(null); cancelDraw(); setMeasured(null); }}
           measured={measured} drawing={drawing} onDraw={startDraw}
           onOffer={(z) => { setDraft({ lng: pick.lng, lat: pick.lat, did: pick.did, init: z }); setPick(null); }}
-          init={offer ? { zone: (offer.zone ?? undefined) as ZoneKey | undefined, area: offer.area_m2, streetW: offer.street_w } : undefined} />
+          init={offer ? { zone: (offer.zone ?? undefined) as ZoneKey | undefined, area: areaDoubt(offer) ? null : offer.area_m2, streetW: offer.street_w } : undefined} />
         </div>
       )}
       {draft && (
@@ -963,7 +964,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
                 return (
                   <li key={o.id}><button type="button" onClick={() => setOffSel(o.id)}>
                     <b>{o.title}</b>
-                    <span dir="auto">{o.price_sar ? `${n0(o.price_sar)} ${ar ? 'ر.س' : 'SAR'}` : '–'} · {o.area_m2 ? `${n0(o.area_m2)} ${ar ? 'م²' : 'm²'}` : '–'}{ppm ? ` · ${n0(ppm)} ${ar ? 'ر.س/م²' : 'SAR/m²'}` : ''}</span>
+                    <span dir="auto">{o.price_sar ? `${n0(o.price_sar)} ${ar ? 'ر.س' : 'SAR'}` : '–'} · {o.area_m2 ? (areaDoubt(o) ? (ar ? 'المساحة غير مؤكدة' : 'area unconfirmed') : `${n0(o.area_m2)} ${ar ? 'م²' : 'm²'}`) : '–'}{ppm ? ` · ${n0(ppm)} ${ar ? 'ر.س/م²' : 'SAR/m²'}` : ''}</span>
                     {(() => { const fl = factsLine(o, ar); return fl ? <span className="fl">{fl}</span> : null; })()}
                     {locKind(o) !== 'pin' && locKind(o) !== 'manual' && <span className="nopin">{ar ? 'لم يُحدد موقعه بعد' : 'Not pinned yet'}</span>}
                     {rl && <span className="rl">{ar ? 'نظام البناء: ' : 'Building rules: '}{rl}</span>}

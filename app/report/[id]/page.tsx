@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { q } from '@/lib/db';
 import { getLang } from '@/lib/i18n';
 import type { Offer } from '@/app/map/Offers';
+import { enrich } from '@/lib/offersFeed';
 import ReportClient, { type Quarter } from './ReportClient';
 
 export const dynamic = 'force-dynamic';
@@ -10,8 +11,9 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const ar = (await getLang()) === 'ar';
-  const [o] = await q<Offer[]>(`offers?select=*&org_id=is.null&gone=is.null&id=eq.${id}`, 60);
-  if (!o) notFound();
+  const [row] = await q<Offer[]>(`offers?select=*&org_id=is.null&gone=is.null&id=eq.${id}`, 60);
+  if (!row) notFound();
+  const o = enrich(row);
   const cls = o.ptype === 'commercial' ? 'commercial' : 'residential';
   const [ds, tr] = o.district_id ? await Promise.all([
     q<{ name_ar: string; name_en: string | null }[]>(`districts?select=name_ar,name_en&id=eq.${o.district_id}`),

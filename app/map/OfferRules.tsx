@@ -8,7 +8,7 @@ const zname = (k: ZoneKey, ar: boolean) => { const z = ZONES.find((x) => x.k ===
 /** One line: floors · coverage · FAR · max built area, for a land offer. */
 export function rulesLine(o: Offer, ar: boolean): string | null {
   if (o.ptype !== 'land' || !o.area_m2) return null;
-  const zone = (o.zone as ZoneKey | null) ?? guessZone(o).zone;
+  const zone = (o.zone as ZoneKey | null) ?? (o.gz as ZoneKey | null | undefined) ?? guessZone(o).zone;
   const r = plotRules(zone, o.area_m2, o.street_w);
   if (!r.ok) return null;
   const fl = r.floorsMax && r.floorsMax !== r.floors ? `${r.floors}–${r.floorsMax}` : `${r.floors ?? '–'}`;

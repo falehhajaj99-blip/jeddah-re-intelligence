@@ -9,7 +9,7 @@ export const NO_FILTER: OfferFilter = { types: [], pMin: null, pMax: null, aMin:
 
 const within = (v: number | null | undefined, lo: number | null, hi: number | null) => (lo == null && hi == null) || (!!v && (lo == null || v >= lo) && (hi == null || v <= hi));
 /** An ad without a price (or with an impossible area) cannot satisfy a price (or area) range, so it is left out of it. */
-export const matchesFilter = (o: Pick<Offer, 'ptype' | 'price_sar' | 'area_m2'>, type: string, f: OfferFilter) =>
+export const matchesFilter = (o: Parameters<typeof areaDoubt>[0], type: string, f: OfferFilter) =>
   (!f.types.length || f.types.includes(type)) && within(o.price_sar, f.pMin, f.pMax) && within(f.aMin == null && f.aMax == null ? 1 : areaDoubt(o) ? null : o.area_m2, f.aMin, f.aMax);
 /** Projects give a "from" price and size only, so they are tested on those. */
 export const projectMatches = (p: { price_from?: number | null; area_from?: number | null }, f: OfferFilter) =>

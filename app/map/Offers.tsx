@@ -1,10 +1,12 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { sb } from '@/lib/supabaseClient';
 import { ZONES, type ZoneKey } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
 import { PTYPES, adFeatures, type PType } from '@/lib/listing';
-import { cleanOffers, type HideReason } from '@/lib/cleanOffers';
+import type { HideReason } from '@/lib/cleanOffers';
+import { enrich, readFeed, type Feed } from '@/lib/offersFeed';
+import { refreshOffers } from '@/app/offers/actions';
 import OfferRules from './OfferRules';
 import SimilarDeals from './SimilarDeals';
 
@@ -15,12 +17,17 @@ export type Offer = {
   ptype?: PType | null; map_district_id?: number | null; loc_approx?: boolean; loc_kind?: 'pin' | 'street' | 'district' | 'manual' | null; source?: string | null; land_use?: string | null; seen_at?: string | null;
   /** set when matching ads (same type, price, area and spot) were folded into this one */
   repeats?: number;
+  /** price or area as typed in the ad, when the ad's own text corrects it or it cannot be right */
+  price_ad?: number | null; area_ad?: number | null; area_bad?: boolean | null; price_bad?: boolean; loc_sure?: boolean | null;
+  /** facts read from the ad text on the server, so lists do not need the text */
+  feat?: { w: number | null; f: string[]; s: number | null; c: boolean } | null; gz?: string | null; lite?: boolean;
 };
 
 /** Advertisers sometimes type the project's land area into a unit ad (e.g. a 9,582 m² "apartment" for SAR 548k).
  *  Such an area is shown with a warning and no SAR/m² is computed from it. */
-export function areaDoubt(o: Pick<Offer, 'ptype' | 'price_sar' | 'area_m2'>): boolean {
+export function areaDoubt(o: Pick<Offer, 'ptype' | 'price_sar' | 'area_m2' | 'area_bad' | 'source'>): boolean {
   if (!o.area_m2) return false;
+  if (o.source === 'aqar' || o.source === 'bayut') return !!o.area_bad; // checked on the server with the ad's text (lib/adCheck.ts)
   if (o.ptype === 'apartment' || o.ptype === 'floor') {
     if (o.area_m2 > 1000) return true;
     if (o.price_sar && o.price_sar / o.area_m2 < 800) return true;
@@ -29,46 +36,78 @@ export function areaDoubt(o: Pick<Offer, 'ptype' | 'price_sar' | 'area_m2'>): bo
   if (o.ptype === 'villa' && (o.area_m2 > 5000 || (o.price_sar && o.price_sar / o.area_m2 < 300))) return true;
   return false;
 }
-export const offerPpm = (o: Pick<Offer, 'ptype' | 'price_sar' | 'area_m2'>) => (o.price_sar && o.area_m2 && !areaDoubt(o) ? Math.round(o.price_sar / o.area_m2) : null);
+export const offerPpm = (o: Parameters<typeof areaDoubt>[0]) => (o.price_sar && o.area_m2 && !areaDoubt(o) ? Math.round(o.price_sar / o.area_m2) : null);
+
+/** An area to print: a figure that cannot be right is never shown as if it were. */
+export const areaText = (o: Offer, ar: boolean) => (!o.area_m2 ? '–' : areaDoubt(o) ? (ar ? 'غير مؤكدة' : 'unconfirmed') : n0(o.area_m2));
+/** Says when a figure comes from the ad's text, or why the typed one is not used. */
+export function figureNotes(o: Offer, ar: boolean): string[] {
+  const out: string[] = [];
+  if (o.area_ad && areaDoubt(o)) out.push(ar ? `كتب المعلن المساحة ${n0(o.area_ad)} م²، ولا تناسب السعر ونوع العقار (غالباً مساحة أرض المشروع)، فلا نستخدمها.` : `The advertiser typed ${n0(o.area_ad)} m², which does not fit the price and type (usually the project's land), so it is not used.`);
+  else if (o.area_ad) out.push(ar ? `المساحة ${n0(o.area_m2)} م² من نص الإعلان؛ خانة المساحة فيه تذكر ${n0(o.area_ad)} م².` : `Area ${n0(o.area_m2)} m² is from the ad's text; its area field says ${n0(o.area_ad)} m².`);
+  if (o.price_ad) out.push(ar ? `السعر ${n0(o.price_sar)} من نص الإعلان؛ خانة السعر فيه تذكر ${n0(o.price_ad)}.` : `Price ${n0(o.price_sar)} is from the ad's text; its price field says ${n0(o.price_ad)}.`);
+  return out;
+}
+
+type Store = { offers: Offer[]; hidden: Record<HideReason, number> | null; loaded: boolean; err: string };
+// kept while the app is open, so moving between the map and the lists does not load everything again
+let store: Store = { offers: [], hidden: null, loaded: false, err: '' };
+let loading: Promise<void> | null = null;
+const subs = new Set<(s: Store) => void>();
+const put = (s: Partial<Store>) => { store = { ...store, ...s }; subs.forEach((f) => f(store)); };
+
+/** The checked list (/api/offers) plus, read live, whatever the team added, pinned or closed. */
+async function loadOffers() {
+  try {
+    const [res, mine] = await Promise.all([fetch('/api/offers'), sb().from('offers').select('*').is('org_id', null).is('gone', null).or('source.is.null,loc_kind.eq.manual,status.eq.closed').limit(1000)]);
+    if (!res.ok) throw new Error(String(res.status));
+    const feed = (await new Response(res.body!.pipeThrough(new DecompressionStream('gzip'))).json()) as Feed;
+    const m = new Map(readFeed(feed).map((o) => [o.id, o]));
+    for (const o of (mine.data ?? []) as Offer[]) m.set(o.id, { ...enrich(o), repeats: m.get(o.id)?.repeats });
+    put({ offers: [...m.values()], hidden: feed.hidden, loaded: true, err: '' });
+  } catch (e) { put({ loaded: true, err: e instanceof Error ? e.message : String(e) }); }
+}
 
 /** Offers are open to everyone using the platform (internal use, no sign-in): rows with org_id null. */
 export function useOffers() {
-  const [offers, setOffers] = useState<Offer[]>([]);
-  const [err, setErr] = useState('');
-  const [loaded, setLoaded] = useState(false);
-  const [hidden, setHidden] = useState<Record<HideReason, number> | null>(null);
-  const load = useCallback(async () => {
-    // the API returns at most 1,000 rows per request, so read in pages
-    const all: Offer[] = []; setErr('');
-    const page = (from: number) => sb().from('offers').select('*').is('org_id', null).is('gone', null).order('created_at', { ascending: false }).order('id').range(from, from + 999);
-    // six pages at a time; rows are kept in order, and reading stops at the first short page
-    read: for (let from = 0; from < 60000; from += 6000) {
-      const got = await Promise.all([0, 1, 2, 3, 4, 5].map((i) => page(from + i * 1000)));
-      for (const { data, error } of got) {
-        if (error) { setErr(error.message); break read; }
-        all.push(...((data ?? []) as Offer[]));
-        if (!data || data.length < 1000) break read;
-      }
-      if (from === 0) setOffers((o) => (o.length ? o : cleanOffers(all).shown)); // show the newest ads at once, the rest follow
-    }
-    const c = cleanOffers(all);
-    setOffers(c.shown); setHidden(c.hidden);
-    setLoaded(true);
+  const [s, setS] = useState<Store>(store);
+  useEffect(() => {
+    subs.add(setS); setS(store);
+    if (!store.loaded || store.err) loading ??= loadOffers().finally(() => { loading = null; });
+    return () => { subs.delete(setS); };
   }, []);
-  useEffect(() => { load(); }, [load]);
+  const patch = (id: string, x: Partial<Offer>) => put({ offers: store.offers.map((o) => (o.id === id ? { ...o, ...x } : o)) });
   const add = async (o: Omit<Offer, 'id' | 'created_at' | 'status'>) => {
-    const { error } = await sb().from('offers').insert(o);
+    const { data, error } = await sb().from('offers').insert(o).select('*').single();
     if (error) return error.message;
-    await load(); return '';
+    put({ offers: [enrich(data as Offer), ...store.offers] }); void refreshOffers(); return '';
   };
-  const setStatus = async (id: string, status: 'open' | 'closed') => { await sb().from('offers').update({ status }).eq('id', id); await load(); };
+  const setStatus = async (id: string, status: 'open' | 'closed') => {
+    const { error } = await sb().from('offers').update({ status }).eq('id', id);
+    if (error) put({ err: error.message }); else { patch(id, { status }); void refreshOffers(); }
+  };
   /** Pin an offer by hand at the exact spot (kept through later imports). */
   const setLoc = async (id: string, lng: number, lat: number) => {
     const { error } = await sb().from('offers').update({ lng, lat, loc_kind: 'manual', loc_approx: false }).eq('id', id);
-    await load(); return error?.message ?? '';
+    if (!error) { patch(id, { lng, lat, loc_kind: 'manual', loc_approx: false }); void refreshOffers(); }
+    return error?.message ?? '';
   };
-  const remove = async (id: string) => { await sb().from('offers').delete().eq('id', id); await load(); };
-  return { offers, hidden, err, loaded, add, setStatus, setLoc, remove, reload: load };
+  const remove = async (id: string) => {
+    const { error } = await sb().from('offers').delete().eq('id', id);
+    if (error) put({ err: error.message }); else { put({ offers: store.offers.filter((o) => o.id !== id) }); void refreshOffers(); }
+  };
+  return { ...s, add, setStatus, setLoc, remove };
+}
+
+/** One offer with its ad text, read when its card opens. */
+function useFull(o: Offer): Offer {
+  const [x, setX] = useState<{ id: string; notes: string | null; contact: string | null } | null>(null);
+  useEffect(() => {
+    if (!o.lite) return; let live = true;
+    sb().from('offers').select('id,notes,contact').eq('id', o.id).single().then(({ data }) => { if (live && data) setX(data as { id: string; notes: string | null; contact: string | null }); });
+    return () => { live = false; };
+  }, [o.id, o.lite]);
+  return x?.id === o.id ? { ...o, notes: x.notes, contact: x.contact } : o;
 }
 
 export function OfferForm({ ar, at, district, districtId, init, onSave, onClose }: {
@@ -123,10 +162,11 @@ export function OfferForm({ ar, at, district, districtId, init, onSave, onClose 
   );
 }
 
-export function OfferCard({ o, ar, med, onClose, onStatus, onRemove, onCheck, onLocate }: {
+export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onCheck, onLocate }: {
   o: Offer; ar: boolean; med: number | null; onClose: () => void; onStatus: (s: 'open' | 'closed') => void; onRemove: () => void; onCheck: () => void; onLocate?: () => void;
 }) {
   const T = (a: string, e: string) => (ar ? a : e);
+  const o = useFull(base);
   const ppm = offerPpm(o);
   const diff = ppm && med ? (ppm / med - 1) * 100 : null;
   const z = ZONES.find((x) => x.k === o.zone);
@@ -137,10 +177,11 @@ export function OfferCard({ o, ar, med, onClose, onStatus, onRemove, onCheck, on
       <h3>{o.title}</h3>
       <div className="pgrid">
         <span><b>{o.price_sar ? (o.price_sar / 1e6).toFixed(2) : '–'}</b>{T('مليون ر.س', 'SAR m')}</span>
-        <span><b>{o.area_m2 ? n0(o.area_m2) : '–'}</b>{T('م²', 'm²')}{areaDoubt(o) ? <em className="down" style={{ display: 'block', fontStyle: 'normal', fontSize: 11 }}>{T('مساحة غير منطقية في الإعلان', 'Implausible area in the ad')}</em> : null}</span>
+        <span><b style={areaDoubt(o) ? { fontSize: 13 } : undefined}>{areaText(o, ar)}</b>{areaDoubt(o) ? T('المساحة', 'area') : T('م²', 'm²')}</span>
         <span><b>{ppm ? n0(ppm) : '–'}</b>{T('ر.س/م²', 'SAR/m²')}</span>
         <span><b dir="ltr">{diff == null ? '–' : `${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`}</b>{T('عن وسيط الحي', 'vs district median')}</span>
       </div>
+      {figureNotes(o, ar).map((x) => <p key={x} className="note">{x}</p>)}
       {diff != null && <p className="note">{T(`وسيط سعر المتر لصفقات الحي المسجلة ${n0(med)} ر.س/م² (كل الأنواع، صكوك وزارة العدل).`, `District median for recorded deals is ${n0(med)} SAR/m² (all types, MoJ deeds).`)}</p>}
       <SimilarDeals o={o} ar={ar} />
       <OfferFacts o={o} ar={ar} />
@@ -194,8 +235,9 @@ export function OfferFacts({ o, ar }: { o: Offer; ar: boolean }) {
 
 /** Short one-line facts for lists: street · facade · corner. */
 export function factsLine(o: Offer, ar: boolean): string {
-  const f = adFeatures(`${o.title ?? ''}\n${o.notes ?? ''}`);
-  const w = o.street_w ? Number(o.street_w) : f.widths[0];
+  const a = o.feat ? null : adFeatures(`${o.title ?? ''}\n${o.notes ?? ''}`);
+  const f = a ? { facade: a.facade, streets: a.streets, corner: a.corner, w: a.widths[0] ?? null } : { facade: o.feat!.f, streets: o.feat!.s, corner: o.feat!.c, w: o.feat!.w };
+  const w = o.street_w ? Number(o.street_w) : f.w;
   return [w ? (ar ? `شارع ${w} م` : `${w} m street`) : '', f.facade.length ? (ar ? `واجهة ${f.facade.join(' و ')}` : `${f.facade.length} facade`) : '',
     f.streets && f.streets > 1 ? (ar ? (f.streets === 2 ? 'شارعين' : `${f.streets} شوارع`) : `${f.streets} streets`) : '', f.corner ? (ar ? 'زاوية' : 'corner') : ''].filter(Boolean).join(' · ');
 }
@@ -208,6 +250,7 @@ export function locKind(o: Offer): 'pin' | 'street' | 'district' | 'manual' {
 }
 export function locNote(o: Offer, ar: boolean): string {
   const k = locKind(o);
+  if (k === 'pin' && o.loc_sure) return ar ? 'الموقع: أكده المعلن في الإعلان (علامة "موقع دقيق" في عقار)' : 'Location: confirmed by the advertiser (Aqar\'s "exact location" mark)';
   if (k === 'pin') return ar ? 'الموقع: النقطة التي حددها المعلن في الإعلان' : 'Location: the pin the advertiser set in the ad';
   if (k === 'street') return ar ? 'الموقع: على الشارع المذكور في الإعلان داخل الحي (موقع القطعة على الشارع غير معلن)' : 'Location: on the street the ad names, inside the district (plot position on the street not given)';
   if (k === 'district') return ar ? 'الموقع: لا توجد نقطة مؤكدة في الإعلان، لذلك لا يظهر على الخريطة' : 'Location: the ad has no confirmed pin, so it is not shown on the map';
