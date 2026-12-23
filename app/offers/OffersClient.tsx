@@ -33,12 +33,19 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
   const [shown, setShown] = useState(100);
   useEffect(() => { setShown(100); }, [f]);
   // words inside the ad text are looked up in the database, so the page does not carry 16,000 texts
+  const [textErr, setTextErr] = useState(false);
   const [hits, setHits] = useState<{ q: string; ids: Set<string> } | null>(null);
   const tq = f.text.trim();
   useEffect(() => {
-    if (tq.length < 2) { setHits(null); return; }
+    setTextErr(false);
+    if (tq.length < 2 || /^(https?:\/\/\S+|\d{7,})$/.test(tq)) { setHits(null); return; }
     let live = true;
-    const t = setTimeout(async () => { const { data } = await sb().rpc('search_offers', { q: tq }); if (live) setHits({ q: tq, ids: new Set((data as string[] | null) ?? []) }); }, 300);
+    const t = setTimeout(async () => {
+      let r = await sb().rpc('search_offers', { q: tq });
+      if (r.error && live) r = await sb().rpc('search_offers', { q: tq });
+      if (!live) return;
+      setTextErr(!!r.error); setHits({ q: tq, ids: new Set((r.data as string[] | null) ?? []) });
+    }, 300);
     return () => { live = false; clearTimeout(t); };
   }, [tq]);
   const df = useDeferredValue(f); // typing stays instant while the list catches up
@@ -154,6 +161,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
 
       <section className="card">
         <h2>{T(`النتائج: ${n0(rows.length)} من ${n0(total)} عرض`, `Results: ${n0(rows.length)} of ${n0(total)} offers`)}</h2>
+        {textErr && <p className="note err">{T('تعذّر البحث داخل نص الإعلانات الآن، فالنتائج من العناوين وأسماء الأحياء فقط. أعد كتابة الكلمة للمحاولة.', 'The ad texts could not be searched just now, so these results come from titles and districts only. Type the word again to retry.')}</p>}
         {off.err && <p className="note err">{off.err}</p>}
         {off.hidden && (() => { const h = off.hidden, bad = h.sold + h.rent + h.other_city + h.bad_price + h.broker; return h.duplicate + bad > 0 ? (
           <p className="note">{T(`استُبعد ${n0(h.duplicate)} إعلاناً مكرراً (النوع والسعر والمساحة والموقع نفسها)، و${n0(bad)} إعلاناً غير صالح: ${n0(h.sold)} مباع، ${n0(h.rent)} عنوانه للإيجار، ${n0(h.bad_price)} بسعر مستحيل، ${n0(h.broker)} طلب تسويق للوسطاء فقط، ${n0(h.other_city)} خارج جدة.`,
