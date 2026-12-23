@@ -12,9 +12,10 @@ export function drawTag({ text, bg, fg, more = 0, sel = false }: TagLook, ar: bo
   const font = `600 13px ${FONT}`;
   x.font = font;
   const w = Math.max(30, Math.ceil(x.measureText(text).width) + PAD * 2);
-  c.width = (w + M * 2) * PR; c.height = (H + TIP + M + 2) * PR;
+  c.width = (w + M * 2) * PR; const T = more > 0 ? 14 : M; // room above for the count, so it never covers the price
+  c.height = (H + TIP + T + 2) * PR;
   x = c.getContext('2d')!; x.scale(PR, PR);
-  const l = M, t = M, r = M + w, b = M + H, m = M + w / 2, q = 6;
+  const l = M, t = T, r = M + w, b = T + H, m = M + w / 2, q = 6;
   x.beginPath();
   x.moveTo(l + q, t); x.arcTo(r, t, r, b, q); x.arcTo(r, b, l, b, q);
   x.lineTo(m + 6, b); x.lineTo(m, b + TIP); x.lineTo(m - 6, b);
@@ -30,9 +31,9 @@ export function drawTag({ text, bg, fg, more = 0, sel = false }: TagLook, ar: bo
     const s = `+${more.toLocaleString('en-US')}`;
     x.font = `600 10px ${FONT}`;
     const bw = Math.max(15, x.measureText(s).width + 7);
-    x.beginPath(); x.roundRect(Math.min(r - 9, c.width / PR - bw - .5), 3, bw, 15, 7.5);
+    x.beginPath(); x.roundRect(r - bw + 1, 1, bw, 15, 7.5);
     x.fillStyle = '#0B140F'; x.fill(); x.lineWidth = 1; x.strokeStyle = '#FFFFFF'; x.stroke();
-    x.fillStyle = '#FFFFFF'; x.direction = 'ltr'; x.fillText(s, Math.min(r - 9, c.width / PR - bw - .5) + bw / 2, 11);
+    x.fillStyle = '#FFFFFF'; x.direction = 'ltr'; x.fillText(s, r - bw + 1 + bw / 2, 9);
   }
   return x.getImageData(0, 0, c.width, c.height);
 }

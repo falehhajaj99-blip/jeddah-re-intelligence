@@ -596,7 +596,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       const k = `${o.lng!.toFixed(5)},${o.lat!.toFixed(5)}`; const g = spots.get(k); if (g) g.push(o); else spots.set(k, [o]);
     }
     const groups = [...spots.values()].map((g) => ({ g, top: g.reduce((a, b) => ((b.price_sar || Infinity) < (a.price_sar || Infinity) ? b : a)) }));
-    const lv = tagLevels(groups.map(({ top }) => ({ lng: top.lng!, lat: top.lat! })), TAG_ZOOMS, (z) => (z >= TYPE_ZOOM ? [134, 54] : [88, 42]),
+    const lv = tagLevels(groups.map(({ top }) => ({ lng: top.lng!, lat: top.lat! })), TAG_ZOOMS, (z) => (z >= TYPE_ZOOM ? [134, 58] : [88, 50]),
       projShown.filter((p) => p.lng != null && p.lat != null).map((p) => ({ lng: p.lng!, lat: p.lat! })));
     levels.current = { g: groups.map(({ g }) => g.map((x) => x.id)), lv };
     // how many ads each tag speaks for at each zoom, itself included

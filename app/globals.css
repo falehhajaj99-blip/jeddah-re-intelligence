@@ -754,3 +754,9 @@ h1{background:linear-gradient(90deg,var(--sand) 30%,var(--gold));-webkit-backgro
 .ofsum b{font-size:13.5px}.ofsum span{color:var(--gm)}
 .ofsum i{font-style:normal;font-weight:600;font-size:10.5px;background:#0B140F;color:#fff;border:1px solid #fff;border-radius:8px;padding:0 5px;direction:ltr;unicode-bidi:isolate;display:inline-block}
 @media (max-width:899px){.ofsum{bottom:44px;left:10px;padding:7px 11px}.ofsum span{display:none}.ofbar{margin-inline:-10px;padding-inline:10px}}
+@media (min-width:900px){
+  .ofbar{flex-wrap:wrap;overflow:visible}
+  .ofbar button{height:36px;padding:0 11px;font-size:13px}
+  .offmode .mrow{flex-wrap:nowrap}
+  .offmode .msearch{min-width:0;flex:1 1 160px}
+}
