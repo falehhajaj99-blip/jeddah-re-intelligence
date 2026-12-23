@@ -6,12 +6,13 @@ import { useOffers, factsLine, locKind, offerPpm, areaDoubt, type Offer } from '
 import { ZONES } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
 import Src from '@/components/Src';
+import { findDistricts, normDistrict, titleNames } from '@/lib/districtName';
 import PasteOffer from './PasteOffer';
 import { rulesLine } from '@/app/map/OfferRules';
 import { PTYPES } from '@/lib/listing';
 
 type D = { id: number; ar: string; en: string; med: number | null; cx: number | null; cy: number | null };
-const norm = (s: string) => s.toLowerCase().replace(/[\s\-'’ـ]+/g, '').replace(/^(al|ال)/, '');
+const fold = (s: string) => s.toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
 const num = (s: string) => { const v = Number(s.replace(/[,،\s]/g, '')); return s.trim() && v >= 0 ? v : null; };
 
 export default function OffersClient({ ar, districts, per }: { ar: boolean; districts: D[]; per: string }) {
@@ -19,6 +20,13 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
   const off = useOffers();
   const byId = useMemo(() => new Map(districts.map((d) => [d.id, d])), [districts]);
   const dn = (id: number | null) => { const d = id ? byId.get(id) : null; return d ? (ar ? d.ar : d.en) : T('غير محدد', 'Not set'); };
+  const mapMed = (o: Offer) => (o.map_district_id ? byId.get(o.map_district_id)?.med ?? null : null);
+  // suggestions: districts that have ads, with how many
+  const sugg = useMemo(() => {
+    const n = new Map<number, number>();
+    for (const o of off.offers) { const id = o.map_district_id ?? o.district_id; if (id) n.set(id, (n.get(id) ?? 0) + 1); }
+    return districts.filter((d) => n.has(d.id)).map((d) => ({ d, n: n.get(d.id)! })).sort((a, b) => b.n - a.n);
+  }, [off.offers, districts]);
   const [f, setF] = useState({ text: '', kind: '', status: 'open', ptype: '', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((o) => ({ ...o, [k]: e.target.value }));
   const [shown, setShown] = useState(200);
@@ -30,7 +38,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
   }, [byId, ar]);
   const reset = () => setF({ text: '', kind: '', status: 'open', ptype: '', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
 
-  const rows = useMemo(() => {
+  const { rows, inDistrict } = useMemo(() => {
     const ppm = (o: Offer) => offerPpm(o);
     const inR = (v: number | null, lo: string, hi: string) => {
       const a = num(lo), b = num(hi);
@@ -38,23 +46,28 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
       if (v == null) return false;
       return (a == null || v >= a) && (b == null || v <= b);
     };
-    const tq = norm(f.text), dq = norm(f.district);
-    const out = off.offers.filter((o) => {
+    const words = fold(f.text).split(/\s+/).filter(Boolean), dq = normDistrict(f.district);
+    const dIds = new Set(findDistricts(f.district, districts).map((d) => d.id));
+    const pass = (o: Offer) => {
       if (f.kind && o.kind !== f.kind) return false;
       if (f.status && o.status !== f.status) return false;
       if (f.zone && o.zone !== f.zone) return false;
       if (f.ptype && o.ptype !== f.ptype) return false;
-      if (dq) { const d = o.district_id ? byId.get(o.district_id) : null; if (!d || !(norm(d.ar).includes(dq) || norm(d.en).includes(dq))) return false; }
-      if (tq && !norm(`${o.title} ${o.notes ?? ''} ${o.contact ?? ''}`).includes(tq)) return false;
+      // every word must appear in the ad or its district name, in any order
+      if (words.length) { const d = o.district_id ? byId.get(o.district_id) : null, t = fold(`${o.title} ${o.notes ?? ''} ${o.contact ?? ''} ${d ? `${d.ar} ${d.en}` : ''}`); if (!words.every((w) => t.includes(w))) return false; }
       return inR(o.price_sar, f.pmin, f.pmax) && inR(o.area_m2, f.amin, f.amax) && inR(ppm(o), f.smin, f.smax);
-    });
+    };
+    // the district the ad names, the one its pin stands in on the map, or the one in its title
+    const inDist = (o: Offer) => !dq || (o.district_id != null && dIds.has(o.district_id)) || (o.map_district_id != null && dIds.has(o.map_district_id)) || titleNames(o.title, f.district);
+    const here = off.offers.filter(inDist);
+    const out = here.filter(pass);
     const key: Record<string, (o: Offer) => number> = {
       new: (o) => -Date.parse(o.created_at), pa: (o) => o.price_sar ?? Infinity, pd: (o) => -(o.price_sar ?? -Infinity),
       sa: (o) => ppm(o) ?? Infinity, aa: (o) => -(o.area_m2 ?? -Infinity),
-      vs: (o) => { const m = o.district_id ? byId.get(o.district_id)?.med : null; const p = ppm(o); return p && m ? p / m : Infinity; },
+      vs: (o) => { const m = o.district_id ? byId.get(o.district_id)?.med ?? mapMed(o) : mapMed(o); const p = ppm(o); return p && m ? p / m : Infinity; },
     };
-    return [...out].sort((a, b) => key[f.sort](a) - key[f.sort](b));
-  }, [off.offers, f, byId]);
+    return { rows: [...out].sort((a, b) => key[f.sort](a) - key[f.sort](b)), inDistrict: dq ? here.length : 0 };
+  }, [off.offers, f, byId, districts]);
 
   const total = off.offers.length;
   return (
@@ -64,12 +77,12 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
         <div className="fgrid main">
           <div className="ffield fwide">
             <span className="flab">{T('بحث', 'Search')}</span>
-            <input value={f.text} onChange={set('text')} placeholder={T('العنوان أو الملاحظات أو اسم الوسيط', 'Title, notes or broker')} />
+            <input value={f.text} onChange={set('text')} placeholder={T('كلمة من الإعلان أو اسم الحي', 'A word from the ad, or a district')} />
           </div>
           <div className="ffield">
             <span className="flab">{T('الحي', 'District')}</span>
             <input value={f.district} onChange={set('district')} list="offer-districts" placeholder={T('مثال: الروضة', 'e.g. Al Rawdah')} />
-            <datalist id="offer-districts">{districts.map((d) => <option key={d.id} value={ar ? d.ar : d.en} />)}</datalist>
+            <datalist id="offer-districts">{sugg.map(({ d, n }) => <option key={d.id} value={ar ? d.ar : d.en}>{T(`${n0(n)} عرض`, `${n0(n)} offers`)}</option>)}</datalist>
           </div>
           <div className="ffield">
             <span className="flab">{T('نوع العرض', 'Offer type')}</span>
@@ -137,7 +150,15 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
               <p>{T('لا توجد عروض بعد. أضف أول عرض من الخريطة: اضغط "عرض +" ثم موقع الأرض، أو من نافذة "فحص قطعة".', 'No offers yet. Add the first one on the map: press "Offer +" then tap the plot, or from the "Plot check" panel.')}</p>
               <Link className="btn" href="/map">{T('افتح الخريطة', 'Open the map')}</Link>
             </div>
-          ) : rows.length === 0 ? <p className="muted">{T('لا توجد عروض تطابق الفلاتر.', 'No offers match these filters.')}</p>
+          ) : rows.length === 0 ? (!off.loaded ? <p className="muted">{T('جارٍ البحث في بقية العروض…', 'Searching the remaining offers…')}</p> : (
+            <div className="warnbox" style={{ padding: 14 }}>
+              <p>{f.district && inDistrict > 0
+                ? T(`لا نتيجة بهذه الفلاتر، لكن في ${f.district} ${n0(inDistrict)} عرض.`, `Nothing matches these filters, but ${f.district} has ${n0(inDistrict)} offers.`)
+                : f.district ? T(`لا توجد عروض في "${f.district}". تأكد من الاسم أو اختر من القائمة المقترحة.`, `No offers in "${f.district}". Check the name or pick one from the suggestions.`)
+                : T('لا توجد عروض تطابق الفلاتر.', 'No offers match these filters.')}</p>
+              <button type="button" className="btn" onClick={() => { const d = inDistrict > 0 ? f.district : ''; reset(); setF((o) => ({ ...o, district: d })); }}>{f.district && inDistrict > 0 ? T('اعرض كل عروض الحي', 'Show all offers there') : T('مسح الفلاتر', 'Clear filters')}</button>
+            </div>
+          ))
           : (
             <div className="scroll">
               <table className="t offers">
@@ -148,7 +169,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                 </tr></thead>
                 <tbody>{rows.slice(0, shown).map((o) => {
                   const ppm = offerPpm(o);
-                  const med = o.district_id ? byId.get(o.district_id)?.med ?? null : null;
+                  const med = (o.district_id ? byId.get(o.district_id)?.med : null) ?? mapMed(o);
                   const diff = ppm && med ? (ppm / med - 1) * 100 : null;
                   const z = ZONES.find((x) => x.k === o.zone);
                   return (

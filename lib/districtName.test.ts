@@ -1,0 +1,17 @@
+import { normDistrict, findDistricts, titleNames } from './districtName';
+let bad = 0;
+const eq = (name: string, a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) { bad++; console.log('FAIL', name, a, '!=', b); } };
+const D = [{ id: 1, ar: 'الروضة', en: 'Al Rawdah' }, { id: 2, ar: 'أبحر الشمالية', en: 'Obhur North' }, { id: 3, ar: 'أبحر الجنوبية', en: 'Obhur South' }, { id: 4, ar: 'حي الامير عبدالمجيد', en: 'Prince Abdul Majeed' }, { id: 5, ar: 'بني مالك', en: 'Bani Malik' }, { id: 6, ar: 'الصفا', en: 'As Safa' }];
+const ids = (q: string) => findDistricts(q, D).map((d) => d.id);
+  for (const q of ['الروضة', 'الروضه', 'حي الروضة', 'روضة', ' الرَّوضة ', 'Al Rawdah', 'al-rawda', 'rawdah']) eq(String(q), ids(q), [1]);
+  for (const q of ['ابحر الشمالية', 'أبحر الشماليه', 'حي ابحر الشمالية']) eq(String(q), ids(q), [2]);
+  eq(String('ابحر'), ids('ابحر'), [2, 3]);
+  eq(String('الأمير عبد المجيد'), ids('الأمير عبد المجيد'), [4]);
+  eq(String('بنى مالك'), ids('بنى مالك'), [5]);
+  eq(String('الصفاء'), ids('الصفاء'), [6]);
+  eq(String(''), ids(''), []);
+  eq('title', titleNames('شقة للبيع في حي أم سدرة، مدينة جدة', 'ام سدره'), true);
+  eq('title', !titleNames('شقة للبيع في حي الصفا، مدينة جدة', 'الروضة'), true);
+  eq('title', normDistrict('الروضة') === normDistrict('حي الروضه'), true);
+console.log(bad ? `${bad} failed` : 'district names ok');
+process.exit(bad ? 1 : 0);

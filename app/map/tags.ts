@@ -1,12 +1,12 @@
 /** Price tags for the offers map: a coloured label whose tip stands on the ad's own spot.
  *  Drawn on a canvas so it uses the site's own Arabic font. */
-export type TagLook = { text: string; bg: string; fg: string; n?: number; sel?: boolean };
+export type TagLook = { text: string; bg: string; fg: string; more?: number; sel?: boolean };
 
 const FONT = `'IBM Plex Sans Arabic','IBM Plex Sans',system-ui,sans-serif`;
 const PR = 2; // drawn at double density so it stays sharp
-const H = 24, TIP = 6, PAD = 8, M = 7; // tag height, tip height, side padding, margin for shadow and count
+const H = 24, TIP = 6, PAD = 8, M = 11; // tag height, tip height, side padding, margin for shadow and count
 
-export function drawTag({ text, bg, fg, n = 1, sel = false }: TagLook, ar: boolean): ImageData {
+export function drawTag({ text, bg, fg, more = 0, sel = false }: TagLook, ar: boolean): ImageData {
   const c = document.createElement('canvas');
   let x = c.getContext('2d')!;
   const font = `600 13px ${FONT}`;
@@ -26,13 +26,13 @@ export function drawTag({ text, bg, fg, n = 1, sel = false }: TagLook, ar: boole
   x.strokeStyle = sel ? '#0B140F' : fg === '#FFFFFF' ? 'rgba(255,255,255,.9)' : 'rgba(11,20,15,.55)'; x.stroke();
   x.font = font; x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = ar ? 'rtl' : 'ltr';
   x.fillText(text, m, t + H / 2 + 1);
-  if (n > 1) { // several ads on the very same spot
-    const s = n > 99 ? '99+' : String(n);
+  if (more > 0) { // other ads this tag speaks for: same spot or close by
+    const s = `+${more.toLocaleString('en-US')}`;
     x.font = `600 10px ${FONT}`;
     const bw = Math.max(15, x.measureText(s).width + 7);
-    x.beginPath(); x.roundRect(Math.min(r - 6, c.width / PR - bw - .5), 0.5, bw, 14.5, 7.25);
+    x.beginPath(); x.roundRect(Math.min(r - 9, c.width / PR - bw - .5), 3, bw, 15, 7.5);
     x.fillStyle = '#0B140F'; x.fill(); x.lineWidth = 1; x.strokeStyle = '#FFFFFF'; x.stroke();
-    x.fillStyle = '#FFFFFF'; x.direction = 'ltr'; x.fillText(s, Math.min(r - 6, c.width / PR - bw - .5) + bw / 2, 8.25);
+    x.fillStyle = '#FFFFFF'; x.direction = 'ltr'; x.fillText(s, Math.min(r - 9, c.width / PR - bw - .5) + bw / 2, 11);
   }
   return x.getImageData(0, 0, c.width, c.height);
 }
@@ -40,24 +40,45 @@ export const TAG_RATIO = PR;
 /** Pixels between the image's bottom edge and the tip, so the tip stands exactly on the spot. */
 export const TAG_TIP_GAP = 2;
 
-/** The lowest zoom at which each spot shows its tag without crowding the ones already there (the map hides any rest that touch).
- *  Earlier items win, so pass them in order of importance. */
-export function tagZooms(pts: { lng: number; lat: number }[], zooms: number[], wide: (z: number) => number, tall = 36): number[] {
-  const out = pts.map(() => zooms[zooms.length - 1] + 1);
-  const mx = pts.map((p) => (p.lng + 180) / 360);
-  const my = pts.map((p) => { const s = Math.sin((p.lat * Math.PI) / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); });
+export type TagLevels = {
+  /** lowest zoom at which each spot has its own tag */
+  mz: number[];
+  /** per zoom: the spot whose tag stands for this one (itself when it is shown) */
+  owner: Map<number, Int32Array>;
+};
+/** Decides which spots get a price tag at each zoom so tags never crowd, and which tag speaks for the rest,
+ *  so no ad silently disappears. Earlier spots win. `fixed` are places (projects) the tags should also stay clear of. */
+export function tagLevels(pts: { lng: number; lat: number }[], zooms: number[], size: (z: number) => [number, number], fixed: { lng: number; lat: number }[] = []): TagLevels {
+  const X = (p: { lng: number }) => (p.lng + 180) / 360;
+  const Y = (p: { lat: number }) => { const s = Math.sin((p.lat * Math.PI) / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };
+  const mx = pts.map(X), my = pts.map(Y), fx = fixed.map(X), fy = fixed.map(Y);
+  const mz = pts.map(() => zooms[zooms.length - 1] + 1);
+  const owner = new Map<number, Int32Array>();
   for (const z of zooms) {
-    const px = 512 * 2 ** z, W = wide(z);
+    const px = 512 * 2 ** z, [W, H] = size(z);
     const cells = new Map<string, number[]>();
-    const put = (i: number) => { const k = `${Math.floor((mx[i] * px) / W)},${Math.floor((my[i] * px) / tall)}`; const a = cells.get(k); if (a) a.push(i); else cells.set(k, [i]); };
-    pts.forEach((_, i) => { if (out[i] < z) put(i); });
+    const put = (i: number) => { const k = `${Math.floor((mx[i] * px) / W)},${Math.floor((my[i] * px) / H)}`; const a = cells.get(k); if (a) a.push(i); else cells.set(k, [i]); };
+    const near = (i: number, r: number, hit: (j: number, dx: number, dy: number) => boolean) => {
+      const cx = Math.floor((mx[i] * px) / W), cy = Math.floor((my[i] * px) / H);
+      for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) for (const j of cells.get(`${cx + a},${cy + b}`) ?? [])
+        if (hit(j, Math.abs(mx[i] - mx[j]) * px, Math.abs(my[i] - my[j]) * px)) return true;
+      return false;
+    };
+    pts.forEach((_, i) => { if (mz[i] < z) put(i); });
     pts.forEach((_, i) => {
-      if (out[i] <= z) return;
-      const cx = Math.floor((mx[i] * px) / W), cy = Math.floor((my[i] * px) / tall);
-      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of cells.get(`${cx + a},${cy + b}`) ?? [])
-        if (Math.abs(mx[i] - mx[j]) * px < W && Math.abs(my[i] - my[j]) * px < tall) return;
-      out[i] = z; put(i);
+      if (mz[i] <= z || near(i, 1, (_j, dx, dy) => dx < W && dy < H)) return;
+      if (fixed.some((_f, k) => Math.abs(mx[i] - fx[k]) * px < W && Math.abs(my[i] - fy[k]) * px < H)) return;
+      mz[i] = z; put(i);
     });
+    const own = new Int32Array(pts.length);
+    pts.forEach((_, i) => {
+      if (mz[i] <= z) { own[i] = i; return; }
+      let best = -1, d = Infinity;
+      near(i, 2, (j, dx, dy) => { const e = dx * dx + dy * dy; if (e < d) { d = e; best = j; } return false; });
+      if (best < 0) { mz[i] = z; put(i); best = i; } // only a project stood in the way: show it anyway
+      own[i] = best;
+    });
+    owner.set(z, own);
   }
-  return out;
+  return { mz, owner };
 }

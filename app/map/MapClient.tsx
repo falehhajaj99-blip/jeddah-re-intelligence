@@ -7,9 +7,11 @@ import Src from '@/components/Src';
 import PlotPanel, { type PlotPick } from './PlotPanel';
 import { useOffers, OfferForm, OfferCard, factsLine, locKind, offerPpm } from './Offers';
 import { rulesLine } from './OfferRules';
-import { drawTag, tagZooms, TAG_RATIO, TAG_TIP_GAP } from './tags';
+import { drawTag, tagLevels, TAG_RATIO, TAG_TIP_GAP, type TagLevels } from './tags';
 import { streetLayers, STREET_IDS } from './street';
+import OfferFilters, { NO_FILTER, matchesFilter, projectMatches, type OfferFilter } from './OfferFilters';
 import { useProjects, ProjectCard } from './Projects';
+import { findDistricts } from '@/lib/districtName';
 import { streetHints, polygonArea, type ZoneKey } from '@/lib/zoning';
 import type { Map as MLMap, MapMouseEvent, Marker } from 'maplibre-gl';
 
@@ -140,23 +142,24 @@ function MixWidget({ mix, ar, P }: { mix: MixRow[]; ar: boolean; P: string }) {
 }
 
 /** offer tag colours by property type (Saudi palette only); f = text colour on the tag */
-const OTYPES: { k: string; c: string; f: string; ar: string; en: string }[] = [
-  { k: 'apartment', c: '#FBF6EA', f: '#14241A', ar: 'شقة', en: 'Apartment' }, { k: 'land', c: '#D4AF61', f: '#14241A', ar: 'أرض', en: 'Land' },
-  { k: 'villa', c: '#1E8A4C', f: '#FFFFFF', ar: 'فيلا', en: 'Villa' }, { k: 'building', c: '#7A4524', f: '#FFFFFF', ar: 'عمارة', en: 'Building' },
-  { k: 'floor', c: '#A9D8B4', f: '#14241A', ar: 'دور', en: 'Floor' }, { k: 'commercial', c: '#C9523A', f: '#FFFFFF', ar: 'تجاري', en: 'Commercial' },
-  { k: 'other', c: '#5F6A5C', f: '#FFFFFF', ar: 'أخرى', en: 'Other' },
+const OTYPES: { k: string; c: string; f: string; ar: string; en: string; ars: string; ens: string }[] = [
+  { k: 'apartment', c: '#FBF6EA', f: '#14241A', ar: 'شقة', en: 'Apartment', ars: 'شقق', ens: 'Apartments' }, { k: 'land', c: '#D4AF61', f: '#14241A', ar: 'أرض', en: 'Land', ars: 'أراضي', ens: 'Land' },
+  { k: 'villa', c: '#1E8A4C', f: '#FFFFFF', ar: 'فيلا', en: 'Villa', ars: 'فلل', ens: 'Villas' }, { k: 'building', c: '#7A4524', f: '#FFFFFF', ar: 'عمارة', en: 'Building', ars: 'عمائر', ens: 'Buildings' },
+  { k: 'floor', c: '#A9D8B4', f: '#14241A', ar: 'دور', en: 'Floor', ars: 'أدوار', ens: 'Floors' }, { k: 'commercial', c: '#C9523A', f: '#FFFFFF', ar: 'تجاري', en: 'Commercial', ars: 'تجاري', ens: 'Commercial' },
+  { k: 'other', c: '#5F6A5C', f: '#FFFFFF', ar: 'أخرى', en: 'Other', ars: 'أخرى', ens: 'Other' },
 ];
 const otype = (p: string | null | undefined) => (p && OTYPES.some((t) => t.k === p) ? p : 'other');
 const priceShort = (v: number | null, ar: boolean) => (!v ? '' : v >= 1e6 ? `${(v / 1e6).toFixed(v >= 1e7 ? 1 : 2).replace(/\.?0+$/, '')}${ar ? ' مليون' : 'M'}` : `${Math.round(v / 1e3)}${ar ? ' ألف' : 'K'}`);
-/** the map image name of an ad's tag: tag | type | ads on the spot | selected | text */
+/** the map image name of an ad's tag: tag | type | other ads it speaks for | selected | text */
 const tagId = (o: { ptype?: string | null; price_sar: number | null }, ar: boolean, n: number, long: boolean, on = false) => {
   const t = OTYPES.find((x) => x.k === otype(o.ptype))!; const pr = priceShort(o.price_sar, ar); const nm = ar ? t.ar : t.en;
   return ['tag', t.k, n, on ? 1 : 0, pr ? (long ? `${nm} ${pr}` : pr) : nm].join('|');
 };
 const SHOW_DISTRICT_BADGES = false;
-const TAG_ZOOMS = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
+const TAG_ZOOMS = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+const tagZoom = (z: number) => Math.max(TAG_ZOOMS[0], Math.min(TAG_ZOOMS[TAG_ZOOMS.length - 1], Math.floor(z)));
 const TYPE_ZOOM = 14; // from here the tag also names the property type
-const OFF_LAYERS = ['offd', 'offdn', 'offp', 'offt', 'offs'];
+const OFF_LAYERS = ['offd', 'offdn', 'offt', 'offs'];
 
 export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [], via }: { fc: DistrictFC; ar: boolean; cur: string; prev: string; q8?: QPoint[]; mix?: MixRow[]; via?: string }) {
   const box = useRef<HTMLDivElement>(null);
@@ -177,7 +180,8 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const [showPins, setShowPins] = useState(true);
   const [tilt, setTilt] = useState(true);
   const [orbit, setOrbit] = useState(false);
-  const [offTypes, setOffTypes] = useState<string[]>(OTYPES.map((t) => t.k));
+  const [flt, setFlt] = useState<OfferFilter>(NO_FILTER);
+  const levels = useRef<{ g: string[][]; lv: TagLevels } | null>(null);
   const [wid, setWid] = useState(false);
   const [deals, setDeals] = useState<{ ref: string; deal_date: string; property_class: string; area_m2: number; price_sar: number; price_per_m2: number | null; is_valid_for_pricing: boolean }[] | null>(null);
   const [sel, setSel] = useState<number | null>(null);
@@ -198,12 +202,13 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const [offSel, setOffSel] = useState<string | null>(null);
   const projects = useProjects();
   const [projSel, setProjSel] = useState<number | null>(null);
-  const [showProj, setShowProj] = useState(true);
   const [showOffers, setShowOffers] = useState(false);
   const [distOff, setDistOff0] = useState<number | null>(null);
   const [spot, setSpot] = useState<string[] | null>(null); // several ads on one spot, opened as a list
   const setDistOff = (v: number | null) => { setDistOff0(v); setSpot(null); };
   const off = useOffers();
+  const passes = (o: Parameters<typeof offerPpm>[0]) => matchesFilter(o, otype(o.ptype), flt);
+  const projShown = useMemo(() => projects.filter((p) => projectMatches(p, flt)), [projects, flt]);
   const offRef = useRef(off); offRef.current = off;
   const offModeRef = useRef(false);
   const pickMarker = useRef<Marker | null>(null);
@@ -311,7 +316,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       map.on('mousemove', 'ext', (e: MapMouseEvent & { features?: { id?: string | number; properties: unknown }[] }) => onMove(e));
       const leave = () => { if (hoverId.current != null) map.setFeatureState({ source: 'd', id: hoverId.current }, { hover: false }); hoverId.current = null; setTip(null); map.getCanvas().style.cursor = ''; };
       map.on('mouseleave', 'fill', leave); map.on('mouseleave', 'ext', leave);
-      const click = (e: MapMouseEvent & { features?: { id?: string | number }[] }) => { if (toolRef.current !== 'none' || drawingRef.current) return; if (map.getLayer('offp') && map.queryRenderedFeatures(e.point, { layers: ['offp', 'offt', 'offd', ...(map.getLayer('projp') ? ['projp', 'projl'] : [])] }).length) return; const id = Number(e.features?.[0]?.id); if (!id) return; if (offModeRef.current) { setDistOff(id); setOffSel(null); } else setSel(id); };
+      const click = (e: MapMouseEvent & { features?: { id?: string | number }[] }) => { if (toolRef.current !== 'none' || drawingRef.current) return; if (map.getLayer('offt') && map.queryRenderedFeatures(e.point, { layers: ['offt', 'offd', ...(map.getLayer('projp') ? ['projp', 'projl'] : [])] }).length) return; const id = Number(e.features?.[0]?.id); if (!id) return; if (offModeRef.current) { setDistOff(id); setOffSel(null); } else setSel(id); };
       map.on('click', 'fill', click); map.on('click', 'ext', click);
       // plot check / add offer: any spot on the map, inside a district polygon or not
       map.on('click', (e: MapMouseEvent) => {
@@ -355,7 +360,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         const [kind, k, n, on, ...rest] = id.split('|'); if (kind !== 'tag' || map.hasImage(id)) return;
         const text = rest.join('|');
         const t = k === 'proj' ? { c: '#14241A', f: '#F3DFA9' } : OTYPES.find((x) => x.k === k) ?? OTYPES[OTYPES.length - 1];
-        map.addImage(id, drawTag({ text, bg: t.c, fg: t.f, n: Number(n), sel: on === '1' }, /[\u0600-\u06FF]/.test(text)), { pixelRatio: TAG_RATIO });
+        map.addImage(id, drawTag({ text, bg: t.c, fg: t.f, more: Number(n), sel: on === '1' }, /[\u0600-\u06FF]/.test(text)), { pixelRatio: TAG_RATIO });
       });
       map.on('load', async () => {
         await Promise.race([document.fonts.load("600 13px 'IBM Plex Sans Arabic'", 'مليون 12'), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
@@ -587,14 +592,21 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     const isApprox = (o: (typeof open0)[number]) => locKind(o) !== 'pin' && locKind(o) !== 'manual';
     // one tag per spot: ads pinned to the very same place share a tag that shows the lowest price and how many there are
     const spots = new Map<string, (typeof open0)[number][]>();
-    for (const o of open0) if (!isApprox(o) && offTypes.includes(otype(o.ptype))) {
+    for (const o of open0) if (!isApprox(o) && matchesFilter(o, otype(o.ptype), flt)) {
       const k = `${o.lng!.toFixed(5)},${o.lat!.toFixed(5)}`; const g = spots.get(k); if (g) g.push(o); else spots.set(k, [o]);
     }
     const groups = [...spots.values()].map((g) => ({ g, top: g.reduce((a, b) => ((b.price_sar || Infinity) < (a.price_sar || Infinity) ? b : a)) }));
-    const mz = tagZooms(groups.map(({ top }) => ({ lng: top.lng!, lat: top.lat! })), TAG_ZOOMS, (z) => (z >= TYPE_ZOOM ? 92 : 62), 26);
+    const lv = tagLevels(groups.map(({ top }) => ({ lng: top.lng!, lat: top.lat! })), TAG_ZOOMS, (z) => (z >= TYPE_ZOOM ? [134, 54] : [88, 42]),
+      projShown.filter((p) => p.lng != null && p.lat != null).map((p) => ({ lng: p.lng!, lat: p.lat! })));
+    levels.current = { g: groups.map(({ g }) => g.map((x) => x.id)), lv };
+    // how many ads each tag speaks for at each zoom, itself included
+    const sums = new Map(TAG_ZOOMS.map((z) => { const n = new Int32Array(groups.length); lv.owner.get(z)!.forEach((o, i) => { n[o] += groups[i].g.length; }); return [z, n] as const; }));
     const data: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: groups
-      .map(({ g, top: o }, i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [o.lng!, o.lat!] },
-        properties: { id: o.id, ids: g.map((x) => x.id).join(','), t: otype(o.ptype), mz: mz[i], i0: tagId(o, ar, g.length, false), i1: tagId(o, ar, g.length, true) } })) };
+      .map(({ top: o }, i) => {
+        const im: Record<string, string> = {};
+        for (const z of TAG_ZOOMS) if (z >= lv.mz[i]) im[`i${z}`] = tagId(o, ar, sums.get(z)![i] - 1, z >= TYPE_ZOOM);
+        return { type: 'Feature', geometry: { type: 'Point', coordinates: [o.lng!, o.lat!] }, properties: { i, id: o.id, mz: lv.mz[i], ...im } };
+      }) };
     // ads that only name a district (Aqar hides the location): one count badge per district, never stacked dots
     const per = new Map<number, { n: number; land: number; at: [number, number] }>();
     for (const o of open0) if (SHOW_DISTRICT_BADGES && isApprox(o) && o.district_id) {
@@ -616,14 +628,9 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         paint: { 'text-color': '#EFE6D2' } });
       map.addSource('off', { type: 'geojson', data });
       map.addSource('offsel', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      // spots whose tag does not fit yet stay as small dots in the same colour
-      map.addLayer({ id: 'offp', type: 'circle', source: 'off', paint: {
-        'circle-color': ['match', ['get', 't'], ...OTYPES.flatMap((t) => [t.k, t.c]), '#5F6A5C'] as unknown as string,
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 1.6, 12, 3, 14, 5, 17, 7],
-        'circle-stroke-color': '#0B140F', 'circle-stroke-opacity': 0.75, 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 9, 0.4, 13, 1, 16, 1.5] } });
-      map.addLayer({ id: 'offt', type: 'symbol', source: 'off', filter: ['>=', ['+', ['zoom'], 1], ['get', 'mz']],
-        layout: { 'icon-image': ['step', ['zoom'], ['get', 'i0'], TYPE_ZOOM, ['get', 'i1']], 'icon-anchor': 'bottom', 'icon-offset': [0, TAG_TIP_GAP], 'icon-padding': 0, 'symbol-sort-key': ['get', 'mz'],
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.86, 13, 1] } });
+      map.addLayer({ id: 'offt', type: 'symbol', source: 'off', filter: ['>=', ['zoom'], ['get', 'mz']],
+        layout: { 'icon-image': ['step', ['zoom'], ['get', `i${TAG_ZOOMS[0]}`], ...TAG_ZOOMS.slice(1).flatMap((z) => [z, ['get', `i${z}`]])] as never,
+          'icon-anchor': 'bottom', 'icon-offset': [0, TAG_TIP_GAP], 'icon-padding': 0, 'icon-allow-overlap': true } });
       // the open ad stays marked, larger and always on top
       map.addLayer({ id: 'offs', type: 'symbol', source: 'offsel',
         layout: { 'icon-image': ['get', 'i'], 'icon-anchor': 'bottom', 'icon-offset': [0, TAG_TIP_GAP], 'icon-size': 1.2, 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
@@ -637,38 +644,42 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         const did = Number(e.features?.[0]?.properties?.did); if (!did) return;
         setDistOff(did); setOffSel(null); setPick(null); setDraft(null); setSel(null);
       }));
-      map.on('click', ['offt', 'offp'], (e) => open(() => {
-        const p = e.features?.[0]?.properties as { id: string; ids: string } | undefined; if (!p) return;
-        const ids = p.ids.split(',');
-        setDistOff(null); setProjSel(null); setPick(null); setDraft(null); setSel(null);
+      map.on('click', 'offt', (e) => open(() => {
+        const f = e.features?.[0], L = levels.current; if (!f || !L) return;
+        const i = Number(f.properties?.i), z = tagZoom(map.getZoom()), own = L.lv.owner.get(z)!;
+        const same = L.g[i], near: number[] = []; own.forEach((o, k) => { if (o === i && k !== i) near.push(k); });
+        setDistOff(null); setOffSel(null); setProjSel(null); setPick(null); setDraft(null); setSel(null);
+        // the tag speaks for other ads nearby: move in until they part, then list what is still together
+        if (near.length && z < 16) { map.easeTo({ center: (f.geometry as GeoJSON.Point).coordinates as [number, number], zoom: Math.min(16, map.getZoom() + (near.length > 40 ? 2.2 : 1.5)), duration: 700 }); return; }
         // keep the tapped tag clear of the card that is about to open
         const box = map.getContainer(), wide = window.innerWidth >= 900;
         if (wide && e.point.x < 460) map.panBy([e.point.x - 560, 0], { duration: 500 });
         else if (!wide && e.point.y > box.clientHeight * 0.35) map.panBy([0, e.point.y - box.clientHeight * 0.25], { duration: 500 });
-        if (ids.length > 1) { setSpot(ids); setOffSel(null); } else setOffSel(p.id);
+        const ids = [...same, ...near.flatMap((k) => L.g[k])];
+        if (ids.length > 1) setSpot(ids); else setOffSel(same[0]);
       }));
-      for (const id of ['offd', 'offt', 'offp']) {
+      for (const id of ['offd', 'offt']) {
         map.on('mouseenter', id, () => { map.getCanvas().style.cursor = 'pointer'; });
         map.on('mouseleave', id, () => { map.getCanvas().style.cursor = toolRef.current === 'none' ? '' : 'crosshair'; });
       }
     }
-  }, [off.offers, showOffers, ready, ar, offTypes]);
+  }, [off.offers, showOffers, ready, ar, flt, projShown]);
 
   // mark the open ad on the map
   useEffect(() => {
     const src = ready ? mapRef.current?.getSource('offsel') as unknown as { setData: (d: GeoJSON.FeatureCollection) => void } | undefined : undefined; if (!src) return;
     const o = offSel ? off.offers.find((x) => x.id === offSel) : undefined;
     const sure = o && o.lng != null && o.lat != null && (locKind(o) === 'pin' || locKind(o) === 'manual');
-    src.setData({ type: 'FeatureCollection', features: sure ? [{ type: 'Feature', geometry: { type: 'Point', coordinates: [o.lng!, o.lat!] }, properties: { i: tagId(o, ar, 1, true, true) } }] : [] });
+    src.setData({ type: 'FeatureCollection', features: sure ? [{ type: 'Feature', geometry: { type: 'Point', coordinates: [o.lng!, o.lat!] }, properties: { i: tagId(o, ar, 0, true, true) } }] : [] });
   }, [offSel, ready, off.offers, ar]);
 
   // developer projects (off-plan / under construction): a gold ringed marker with the project's name
   const projHandlers = useRef(false);
   useEffect(() => {
     const map = mapRef.current; if (!map || !ready) return;
-    const data: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: projects.filter((p) => p.lng != null && p.lat != null)
+    const data: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: projShown.filter((p) => p.lng != null && p.lat != null)
       .map((p) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lng!, p.lat!] },
-        properties: { id: p.id, done: p.status === 'completed' ? 1 : 0, i: ['tag', 'proj', 1, 0, (ar ? p.name_ar : p.name_en || p.name_ar) + (p.price_from ? ` · ${ar ? 'من' : 'from'} ${priceShort(p.price_from, ar)}` : '')].join('|') } })) };
+        properties: { id: p.id, done: p.status === 'completed' ? 1 : 0, i: ['tag', 'proj', 0, 0, (ar ? p.name_ar : p.name_en || p.name_ar) + (p.price_from ? ` · ${ar ? 'من' : 'from'} ${priceShort(p.price_from, ar)}` : '')].join('|'), s: ['tag', 'proj', 0, 0, p.price_from ? priceShort(p.price_from, ar) : ar ? 'مشروع' : 'Project'].join('|') } })) };
     const src = map.getSource('proj') as unknown as { setData: (d: GeoJSON.FeatureCollection) => void } | undefined;
     if (src) src.setData(data);
     else {
@@ -680,10 +691,10 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       map.addLayer({ id: 'projp', type: 'circle', source: 'proj', paint: {
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 4.5, 16, 8], 'circle-color': ['case', ['==', ['get', 'done'], 1], '#EFE6D2', '#D4AF61'],
         'circle-stroke-color': '#0B140F', 'circle-stroke-width': 2 } }, under);
-      map.addLayer({ id: 'projl', type: 'symbol', source: 'proj', minzoom: 11,
-        layout: { 'icon-image': ['get', 'i'], 'icon-anchor': 'bottom', 'icon-offset': [0, TAG_TIP_GAP - 8], 'icon-padding': 0 } });
+      map.addLayer({ id: 'projl', type: 'symbol', source: 'proj',
+        layout: { 'icon-image': ['step', ['zoom'], ['get', 's'], 13, ['get', 'i']], 'icon-anchor': 'bottom', 'icon-offset': [0, TAG_TIP_GAP - 8], 'icon-padding': 0 } });
     }
-    const vis = showOffers && showProj ? 'visible' : 'none';
+    const vis = showOffers ? 'visible' : 'none';
     for (const id of ['projr', 'projp', 'projl']) map.setLayoutProperty(id, 'visibility', vis);
     if (!projHandlers.current) {
       projHandlers.current = true;
@@ -691,8 +702,19 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       map.on('mouseenter', 'projp', () => { map.getCanvas().style.cursor = 'pointer'; });
       map.on('mouseleave', 'projp', () => { map.getCanvas().style.cursor = toolRef.current === 'none' ? '' : 'crosshair'; });
     }
-  }, [projects, showOffers, showProj, ready, ar]);
+  }, [projShown, showOffers, ready, ar]);
   const project = projSel ? projects.find((p) => p.id === projSel) ?? null : null;
+
+  // ads on the map per type (price and size filters applied, so the numbers match what a tap would show)
+  const { typeN, shownN, noPinN } = useMemo(() => {
+    const typeN: Record<string, number> = {}; let shownN = 0, noPinN = 0; const any = { ...flt, types: [] };
+    for (const o of off.offers) {
+      if (o.status !== 'open') continue; const t = otype(o.ptype); if (!matchesFilter(o, t, any)) continue;
+      const pin = o.lat != null && (locKind(o) === 'pin' || locKind(o) === 'manual'), on = matchesFilter(o, t, flt);
+      if (pin) { typeN[t] = (typeN[t] ?? 0) + 1; if (on) shownN++; } else if (on) noPinN++;
+    }
+    return { typeN, shownN, noPinN };
+  }, [off.offers, flt]);
 
   const offer = offSel ? off.offers.find((o) => o.id === offSel) ?? null : null;
   const startLocate = (id: string) => {
@@ -703,7 +725,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
 
   const s = sel != null ? byId.get(sel)?.properties : undefined;
   const matches = query.trim()
-    ? fc.features.filter((f) => f.properties.ar.includes(query.trim()) || f.properties.en.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 8)
+    ? findDistricts(query, fc.features.map((f) => ({ id: f.id, ar: f.properties.ar, en: f.properties.en, f }))).map((x) => x.f).slice(0, 8)
     : [];
   const top = [...fc.features].filter((f) => f.properties[metric] != null)
     .sort((a, b) => (b.properties[metric] as number) - (a.properties[metric] as number)).slice(0, 10);
@@ -715,7 +737,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const showCard = !!(s && cpos && !mobile && !sheet);
 
   return (
-    <div className={`mapstage glass${base === 'light' ? ' onlight' : ''}${sheet ? ' open' : ''}${clean ? ' clean' : ''}${wid ? ' wid' : ''}${tool !== 'none' || drawing ? ' tooling' : ''}`}>
+    <div className={`mapstage glass${base === 'light' ? ' onlight' : ''}${sheet ? ' open' : ''}${clean ? ' clean' : ''}${wid ? ' wid' : ''}${mode === 'offers' ? ' offmode' : ''}${tool !== 'none' || drawing ? ' tooling' : ''}`}>
       <div ref={box} className="mapbox" dir="ltr" />
       <div className="mvignette" aria-hidden="true" />
 
@@ -729,8 +751,14 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
             {matches.length > 0 && (
               <ul className="suggest">
                 {matches.map((f) => (
-                  <li key={f.id}><button onClick={() => { setSel(f.id); setQuery(''); }}>
-                    <span>{name(f.properties)}</span><span className="num">{cur.fmt(f.properties)}</span>
+                  <li key={f.id}><button onClick={() => {
+                    setQuery(''); if (mode !== 'offers') { setSel(f.id); return; }
+                    // in offers mode a district means its ads: move there and list them
+                    setOffSel(null); setProjSel(null); setDistOff(f.id);
+                    const wide = window.innerWidth >= 900, h = box.current?.clientHeight ?? 600;
+                    mapRef.current?.fitBounds(bbox(f.geometry), { padding: wide ? { top: 130, bottom: 40, left: 440, right: 40 } : { top: 170, bottom: Math.round(h * 0.45), left: 20, right: 20 }, maxZoom: 15, duration: 900 });
+                  }}>
+                    <span>{name(f.properties)}</span><span className="num">{mode === 'offers' ? `${n0(off.offers.filter((o) => o.status === 'open' && (o.district_id === f.id || o.map_district_id === f.id) && passes(o)).length)} ${ar ? 'عرض' : 'offers'}` : cur.fmt(f.properties)}</span>
                   </button></li>
                 ))}
               </ul>
@@ -756,12 +784,13 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           <button className={`mbtn tool${tool === 'offer' ? ' on' : ''}`} onClick={() => setTool((t) => (t === 'offer' ? 'none' : 'offer'))} aria-pressed={tool === 'offer'} title={ar ? 'أضف عرضاً على الخريطة' : 'Add an offer on the map'}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l5 10-5 10-5-10z" /></svg><span>{ar ? 'عرض +' : 'Offer +'}</span>
           </button>
-          {!sheet && (
+          {!sheet && mode !== 'offers' && (
             <button className="mbtn" onClick={() => setSheet(true)} aria-label={ar ? 'القائمة' : 'List'} title={ar ? 'الأعلى' : 'Top districts'}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg>
             </button>
           )}
         </div>
+        {mode === 'offers' && <OfferFilters ar={ar} types={OTYPES} counts={typeN} projects={projects.length} value={flt} onChange={(v) => { setFlt(v); setSpot(null); }} shown={shownN} noPin={noPinN} />}
         {pricesOn && <div className="mchips" role="group" aria-label={ar ? 'المؤشر' : 'Metric'}>
           <span className="mview" role="group" aria-label={ar ? 'نمط الخريطة' : 'Map style'}>
             <button aria-pressed={!clean} onClick={() => setView('districts')}>{ar ? 'الأحياء ملوّنة' : 'Districts'}</button>
@@ -804,34 +833,12 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         </div>
       )}
 
-      {mode === 'offers' && (() => {
-        const open1 = off.offers.filter((o) => o.status === 'open');
-        const exact = open1.filter((o) => { const k = locKind(o); return k === 'pin' || k === 'manual'; }).length;
-        return (
-          <div className="mlegend onote">
-            <div className="lt">{ar ? `على الخريطة ${n0(exact)} عرضاً بموقع مؤكد من أصل ${n0(open1.length)}` : `${n0(exact)} of ${n0(open1.length)} offers have a confirmed spot on the map`}</div>
-            <p>{ar ? 'لون البطاقة = نوع العقار، ورأسها على الموقع الذي حدده المعلن أو فريقنا. الرقم الأسود = عدد العروض في نفس الموقع. اضغط على أي حي لعرض كل عروضه، ومنها ما لم يُحدد موقعه بعد.' : 'Tag colour = property type; its tip stands on the spot set by the advertiser or our team. The black number = ads on the same spot. Tap any district for all its offers, including those not pinned yet.'}</p>
-            <div className="otypes">
-              {projects.length > 0 && (
-                <button type="button" className={`pj${showProj ? ' on' : ''}`} aria-pressed={showProj} onClick={() => setShowProj((v) => !v)}>
-                  <i />{ar ? 'مشاريع تحت الإنشاء وعلى الخارطة' : 'Off-plan & under-construction projects'}<b>{n0(projects.length)}</b>
-                </button>
-              )}
-              {OTYPES.map((t) => {
-                const n = open1.filter((o) => otype(o.ptype) === t.k && (locKind(o) === 'pin' || locKind(o) === 'manual')).length;
-                if (!n) return null;
-                const on = offTypes.includes(t.k);
-                return (
-                  <button key={t.k} type="button" className={on ? 'on' : ''} aria-pressed={on}
-                    onClick={() => setOffTypes((v) => (v.includes(t.k) ? v.filter((x) => x !== t.k) : [...v, t.k]))}>
-                    <i style={{ background: t.c }} />{ar ? t.ar : t.en}<b>{n0(n)}</b>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })()}
+      {mode === 'offers' && !offer && !spot && distOff == null && !project && (
+        <div className="ofsum" role="status">
+          <b>{!off.loaded ? (ar ? 'جارٍ تحميل العروض…' : 'Loading offers…') : shownN || projShown.length ? (ar ? `${n0(shownN)} عرض على الخريطة` : `${n0(shownN)} offers on the map`) : ar ? 'لا عروض بهذه الفلاتر' : 'No offers match'}</b>
+          {shownN > 0 && <span>{ar ? <><i>+12</i> عروض أخرى قريبة، اضغط لتقترب منها</> : <><i>+12</i> more ads close by, tap to move in</>}</span>}
+        </div>
+      )}
 
       {/* legend (coloured view only) */}
       {!clean && (
@@ -893,7 +900,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           onSave={off.add} onClose={() => setDraft(null)} />
       )}
       {(distOff != null || spot) && !offer && !pick && !draft && (() => {
-        const list = off.offers.filter((o) => o.status === 'open' && (spot ? spot.includes(o.id) : o.district_id === distOff));
+        const list = off.offers.filter((o) => o.status === 'open' && (spot ? spot.includes(o.id) : (o.district_id === distOff || o.map_district_id === distOff) && passes(o)));
         if (spot) list.sort((a, b) => (a.price_sar || Infinity) - (b.price_sar || Infinity));
         const did = distOff ?? list[0]?.district_id ?? null;
         const dp = did ? byId.get(did)?.properties : undefined;
@@ -901,7 +908,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           <div className="ppanel olist" role="dialog" aria-label={ar ? 'عروض الحي' : 'District offers'}>
             <button className="x" onClick={() => setDistOff(null)} aria-label={ar ? 'إغلاق' : 'Close'}>×</button>
             <div className="fchip off"><i />{ar ? 'عروض البيع' : 'Offers for sale'}</div>
-            <h3>{dp ? name(dp) : ''} · {n0(list.length)} {ar ? (spot ? 'عروض في نفس الموقع' : 'عرض') : spot ? 'offers on this spot' : 'offers'}</h3>
+            <h3>{dp ? name(dp) : ''} · {n0(list.length)} {ar ? (spot ? 'عروض في هذا الموقع' : 'عرض') : spot ? 'offers on this spot' : 'offers'}</h3>
             {dp?.med != null && <p className="note">{ar ? `وسيط صفقات الحي المسجلة ${n0(dp.med)} ر.س/م² (${P})` : `District recorded-deal median ${n0(dp.med)} SAR/m² (${P})`}</p>}
             <ul className="olist-ul">
               {list.slice(0, 60).map((o) => {
@@ -924,7 +931,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       })()}
       {project && !offer && !pick && !draft && <ProjectCard p={project} ar={ar} onClose={() => setProjSel(null)} />}
       {offer && !pick && !draft && (
-        <OfferCard o={offer} ar={ar} med={medOf(offer.district_id)} onClose={() => setOffSel(null)}
+        <OfferCard o={offer} ar={ar} med={medOf(offer.district_id) ?? medOf(offer.map_district_id ?? null)} onClose={() => setOffSel(null)}
           onStatus={(st) => off.setStatus(offer.id, st)} onLocate={() => startLocate(offer.id)} onRemove={() => { off.remove(offer.id); setOffSel(null); }}
           onCheck={() => { const p = offer.district_id ? byId.get(offer.district_id)?.properties : undefined; if (offer.lng == null || offer.lat == null) return; setPick({ lng: offer.lng, lat: offer.lat, did: offer.district_id, district: p ? name(p) : null, med: p?.med ?? null }); }} />
       )}

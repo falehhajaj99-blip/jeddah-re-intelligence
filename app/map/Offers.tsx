@@ -12,7 +12,7 @@ export type Offer = {
   id: string; kind: 'sale' | 'investment'; title: string; price_sar: number | null; area_m2: number | null;
   zone: string | null; street_w: number | null; district_id: number | null; lng: number | null; lat: number | null;
   source_url: string | null; contact: string | null; notes: string | null; status: 'open' | 'closed'; created_at: string;
-  ptype?: PType | null; loc_approx?: boolean; loc_kind?: 'pin' | 'street' | 'district' | 'manual' | null; source?: string | null; land_use?: string | null; seen_at?: string | null;
+  ptype?: PType | null; map_district_id?: number | null; loc_approx?: boolean; loc_kind?: 'pin' | 'street' | 'district' | 'manual' | null; source?: string | null; land_use?: string | null; seen_at?: string | null;
   /** set when matching ads (same type, price, area and spot) were folded into this one */
   repeats?: number;
 };

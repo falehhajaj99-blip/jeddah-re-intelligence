@@ -41,7 +41,7 @@ export type DataStatus = {
 export const dataStatus = () => q<DataStatus>('rpc/data_status');
 
 export type DistrictRef = { id: number; name_ar: string; name_en: string | null };
-export const allDistricts = () => q<DistrictRef[]>('districts?select=id,name_ar,name_en&order=name_ar', 86400);
+export const allDistricts = () => q<DistrictRef[]>('districts?select=id,name_ar,name_en&same_as=is.null&order=name_ar', 86400);
 
 export type DeedFilter = { district?: string; cls?: string; min?: string; max?: string; from?: string; to?: string; pmin?: string; pmax?: string; vmin?: string; vmax?: string; ref?: string; type?: string };
 export const PROPERTY_TYPES = ['قطعة أرض', 'شقة', 'فيلا', 'بيت', 'معرض/محل', 'مركز تجاري', 'مرفق', 'أرض زراعية'] as const;
