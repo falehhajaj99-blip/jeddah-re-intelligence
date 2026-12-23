@@ -3,9 +3,19 @@
 const URL_BASE = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
+// The free database plan cuts a query at 3 s when it is busy (for example during a data refresh). The same query
+// normally takes under 0.3 s, so a server-side failure is tried again before the page gives up.
+async function get(path: string, init: RequestInit & { next?: { revalidate?: number; tags?: string[] } }): Promise<Response> {
+  for (let i = 0; ; i++) {
+    const res = await fetch(`${URL_BASE}/rest/v1/${path}`, init);
+    if (res.status < 500 || i >= 2) return res;
+    await new Promise((r) => setTimeout(r, 300 * (i + 1)));
+  }
+}
+
 export async function q<T>(path: string, revalidate = 3600): Promise<T> {
   if (!URL_BASE || !KEY) throw new Error('Supabase environment variables are not set');
-  const res = await fetch(`${URL_BASE}/rest/v1/${path}`, {
+  const res = await get(path, {
     headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, Accept: 'application/json' },
     next: { revalidate, tags: ['db'] }, // one tag, so a data refresh can invalidate every cached query together
   });
@@ -75,7 +85,7 @@ export function deedQuery(f: DeedFilter, limit = 1000, select?: string) {
 // Exact number of rows matching a PostgREST path (uses the Content-Range header).
 export async function qCount(path: string, revalidate = 3600): Promise<number | null> {
   if (!URL_BASE || !KEY) return null;
-  const res = await fetch(`${URL_BASE}/rest/v1/${path}`, {
+  const res = await get(path, {
     headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, Prefer: 'count=exact', Range: '0-0', 'Range-Unit': 'items' },
     next: { revalidate, tags: ['db'] }, // one tag, so a data refresh can invalidate every cached query together
   });
