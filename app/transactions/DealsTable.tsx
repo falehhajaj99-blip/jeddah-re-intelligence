@@ -11,9 +11,16 @@ const H = KEY ? { apikey: KEY, Authorization: `Bearer ${KEY}` } : undefined;
 
 const n0 = (v: number | null | undefined) => (v == null || !isFinite(v) ? '–' : Math.round(v).toLocaleString('en-US'));
 const ppsmOf = (d: Deed) => (d.area_m2 > 0 ? d.price_sar / d.area_m2 : null);
-const q = (xs: number[], p: number) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); const i = (s.length - 1) * p; const lo = Math.floor(i); return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo); };
 
-export default function DealsTable({ rows, ar }: { rows: Deed[]; ar: boolean }) {
+export default function DealsTable({ rows: first, total, query, ar }: { rows: Deed[]; total: number; query: string; ar: boolean }) {
+  const [rows, setRows] = useState(first); const [more, setMore] = useState<'' | 'busy' | 'err'>('');
+  const loadMore = async () => {
+    setMore('busy');
+    try {
+      const r = await fetch(`${SUPA}/rest/v1/${query}&offset=${rows.length}`, { headers: H }); if (!r.ok) throw new Error();
+      const next: Deed[] = await r.json(); setRows((x) => [...x, ...next.filter((d) => !x.some((y) => y.ref === d.ref))]); setMore('');
+    } catch { setMore('err'); }
+  };
   const [open, setOpen] = useState<Deed | null>(null);
   const T = (a: string, e: string) => (ar ? a : e);
   const cls: Record<string, string> = { residential: T('سكني', 'Residential'), commercial: T('تجاري', 'Commercial'), agricultural: T('زراعي', 'Agricultural'), other: T('أخرى', 'Other') };
@@ -41,6 +48,10 @@ export default function DealsTable({ rows, ar }: { rows: Deed[]; ar: boolean }) 
           })}</tbody>
         </table>
       </div>
+      {rows.length < total && <div className="morerow">
+        <button className="btn ghost" onClick={loadMore} disabled={more === 'busy'}>{more === 'busy' ? T('جارٍ التحميل…', 'Loading…') : T(`عرض المزيد (${n0(rows.length)} من ${n0(total)})`, `Show more (${n0(rows.length)} of ${n0(total)})`)}</button>
+        {more === 'err' && <span className="note err">{T('تعذّر التحميل، حاول مرة أخرى.', 'Could not load, try again.')}</span>}
+      </div>}
       {open && <DealSheet d={open} ar={ar} cls={cls} dn={dn(open)} onClose={() => setOpen(null)} />}
     </>
   );
@@ -58,14 +69,14 @@ function DealSheet({ d, ar, cls, dn, onClose }: { d: Deed; ar: boolean; cls: Rec
     if (!SUPA || !H || !d.district_id) return;
     const dt = new Date(d.deal_date); const a = new Date(dt); a.setMonth(a.getMonth() - 12); const b = new Date(dt); b.setMonth(b.getMonth() + 12);
     const lo = Math.round(d.area_m2 * 0.5), hi = Math.round(d.area_m2 * 1.5);
-    const url = `${SUPA}/rest/v1/deeds?select=price_per_m2&district_id=eq.${d.district_id}&property_class=eq.${d.property_class}&is_valid_for_pricing=is.true&and=(area_m2.gte.${lo},area_m2.lte.${hi},deal_date.gte.${a.toISOString().slice(0, 10)},deal_date.lte.${b.toISOString().slice(0, 10)})&limit=2000`;
+    const iso = (x: Date) => x.toISOString().slice(0, 10);
+    const url = `${SUPA}/rest/v1/rpc/deed_stats?p_districts={${d.district_id}}&p_classes={${d.property_class}}&p_amin=${lo}&p_amax=${hi}&p_from=${iso(a)}&p_to=${iso(b)}${p != null ? `&p_rank=${p}` : ''}`;
     Promise.all([
       fetch(url, { headers: H }).then((r) => (r.ok ? r.json() : [])),
       fetch(`${SUPA}/rest/v1/district_year_stats?select=yr,median_ppsm&district_id=eq.${d.district_id}&yr=eq.${dt.getFullYear()}`, { headers: H }).then((r) => (r.ok ? r.json() : [])),
-    ]).then(([rows, ys]: [{ price_per_m2: number }[], { median_ppsm: number }[]]) => {
-      const xs = rows.map((r) => Number(r.price_per_m2)).filter((x) => x > 0);
-      const rank = p != null && xs.length ? Math.round((xs.filter((x) => x < p).length / xs.length) * 100) : null;
-      setC({ n: xs.length, med: q(xs, 0.5), p25: q(xs, 0.25), p75: q(xs, 0.75), rank, dmed: ys[0]?.median_ppsm ?? null });
+    ]).then(([[c0], ys]: [{ n_valid: number; median: number | null; p25: number | null; p75: number | null; below: number }[], { median_ppsm: number }[]]) => {
+      const n = c0?.n_valid ?? 0;
+      setC({ n, med: c0?.median ?? null, p25: c0?.p25 ?? null, p75: c0?.p75 ?? null, rank: p != null && n ? Math.round((c0.below / n) * 100) : null, dmed: ys[0]?.median_ppsm ?? null });
     }).catch(() => setC({ n: 0, med: null, p25: null, p75: null, rank: null, dmed: null }));
   }, [d, p]);
 

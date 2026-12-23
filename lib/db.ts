@@ -50,7 +50,7 @@ const num = (v?: string) => (v && /^\d+(\.\d+)?$/.test(v) ? v : null);
 export function deedQuery(f: DeedFilter, limit = 1000, select?: string) {
   const p = new URLSearchParams();
   p.set('select', select ?? 'ref,deal_date,property_class,property_type,area_m2,price_sar,price_per_m2,is_valid_for_pricing,quality_flag,source_file,district_id,property_count,plan_no,plot_no,districts(name_ar,name_en)');
-  const ids = (f.district ?? '').split(',').filter((x) => /^\d+$/.test(x)).slice(0, 20);
+  const ids = (f.district ?? '').split(',').filter((x) => /^\d+$/.test(x));
   if (ids.length === 1) p.set('district_id', `eq.${ids[0]}`);
   else if (ids.length > 1) p.set('district_id', `in.(${ids.join(',')})`);
   const classes = (f.cls ?? '').split(',').filter((c) => /^(residential|commercial|agricultural)$/.test(c));
@@ -84,8 +84,8 @@ export async function qCount(path: string, revalidate = 3600): Promise<number | 
 }
 
 export type TrendRow = { quarter: string; deals: number; median: number; p25: number; p75: number; value_sar: number };
-// Quarterly median SAR/m² for the same filters as the deed search, ignoring the date range.
-export function priceTrend(f: DeedFilter) {
+// The deed search filters as arguments of the database functions (without the date range).
+const filterArgs = (f: DeedFilter) => {
   const p = new URLSearchParams();
   const ids = (f.district ?? '').split(',').filter((x) => /^\d+$/.test(x));
   if (ids.length) p.set('p_districts', `{${ids.join(',')}}`);
@@ -95,5 +95,16 @@ export function priceTrend(f: DeedFilter) {
   if (types.length) p.set('p_types', `{${types.map((t) => `"${t}"`).join(',')}}`);
   const put = (k: string, v?: string, mul = 1) => { if (v && /^\d+(\.\d+)?$/.test(v)) p.set(k, String(Number(v) * mul)); };
   put('p_amin', f.min); put('p_amax', f.max); put('p_pmin', f.pmin); put('p_pmax', f.pmax); put('p_vmin', f.vmin, 1e6); put('p_vmax', f.vmax, 1e6);
-  return q<TrendRow[]>(`rpc/price_trend?${p.toString().replace(/\+/g, '%20')}`);
+  return p;
+};
+const rpcPath = (name: string, p: URLSearchParams) => `rpc/${name}?${p.toString().replace(/\+/g, '%20')}`;
+export const priceTrend = (f: DeedFilter) => q<TrendRow[]>(rpcPath('price_trend', filterArgs(f)));
+
+export type DeedStats = { n: number; n_valid: number; median: number | null; p25: number | null; p75: number | null; below: number };
+/** Count, median and quartiles over every matching deed. The REST API returns at most 1,000 rows, so never compute these from rows. */
+export function deedStats(f: DeedFilter) {
+  const p = filterArgs(f);
+  for (const [k, v] of [['p_from', f.from], ['p_to', f.to]] as const) if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) p.set(k, v);
+  if (f.ref && /^\d{3,20}$/.test(f.ref)) p.set('p_ref', f.ref);
+  return q<DeedStats[]>(rpcPath('deed_stats', p)).then((r) => r[0]);
 }

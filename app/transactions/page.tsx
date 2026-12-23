@@ -1,10 +1,10 @@
 import Link from 'next/link';
-import { allDistricts, dataStatus, deedQuery, priceTrend, q, qCount, type Deed, type DeedFilter, type TrendRow } from '@/lib/db';
+import { allDistricts, dataStatus, deedQuery, deedStats, priceTrend, q, qCount, type Deed, type DeedFilter, type TrendRow } from '@/lib/db';
 import PriceTrend from '@/components/PriceTrend';
 import { getLang, dname } from '@/lib/i18n';
 import FilterBar from './FilterBar';
 import DealsTable from './DealsTable';
-import { n0, median, quantile, viaNote } from '@/lib/format';
+import { n0, viaNote } from '@/lib/format';
 import Src from '@/components/Src';
 
 export const revalidate = 3600;
@@ -19,14 +19,13 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
   const typeNA = !!cur.type && ((cur.from ?? '') > '2023-09-30' || (!!cur.to && cur.to < '2023-01-01'));
   const droppedType = typeNA ? cur.type : '';
   if (typeNA) delete cur.type;
-  const [districts, rows, last, total, valid, trend] = await Promise.all([
-    allDistricts(), q<Deed[]>(deedQuery(cur)), q<{ deal_date: string }[]>('deeds?select=deal_date&order=deal_date.desc&limit=1'),
-    qCount(deedQuery(cur, 1, 'ref')),
-    q<{ price_per_m2: number }[]>(deedQuery(cur, 20000, 'price_per_m2') + '&is_valid_for_pricing=is.true'),
+  const [districts, rows, last, stats, trend] = await Promise.all([
+    allDistricts(), q<Deed[]>(deedQuery(cur, 200)), q<{ deal_date: string }[]>('deeds?select=deal_date&order=deal_date.desc&limit=1'),
+    deedStats(cur),
     priceTrend(cur).catch(() => [] as TrendRow[]),
   ]);
   const init = cur;
-  const ppsm = valid.map((r) => Number(r.price_per_m2)).filter((x) => x > 0);
+  const total = stats.n;
   const dataEnd = last[0]?.deal_date ?? st.latest_date;
 
   // active filters as removable chips, and (when nothing matches) how many deals each removal would bring back
@@ -88,16 +87,16 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
         </div>
       )}
       <div className="grid4">
-        <div className="card kpi"><span className="l">{L.n}</span><span className="v">{n0(total ?? rows.length)}</span><span className="note">{(total ?? 0) > rows.length ? (ar ? `الجدول يعرض أحدث ${n0(rows.length)}؛ الإحصاءات تشمل الكل` : `Table shows the latest ${n0(rows.length)}; statistics use all`) : ''}</span><Src k="moj" ar={ar} how={ar ? 'عدد الصكوك المطابقة' : 'count of matching deeds'} /></div>
-        <div className="card kpi"><span className="l">{L.med}</span><span className="v">{n0(median(ppsm))}</span><span className="note">n = {ppsm.length}</span><Src k="calc" ar={ar} how={ar ? 'السعر ÷ المساحة' : 'price ÷ area'} /></div>
-        <div className="card kpi"><span className="l">{L.iqr}</span><span className="v" style={{ fontSize: 20 }}><bdi dir="ltr">{n0(quantile(ppsm, 0.25))} – {n0(quantile(ppsm, 0.75))}</bdi></span><Src k="calc" ar={ar} /></div>
+        <div className="card kpi"><span className="l">{L.n}</span><span className="v">{n0(total)}</span><span className="note">{total > rows.length ? (ar ? `الجدول يعرض أحدث ${n0(rows.length)}؛ الإحصاءات تشمل الكل` : `Table shows the latest ${n0(rows.length)}; statistics use all`) : ''}</span><Src k="moj" ar={ar} how={ar ? 'عدد الصكوك المطابقة' : 'count of matching deeds'} /></div>
+        <div className="card kpi"><span className="l">{L.med}</span><span className="v">{n0(stats.median)}</span><span className="note">n = {n0(stats.n_valid)}</span><Src k="calc" ar={ar} how={ar ? 'السعر ÷ المساحة' : 'price ÷ area'} /></div>
+        <div className="card kpi"><span className="l">{L.iqr}</span><span className="v" style={{ fontSize: 20 }}><bdi dir="ltr">{n0(stats.p25)} – {n0(stats.p75)}</bdi></span><Src k="calc" ar={ar} /></div>
         <div className="card kpi"><span className="l">{L.csv}</span><a className="btn ghost" href={`/api/deeds?${qs}`} style={{ alignSelf: 'flex-start' }}>↓ CSV</a><span className="note">{ar ? 'حتى 5,000 صفقة بالفلاتر الحالية' : 'Up to 5,000 deeds with current filters'}</span></div>
       </div>
       <PriceTrend data={trend} ar={ar} missing={st.missing} from={cur.from} to={cur.to} title={(ar ? 'اتجاه سعر المتر: ' : 'Price per m² trend: ') + (chips.length > 1 ? chips.slice(0, -1).map((c) => c.label).join(' · ') : (ar ? 'كل جدة' : 'all Jeddah'))} />
       <Src k="calc" ar={ar} how={ar ? 'الوسيط والنطاق محسوبان من الصكوك' : 'median and range calculated from deeds'} via={viaNote(st, ar)} />
       <section className="card">
         <p className="note" style={{ margin: 0 }}>{ar ? 'اضغط على أي صفقة لعرض تفاصيلها ومقارنتها بالصفقات المشابهة وموقع الحي.' : 'Tap any deal to see its details, how it compares with similar deals, and where the district is.'}</p>
-        <DealsTable rows={rows} ar={ar} />
+        <DealsTable key={deedQuery(cur)} rows={rows} total={total} query={deedQuery(cur, 200)} ar={ar} />
         <p className="note">{ar ? 'المصدر: وزارة العدل، صكوك البيع (درجة A). الصفقات متعددة العقارات أو غير المعقولة تظهر رمادية ولا تدخل في الإحصاءات. لا تتضمن الملفات أسماء الملاك.' : 'Source: Ministry of Justice sale deeds (Grade A). Multi-property or implausible deeds are greyed and left out of the statistics. Files carry no owner names.'} <Link href="/data">{ar ? 'مركز البيانات' : 'Data hub'}</Link></p>
       </section>
     </>

@@ -28,9 +28,17 @@ export default function SimilarDeals({ o, ar }: { o: Offer; ar: boolean }) {
       if (!end) { if (live) setSt({ id: o.id, deals: [], from: '', err: true }); return; }
       const d = new Date(`${end}T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 24);
       const from = d.toISOString().slice(0, 10);
-      const { data, error } = await sb().from('deeds').select('ref,deal_date,area_m2,price_sar,price_per_m2').eq('district_id', o.district_id!).eq('property_class', cls)
-        .eq('is_valid_for_pricing', true).eq('property_count', 1).gte('area_m2', lo).lte('area_m2', hi).gt('deal_date', from).order('deal_date', { ascending: false }).order('ref').limit(1000);
-      if (live) setSt({ id: o.id, deals: (data ?? []) as Deal[], from, err: !!error });
+      // the API returns at most 1,000 rows per request: keep reading until the last page, so the median covers every deal
+      const all: Deal[] = [];
+      for (;;) {
+        const { data, error } = await sb().from('deeds').select('ref,deal_date,area_m2,price_sar,price_per_m2').eq('district_id', o.district_id!).eq('property_class', cls)
+          .eq('is_valid_for_pricing', true).eq('property_count', 1).gte('area_m2', lo).lte('area_m2', hi).gt('deal_date', from).order('deal_date', { ascending: false }).order('ref').range(all.length, all.length + 999);
+        if (!live) return;
+        if (error) { setSt({ id: o.id, deals: [], from, err: true }); return; }
+        all.push(...((data ?? []) as Deal[]));
+        if ((data ?? []).length < 1000) break;
+      }
+      setSt({ id: o.id, deals: all, from });
     })();
     return () => { live = false; };
   }, [o.id, o.district_id, area, cls, lo, hi]);
