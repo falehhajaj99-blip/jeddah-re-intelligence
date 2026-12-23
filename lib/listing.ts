@@ -7,7 +7,7 @@ export type Parsed = {
 };
 
 export const PTYPES: { k: PType; ar: string; en: string }[] = [
-  { k: 'land', ar: 'أرض', en: 'Land' }, { k: 'apartment', ar: 'شقة', en: 'Apartment' }, { k: 'villa', ar: 'فيلا', en: 'Villa' }, { k: 'floor', ar: 'دور', en: 'Floor' },
+  { k: 'land', ar: 'أرض', en: 'Land' }, { k: 'apartment', ar: 'شقة', en: 'Apartment' }, { k: 'villa', ar: 'فيلا', en: 'Villa' }, { k: 'floor', ar: 'دور سكني', en: 'Floor' },
   { k: 'building', ar: 'عمارة', en: 'Building' }, { k: 'commercial', ar: 'تجاري (محل، معرض، مركز، مكتب)', en: 'Commercial (shop, showroom, centre, office)' },
   { k: 'resthouse', ar: 'استراحة', en: 'Rest house' }, { k: 'other', ar: 'أخرى', en: 'Other' },
 ];

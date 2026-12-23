@@ -27,7 +27,7 @@ export type QPoint = { q: string; label: string; deals: number | null; med: numb
 export type MixRow = { cls: string; value: number; deals: number };
 
 type Metric = 'med' | 'mom' | 'dpq' | 'act' | 'score';
-type Base = 'sat' | 'satl' | 'light';
+type Base = 'sat' | 'satl' | 'light' | 'real';
 type View = 'districts' | 'clean';
 const SEQ = ['#FFF1A8', '#FDC35A', '#F5863A', '#D9452B', '#8E1B2E'];
 const DIV = ['#B5503A', '#E0906E', '#EDE6D6', '#6FBF8A', '#1E8A4C'];
@@ -145,7 +145,7 @@ function MixWidget({ mix, ar, P }: { mix: MixRow[]; ar: boolean; P: string }) {
 const OTYPES: { k: string; c: string; f: string; ar: string; en: string; ars: string; ens: string }[] = [
   { k: 'apartment', c: '#FBF6EA', f: '#14241A', ar: 'شقة', en: 'Apartment', ars: 'شقق', ens: 'Apartments' }, { k: 'land', c: '#D4AF61', f: '#14241A', ar: 'أرض', en: 'Land', ars: 'أراضي', ens: 'Land' },
   { k: 'villa', c: '#1E8A4C', f: '#FFFFFF', ar: 'فيلا', en: 'Villa', ars: 'فلل', ens: 'Villas' }, { k: 'building', c: '#7A4524', f: '#FFFFFF', ar: 'عمارة', en: 'Building', ars: 'عمائر', ens: 'Buildings' },
-  { k: 'floor', c: '#A9D8B4', f: '#14241A', ar: 'دور', en: 'Floor', ars: 'أدوار', ens: 'Floors' }, { k: 'commercial', c: '#C9523A', f: '#FFFFFF', ar: 'تجاري', en: 'Commercial', ars: 'تجاري', ens: 'Commercial' },
+  { k: 'floor', c: '#A9D8B4', f: '#14241A', ar: 'دور سكني', en: 'Floor', ars: 'دور سكني', ens: 'Floors' }, { k: 'commercial', c: '#C9523A', f: '#FFFFFF', ar: 'تجاري', en: 'Commercial', ars: 'تجاري', ens: 'Commercial' },
   { k: 'other', c: '#5F6A5C', f: '#FFFFFF', ar: 'أخرى', en: 'Other', ars: 'أخرى', ens: 'Other' },
 ];
 const otype = (p: string | null | undefined) => (p && OTYPES.some((t) => t.k === p) ? p : 'other');
@@ -179,6 +179,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const [bld, setBld] = useState(true);
   const [showPins, setShowPins] = useState(true);
   const [tilt, setTilt] = useState(true);
+  const [far, setFar] = useState(true); // too far out for 3D buildings
   const [orbit, setOrbit] = useState(false);
   const [flt, setFlt] = useState<OfferFilter>(NO_FILTER);
   const levels = useRef<{ g: string[][]; lv: TagLevels } | null>(null);
@@ -231,8 +232,27 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   useEffect(() => { offModeRef.current = showOffers && !pricesOn; }, [showOffers, pricesOn]);
   const toOffers = () => {
     // price tags read best on the plain street map seen from above; satellite and 3D stay one tap away
-    if (!showOffers) { if (!baseSet.current) setBase('light'); setTilt(false); }
+    if (!showOffers) { if (!baseSet.current) setBase('light'); if (base !== 'real') setTilt(false); }
     setShowOffers(true); setShowPins(false); setView('clean'); setWid(false); setSel(null); setSheet(false); };
+
+  // plain white map from above, or the real city: satellite imagery, tilted camera and 3D buildings
+  const real = base === 'real';
+  const pickBase = (k: Base) => {
+    baseSet.current = true; setBase(k);
+    const m = mapRef.current;
+    if (k === 'real') { setBld(true); setTilt(true); m?.easeTo({ pitch: 55, bearing: -18, duration: 900 }); }
+    else if (real && showOffers) { setTilt(false); m?.easeTo({ pitch: 0, bearing: 0, duration: 900 }); }
+  };
+  // buildings only exist from close up: go to the tag nearest the middle of the screen
+  const toBuildings = () => {
+    const m = mapRef.current; if (!m) return;
+    const { clientWidth: w, clientHeight: h } = m.getContainer(); let at = m.getCenter().toArray() as [number, number], d = Infinity;
+    if (m.getLayer('offt')) for (const f of m.queryRenderedFeatures({ layers: ['offt'] })) {
+      const c = (f.geometry as GeoJSON.Point).coordinates as [number, number], q = m.project(c), e = Math.hypot(q.x - w / 2, q.y - h / 2);
+      if (e < d) { d = e; at = c; }
+    }
+    m.flyTo({ center: at, zoom: 15.6, pitch: 58, duration: 1800 });
+  };
 
   const M: { k: Metric; l: string; div: boolean; fmt: (p: DistrictProps) => string; pin: (p: DistrictProps) => string; unit: string }[] = [
     { k: 'med', l: ar ? 'الوسيط ر.س/م²' : 'Median SAR/m²', div: false, fmt: (p) => n0(p.med), pin: (p) => n0(p.med), unit: ar ? 'ر.س/م²' : 'SAR/m²' },
@@ -472,12 +492,22 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     map.setPaintProperty('line', 'line-opacity', clean ? 0.35 : 0.55);
     map.setLayoutProperty('hl', 'visibility', clean ? 'none' : 'visible');
     map.setLayoutProperty('sat', 'visibility', base === 'light' ? 'none' : 'visible');
-    for (const id of STREET_IDS) map.setLayoutProperty(id, 'visibility', base === 'light' ? 'visible' : 'none');
+    for (const id of STREET_IDS) map.setLayoutProperty(id, 'visibility', base === 'light' || (base === 'real' && (id === 'st-rn' || id === 'st-pn')) ? 'visible' : 'none');
+    // over imagery our own names turn light on dark, and buildings take plain concrete tones
+    const onSat = base === 'real';
+    map.setPaintProperty('st-rn', 'text-color', onSat ? '#FFFFFF' : '#6A6350'); map.setPaintProperty('st-rn', 'text-halo-color', onSat ? 'rgba(11,20,15,.85)' : '#FFFFFF');
+    map.setPaintProperty('st-pn', 'text-color', onSat ? '#FFFFFF' : '#4B4A38'); map.setPaintProperty('st-pn', 'text-halo-color', onSat ? 'rgba(11,20,15,.85)' : '#FBF9F2');
+    map.setPaintProperty('bld', 'fill-extrusion-color', ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], ...(onSat ? [0, '#D8D0BF', 25, '#CFC7B6', 60, '#C2BCAE', 150, '#AEB0A8'] : [0, '#EFEADF', 25, '#EAE2CC', 60, '#E2C98E', 150, LIME])] as never);
     map.setLayoutProperty('lbl', 'visibility', base === 'satl' ? 'visible' : 'none');
     map.setLayoutProperty('roads', 'visibility', base === 'satl' ? 'visible' : 'none');
     map.setPaintProperty('line', 'line-color', base === 'light' ? '#A89C7C' : '#FFFFFF');
     if (map.getLayer('bld')) map.setLayoutProperty('bld', 'visibility', bld ? 'visible' : 'none');
   }, [ready, colorExpr, opacity, threeD, base, bld, clean, showOffers]);
+
+  useEffect(() => {
+    const map = mapRef.current; if (!map || !ready) return;
+    const f = () => setFar(map.getZoom() < 14); f(); map.on('zoomend', f); return () => { map.off('zoomend', f); };
+  }, [ready]);
 
   // 2D / 3D camera
   const firstTilt = useRef(true);
@@ -596,7 +626,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       const k = `${o.lng!.toFixed(5)},${o.lat!.toFixed(5)}`; const g = spots.get(k); if (g) g.push(o); else spots.set(k, [o]);
     }
     const groups = [...spots.values()].map((g) => ({ g, top: g.reduce((a, b) => ((b.price_sar || Infinity) < (a.price_sar || Infinity) ? b : a)) }));
-    const lv = tagLevels(groups.map(({ top }) => ({ lng: top.lng!, lat: top.lat! })), TAG_ZOOMS, (z) => (z >= TYPE_ZOOM ? [134, 58] : [88, 50]),
+    const lv = tagLevels(groups.map(({ top }) => ({ lng: top.lng!, lat: top.lat! })), TAG_ZOOMS, (z) => (tilt ? (z >= TYPE_ZOOM ? [150, 112] : [104, 100]) : z >= TYPE_ZOOM ? [134, 58] : [88, 50]), // a tilted map squeezes depth: leave more room
       projShown.filter((p) => p.lng != null && p.lat != null).map((p) => ({ lng: p.lng!, lat: p.lat! })));
     levels.current = { g: groups.map(({ g }) => g.map((x) => x.id)), lv };
     // how many ads each tag speaks for at each zoom, itself included
@@ -663,7 +693,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         map.on('mouseleave', id, () => { map.getCanvas().style.cursor = toolRef.current === 'none' ? '' : 'crosshair'; });
       }
     }
-  }, [off.offers, showOffers, ready, ar, flt, projShown]);
+  }, [off.offers, showOffers, ready, ar, flt, projShown, tilt]);
 
   // mark the open ad on the map
   useEffect(() => {
@@ -719,7 +749,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const offer = offSel ? off.offers.find((o) => o.id === offSel) ?? null : null;
   const startLocate = (id: string) => {
     const o = off.offers.find((x) => x.id === id); locRef.current = id; toOffers(); setOffSel(null); setDistOff(null); setTool('locate');
-    if (o?.lng != null && o.lat != null) mapRef.current?.flyTo({ center: [o.lng, o.lat], zoom: 15.5, pitch: 0, duration: 1000 });
+    if (o?.lng != null && o.lat != null) mapRef.current?.flyTo({ center: [o.lng, o.lat], zoom: 15.5, ...(real ? {} : { pitch: 0 }), duration: 1000 });
   };
   const medOf = (did: number | null) => (did ? byId.get(did)?.properties.med ?? null : null);
 
@@ -733,7 +763,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const latest = deals?.find((d) => d.is_valid_for_pricing) ?? deals?.[0];
 
   const close = () => { setSel(null); if (mobile) setSheet(false); };
-  const baseOpts: [Base, string][] = [['satl', ar ? 'قمر صناعي + أسماء' : 'Satellite + labels'], ['sat', ar ? 'قمر صناعي' : 'Satellite'], ['light', ar ? 'خريطة الشوارع' : 'Street map']];
+  const baseOpts: [Base, string][] = [['real', ar ? 'واقعية ثلاثية الأبعاد' : 'Realistic 3D'], ['satl', ar ? 'قمر صناعي + أسماء' : 'Satellite + labels'], ['sat', ar ? 'قمر صناعي' : 'Satellite'], ['light', ar ? 'خريطة الشوارع' : 'Street map']];
   const showCard = !!(s && cpos && !mobile && !sheet);
 
   return (
@@ -805,7 +835,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
             <div className="mlh">{ar ? 'الخريطة الأساسية' : 'Base map'}</div>
             <div className="mbase">
               {baseOpts.map(([k, l]) => (
-                <button key={k} aria-pressed={base === k} onClick={() => { baseSet.current = true; setBase(k); }}>
+                <button key={k} aria-pressed={base === k} onClick={() => pickBase(k)}>
                   <span className={`sw sw-${k}`} />{l}
                 </button>
               ))}
@@ -854,6 +884,16 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         {orbit ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" /></svg>}
         {orbit ? (ar ? 'إيقاف الجولة' : 'Stop tour') : (ar ? 'جولة ثلاثية الأبعاد' : '3D tour')}
       </button>}
+
+      {mode === 'offers' && (
+        <div className="mreal" role="group" aria-label={ar ? 'شكل الخريطة' : 'Map look'}>
+          {real && far && <button type="button" className="go" onClick={toBuildings}>{ar ? 'اقترب لترى المباني' : 'Move in to see buildings'}</button>}
+          <span>
+            <button type="button" aria-pressed={base === 'light'} onClick={() => pickBase('light')}>{ar ? 'بيضاء' : 'Plain'}</button>
+            <button type="button" aria-pressed={real} onClick={() => pickBase('real')}>{ar ? 'واقعية 3D' : 'Real 3D'}</button>
+          </span>
+        </div>
+      )}
 
       <div className="mrot" role="group" aria-label={ar ? 'تدوير الخريطة' : 'Rotate the map'}>
         <button type="button" onClick={() => { const m = mapRef.current; if (m) m.easeTo({ bearing: m.getBearing() - 45, duration: 500 }); }} title={ar ? 'تدوير 45° يساراً' : 'Rotate 45° left'} aria-label={ar ? 'تدوير يساراً' : 'Rotate left'}>⟲</button>

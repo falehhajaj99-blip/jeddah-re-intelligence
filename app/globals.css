@@ -760,3 +760,13 @@ h1{background:linear-gradient(90deg,var(--sand) 30%,var(--gold));-webkit-backgro
   .offmode .mrow{flex-wrap:nowrap}
   .offmode .msearch{min-width:0;flex:1 1 160px}
 }
+.sw-real{background:linear-gradient(160deg,#8fae9b 0 34%,transparent 34%),linear-gradient(135deg,#3c5a3a,#cfc7b6 55%,#8a7448)}
+.mbase{grid-template-columns:repeat(2,1fr)}
+.mreal{position:absolute;z-index:3;right:52px;bottom:102px;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.mreal span{display:flex;gap:3px;padding:4px;border-radius:999px;background:rgba(14,27,20,.92);border:1px solid rgba(212,175,97,.4);box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.mreal button{height:34px;padding:0 13px;border:0;border-radius:999px;background:transparent;color:#EFE6D2;font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
+.mreal span button:hover{background:rgba(212,175,97,.18)}
+.mreal button[aria-pressed=true],.mreal span button[aria-pressed=true]:hover{background:#D4AF61;color:#14241A}
+.mreal .go{background:#1E8A4C;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+@media (max-width:760px){.mreal{right:50px}}
+.offmode .maplibregl-ctrl-scale{display:none}

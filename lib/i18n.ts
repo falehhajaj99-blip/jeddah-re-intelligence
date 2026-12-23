@@ -10,7 +10,7 @@ const D = {
   brand: { ar: 'منصة جدة للذكاء العقاري', en: 'Jeddah Real Estate Intelligence' },
   dashboard: { ar: 'نظرة عامة على السوق', en: 'Executive dashboard' },
   map: { ar: 'خريطة الأسعار', en: 'Jeddah map' },
-  offers: { ar: 'عروض الأراضي', en: 'Land offers' },
+  offers: { ar: 'العروض المتوفرة', en: 'Available offers' },
   transactions: { ar: 'سجل الصفقات', en: 'Transactions' },
   opportunities: { ar: 'الفرص الاستثمارية', en: 'Opportunities' },
   feasibility: { ar: 'دراسة الجدوى', en: 'Feasibility' },
