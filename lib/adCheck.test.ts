@@ -16,5 +16,8 @@ eq('plot price impossible', f(ad('land', 45000000, 612, '')), [45000000, 612, 'p
 eq('per-metre price ignored', f(ad('land', 1000, 8375, 'مطلوب 2600 ريال للمتر')), [1000, 8375, 'price?']);
 eq('income is not a price', f(ad('building', 4666, 900, 'الدخل السنوي 250 ألف')), [4666, 900, 'price?']);
 eq('team ad untouched', f(ad('apartment', 1, 9999, '', 'team')), [1, 9999, 'ok']);
+eq('three and a half million', f(ad('building', 35000000, 411, 'مساحة الأرض 411.84 م²\nالسعر 3 مليون و 500 قابل للتفاوض')), [3500000, 411, 'text']);
+eq('million and a half', f(ad('building', 15000000, 300, 'مساحة الأرض 300 م²\nالسعر 1 مليون ونص')), [1500000, 300, 'text']);
+eq('million, then an area', f(ad('building', 30000000, 400, 'مساحة الأرض 400 م²\nالسعر 3 مليون و 500 متر مواقف')), [3000000, 400, 'text']);
 eq('no price', f(ad('apartment', null, 120)), [null, 120, 'ok']);
 console.log(bad ? `${bad} of ${n} failed` : `all ${n} passed`); process.exit(bad ? 1 : 0);

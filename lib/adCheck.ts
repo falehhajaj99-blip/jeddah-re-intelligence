@@ -30,11 +30,11 @@ export function textAreas(text: string, t: string): number[][] {
 /** Prices the text gives ("السعر 339 الف", "2,250,000 ريال"). */
 export function textPrices(text: string): number[] {
   const out: number[] = [];
-  for (const m of text.matchAll(new RegExp(`(?<![\\d.,])${NUM}\\s*(مليون(?:\\s*و\\s*(\\d{2,3})\\s*[أا]لف)?|[أا]لف|ريال|ر\\.?س)`, 'g'))) {
+  for (const m of text.matchAll(new RegExp(`(?<![\\d.,])${NUM}\\s*(مليون(?:\\s*و\\s*(?:(\\d{2,3})(?:\\s*[أا]لف|(?!\\d|\\s*(?:م|شق|غرف|سن)))|(نصف?|ربع)))?|[أا]لف|ريال|ر\\.?س)`, 'g'))) {
     const before = text.slice(Math.max(0, m.index! - 40), m.index!), after = text.slice(m.index! + m[0].length, m.index! + m[0].length + 14);
     if (/دخل|[إا]يجار|مؤجر|دفع[ةه]|عربون|قسط|تمويل|خصم|توفير|رهن|سعي|المتر/.test(before.split('\n').pop()!) || /للمتر|سنوي|شهري/.test(after)) continue;
     const u = m[2]; let v = val(m[1]);
-    if (u.startsWith('مليون')) v = v * 1e6 + (m[3] ? Number(m[3]) * 1e3 : 0); else if (/لف$/.test(u) && v < 10_000) v *= 1e3;
+    if (u.startsWith('مليون')) v = v * 1e6 + (m[3] ? Number(m[3]) * 1e3 : m[4] ? (m[4] === 'ربع' ? 250_000 : 500_000) : 0); else if (/لف$/.test(u) && v < 10_000) v *= 1e3;
     if (v >= 50_000 && v < 1e9) out.push(v);
   }
   return out;
