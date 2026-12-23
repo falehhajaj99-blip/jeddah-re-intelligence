@@ -210,6 +210,6 @@ export function locNote(o: Offer, ar: boolean): string {
   const k = locKind(o);
   if (k === 'pin') return ar ? 'الموقع: النقطة التي حددها المعلن في الإعلان' : 'Location: the pin the advertiser set in the ad';
   if (k === 'street') return ar ? 'الموقع: على الشارع المذكور في الإعلان داخل الحي (موقع القطعة على الشارع غير معلن)' : 'Location: on the street the ad names, inside the district (plot position on the street not given)';
-  if (k === 'district') return ar ? 'الموقع: الإعلان لا يحدد الشارع ولا النقطة، فيظهر ضمن عدّاد الحي' : 'Location: the ad gives no street or pin, so it is counted at district level';
+  if (k === 'district') return ar ? 'الموقع: لا توجد نقطة مؤكدة في الإعلان، لذلك لا يظهر على الخريطة' : 'Location: the ad has no confirmed pin, so it is not shown on the map';
   return ar ? 'الموقع: حدده فريق المنصة يدوياً' : 'Location: placed by hand by the team';
 }

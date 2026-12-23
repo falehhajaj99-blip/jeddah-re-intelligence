@@ -30,6 +30,9 @@ export function cleanOffers<T extends CleanRow>(all: T[]): { shown: (T & { repea
   // hand-placed first, then the newest ad, so the copy we keep is the best one; Bayut before Aqar
   const rank = (o: T) => (o.loc_kind === 'manual' ? 0 : o.source === 'bayut' ? 1 : 2);
   const imported = all.filter((o) => o.source === 'aqar' || o.source === 'bayut').sort((a, b) => rank(a) - rank(b) || adNo(b) - adNo(a));
+  // Aqar ads with a real pin, by facts and district: they win over a Bayut copy whose spot is only a district default
+  const exact = new Map<string, string>();
+  for (const o of imported) if (o.source === 'aqar' && pinned(o) && o.price_sar && o.area_m2 && o.status !== 'closed' && !invalidReason(o)) exact.set(`${o.ptype}|${o.price_sar}|${o.area_m2}|${o.district_id}`, o.id);
   const drop = new Set<string>(); const reps = new Map<string, number>();
   for (const o of imported) {
     const why = invalidReason(o);
@@ -37,8 +40,11 @@ export function cleanOffers<T extends CleanRow>(all: T[]): { shown: (T & { repea
     if (!o.price_sar || !o.area_m2 || o.status === 'closed') continue;
     const facts = `${o.ptype}|${o.price_sar}|${o.area_m2}`;
     const key = pinned(o) ? `${facts}|${o.lat!.toFixed(4)}|${o.lng!.toFixed(4)}` // same spot, about 11 m
+      : o.source === 'bayut' && o.lat != null && o.lng != null ? `${facts}|default|${o.lat}|${o.lng}` // same facts on the same default point
       : (o.notes ?? '').length > 60 ? `${facts}|${o.source}|${o.district_id}|${o.notes}` : null; // no pin: identical text only
     const first = key ? seen.get(key) : undefined;
+    const better = o.source === 'bayut' && !pinned(o) ? exact.get(`${facts}|${o.district_id}`) : undefined;
+    if (better) { hidden.duplicate++; drop.add(o.id); reps.set(better, (reps.get(better) ?? 1) + 1); continue; }
     const twin = first ?? (o.source === 'aqar' && pinned(o)
       ? grid.get(facts)?.find((b) => Math.abs(b.lat! - o.lat!) < 0.0018 && Math.abs(b.lng! - o.lng!) < 0.0019) : undefined); // about 200 m
     if (twin) { hidden.duplicate++; drop.add(o.id); reps.set(twin.id, (reps.get(twin.id) ?? 1) + 1); continue; }

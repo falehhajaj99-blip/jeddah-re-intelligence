@@ -23,6 +23,10 @@ eq('cross platform', r.hidden.duplicate, 1); eq('bayut kept', r.shown[0].id, a.i
 r = cleanOffers([ad({ source: 'aqar', loc_kind: 'district', notes: T }), ad({ source: 'aqar', loc_kind: 'district', notes: T + 'قطعة أخرى' })]);
 eq('unpinned, different text: both stay', r.hidden.duplicate, 0);
 r = cleanOffers([ad({ price_sar: null }), ad({ price_sar: null })]); eq('no price is never a repeat', r.shown.length, 2);
+const D = { loc_kind: 'district', lat: 21.562364, lng: 39.157212, district_id: 89 };
+r = cleanOffers([ad(D), ad(D)]); eq('same facts on one default point', r.shown.length, 1);
+r = cleanOffers([ad(D), ad({ source: 'aqar', loc_kind: 'pin', lat: 21.5701, lng: 39.1604, district_id: 89, source_url: 'https://sa.aqar.fm/x-6900002' })]);
+eq('real pin wins over default point', r.shown.map((x) => x.source).join(), 'aqar');
 const m = ad({ loc_kind: 'manual' }); r = cleanOffers([m, ad({}), ad({})]); eq('hand-placed kept', r.shown[0].id, m.id);
 r = cleanOffers([ad({ source: null }), ad({ source: null })]); eq('team offers untouched', r.shown.length, 2);
 console.log(bad ? `${bad} of ${n} failed` : `all ${n} passed`); process.exit(bad ? 1 : 0);
