@@ -1,3 +1,4 @@
+import { preload } from 'react-dom';
 import { cityQuarters, dataStatus, q } from '@/lib/db';
 import { period, qName, viaNote } from '@/lib/format';
 import { getLang } from '@/lib/i18n';
@@ -15,6 +16,7 @@ function quartersBack(last: string, n: number): string[] {
 }
 
 export default async function MapPage() {
+  preload('/api/offers', { as: 'fetch', crossOrigin: 'anonymous' }); // start the list together with the page, not after its scripts
   const ar = (await getLang()) === 'ar';
   const [fc, st, qs, mixRaw] = await Promise.all([
     q<DistrictFC>('rpc/district_map'), dataStatus(), cityQuarters(), q<MixRow[] | null>('rpc/class_mix').catch(() => null),

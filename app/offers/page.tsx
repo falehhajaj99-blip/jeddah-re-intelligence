@@ -1,3 +1,4 @@
+import { preload } from 'react-dom';
 import { allDistricts, dataStatus, q } from '@/lib/db';
 import { period } from '@/lib/format';
 import { getLang } from '@/lib/i18n';
@@ -6,6 +7,7 @@ import OffersClient from './OffersClient';
 export const revalidate = 3600;
 
 export default async function OffersPage() {
+  preload('/api/offers', { as: 'fetch', crossOrigin: 'anonymous' }); // start the list together with the page, not after its scripts
   const ar = (await getLang()) === 'ar';
   const [ds, pts, st] = await Promise.all([allDistricts(), q<{ id: number; cx: number; cy: number; med: number | null }[]>('rpc/district_points'), dataStatus()]);
   // same district median and inside-the-district point the map uses

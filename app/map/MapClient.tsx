@@ -812,7 +812,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 4 8-9" /></svg>{ar ? 'الصفقات' : 'Deals'}
             </button>
             <button aria-pressed={mode === 'offers'} onClick={toOffers} title={ar ? 'عروض البيع فقط' : 'Offers for sale only'}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="3" /><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /></svg>{ar ? `العروض (${n0(openN)})` : `Offers (${n0(openN)})`}
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="3" /><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /></svg>{ar ? `العروض (${off.loaded ? n0(openN) : '…'})` : `Offers (${off.loaded ? n0(openN) : '…'})`}
             </button>
           </span>
           <button className={`mbtn tool${tool === 'plot' ? ' on' : ''}`} onClick={() => setTool((t) => (t === 'plot' ? 'none' : 'plot'))} aria-pressed={tool === 'plot'} title={ar ? 'فحص قطعة: نظام البناء' : 'Plot check: building rules'}>
