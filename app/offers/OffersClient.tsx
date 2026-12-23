@@ -59,6 +59,8 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
       if (v == null) return false;
       return (a == null || v >= a) && (b == null || v <= b);
     };
+    // an ad number, or a pasted ad link, finds that one ad
+    const adNo = f.text.match(/\d{7,}/)?.[0] ?? '';
     const words = fold(f.text).split(/\s+/).filter(Boolean), dq = normDistrict(f.district);
     const dIds = new Set(findDistricts(f.district, districts).map((d) => d.id));
     const pass = (o: Offer) => {
@@ -67,7 +69,8 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
       if (f.zone && o.zone !== f.zone) return false;
       if (f.ptype && o.ptype !== f.ptype) return false;
       // every word must appear in the ad or its district name, in any order
-      if (words.length && !hits?.ids.has(o.id)) { const t = titles.get(o.id) ?? ''; if (!words.every((w) => t.includes(w))) return false; }
+      if (adNo && /^(https?:\/\/\S+|\d+)$/.test(f.text.trim())) { if (!o.source_url?.includes(adNo)) return false; }
+      else if (words.length && !hits?.ids.has(o.id)) { const t = titles.get(o.id) ?? ''; if (!words.every((w) => t.includes(w))) return false; }
       return inR(o.price_sar, f.pmin, f.pmax) && inR(areaDoubt(o) ? null : o.area_m2, f.amin, f.amax) && inR(ppm(o), f.smin, f.smax);
     };
     // the district the ad names, the one its pin stands in on the map, or the one in its title
@@ -90,7 +93,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
         <div className="fgrid main">
           <div className="ffield fwide">
             <span className="flab">{T('بحث', 'Search')}</span>
-            <input value={f.text} onChange={set('text')} placeholder={T('كلمة من الإعلان أو اسم الحي', 'A word from the ad, or a district')} />
+            <input value={f.text} onChange={set('text')} placeholder={T('كلمة من الإعلان أو الحي أو رقم الإعلان', 'A word from the ad, or a district')} />
           </div>
           <div className="ffield">
             <span className="flab">{T('الحي', 'District')}</span>
