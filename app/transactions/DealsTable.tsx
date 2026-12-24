@@ -38,10 +38,10 @@ export default function DealsTable({ rows: first, total, query, ar }: { rows: De
               <tr key={r.ref} className={r.is_valid_for_pricing ? '' : 'flagged'} onClick={() => setOpen(r)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setOpen(r)}>
                 <td style={{ whiteSpace: 'nowrap' }}><bdi dir="ltr">{r.deal_date}</bdi></td>
                 <td>{dn(r)}</td>
-                <td>{cls[r.property_class]}{r.property_type ? ` · ${r.property_type}` : ''}{multi && <span className="pill tiny">{r.property_count} {T('عقارات', 'units')}</span>}</td>
-                <td className="num">{n0(r.area_m2)}</td>
-                <td className="num">{n0(r.price_sar)}</td>
-                <td className="num">{n0(p)}{!r.is_valid_for_pricing && <span className="pill tiny no" title={T('خارج الإحصاءات', 'Left out of statistics')}>!</span>}</td>
+                <td className="cl">{cls[r.property_class]}{r.property_type ? ` · ${r.property_type}` : ''}{multi && <span className="pill tiny">{r.property_count} {T('عقارات', 'units')}</span>}</td>
+                <td className="num" data-l={T('المساحة م²', 'Area m²')}>{n0(r.area_m2)}</td>
+                <td className="num" data-l={T('السعر ر.س', 'Price SAR')}>{n0(r.price_sar)}</td>
+                <td className="num" data-l={T('ر.س/م²', 'SAR/m²')}>{n0(p)}{!r.is_valid_for_pricing && <span className="pill tiny no" title={T('خارج الإحصاءات', 'Left out of statistics')}>!</span>}</td>
                 <td className="chev">›</td>
               </tr>
             );
@@ -140,19 +140,18 @@ function DealSheet({ d, ar, cls, dn, onClose }: { d: Deed; ar: boolean; cls: Rec
         <section className="dsec">
           <h3>{T('الموقع والشوارع', 'Location and streets')}</h3>
           {d.district_id ? <MiniMap id={d.district_id} /> : <p className="note">–</p>}
-          <p className="note">{T('الخريطة تُظهر حدود الحي وأسماء الشوارع فوق صور الأقمار الصناعية. بيانات وزارة العدل المفتوحة لا تحدد موقع القطعة داخل الحي ولا عدد الشوارع المطلة عليها أو عرضها؛ هذه المعلومات موجودة في الصك نفسه وفي السجل العقاري وتحتاج ترخيصاً للوصول إليها.', 'The map shows the district boundary and street names over satellite imagery. MoJ open data does not locate the plot inside the district or say how many streets it faces or their widths; that is on the deed itself and in the Real Estate Registry, which needs licensed access.')}</p>
+          <details className="fdet"><summary>{T('لماذا لا يظهر موقع القطعة نفسها؟', 'Why is the plot itself not shown?')}</summary><p className="note">{T('الخريطة تُظهر حدود الحي وأسماء الشوارع فوق صور الأقمار الصناعية. بيانات وزارة العدل المفتوحة لا تحدد موقع القطعة داخل الحي ولا عدد الشوارع المطلة عليها أو عرضها؛ هذه المعلومات موجودة في الصك نفسه وفي السجل العقاري وتحتاج ترخيصاً للوصول إليها.', 'The map shows the district boundary and street names over satellite imagery. MoJ open data does not locate the plot inside the district or say how many streets it faces or their widths; that is on the deed itself and in the Real Estate Registry, which needs licensed access.')}</p></details>
           {(d.plan_no || d.plot_no) && <p className="note">{T('رقم المخطط', 'Plan no.')}: <b>{d.plan_no ?? '–'}</b> · {T('رقم القطعة', 'Plot no.')}: <b>{d.plot_no ?? '–'}</b></p>}
         </section>
 
-        <section className="dsec">
-          <h3>{T('بيانات السجل', 'Record')}</h3>
+        <details className="fdet"><summary>{T('بيانات السجل', 'Record')}</summary>
           <table className="t kv"><tbody>
             <tr><th>{T('رقم الصك المرجعي', 'MoJ reference')}</th><td className="mono">{d.ref}</td></tr>
             <tr><th>{T('عدد العقارات', 'Properties in deed')}</th><td>{units}</td></tr>
             <tr><th>{T('ملف المصدر', 'Source file')}</th><td className="mono">{d.source_file}</td></tr>
             <tr><th>{T('في الإحصاءات', 'In statistics')}</th><td>{d.is_valid_for_pricing ? T('نعم', 'Yes') : T('لا', 'No')}</td></tr>
           </tbody></table>
-        </section>
+        </details>
 
         <div className="mact">
           {d.district_id && <Link className="btn" href={`/map?d=${d.district_id}`}>{T('الحي على الخريطة', 'District on map')}</Link>}
@@ -183,10 +182,10 @@ function MiniMap({ id }: { id: number }) {
           d: { type: 'geojson', data: f },
         }, layers: [
           { id: 'sat', type: 'raster', source: 'sat' },
-          { id: 'fill', type: 'fill', source: 'd', paint: { 'fill-color': '#D4AF61', 'fill-opacity': 0.12 } },
+          { id: 'fill', type: 'fill', source: 'd', paint: { 'fill-color': '#1E7D46', 'fill-opacity': 0.12 } },
           { id: 'roads', type: 'raster', source: 'roads' },
           { id: 'lbl', type: 'raster', source: 'lbl' },
-          { id: 'line', type: 'line', source: 'd', paint: { 'line-color': '#D4AF61', 'line-width': 3 } },
+          { id: 'line', type: 'line', source: 'd', paint: { 'line-color': '#1E7D46', 'line-width': 3 } },
         ] },
       });
       map.addControl(new ml.NavigationControl({ showCompass: false }), 'top-right');

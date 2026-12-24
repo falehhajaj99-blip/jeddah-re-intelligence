@@ -1,4 +1,5 @@
 import { q } from '@/lib/db';
+import More from '@/components/More';
 import { getLang } from '@/lib/i18n';
 
 export const revalidate = 3600;
@@ -24,8 +25,28 @@ export default async function Research() {
         <p className="sub">{T('أرقام رئيسية فقط من تقارير JLL و CBRE و Knight Frank و Colliers، مع رابط المصدر لكل رقم. لا ننسخ التقارير؛ اقرأ الأصل للتفاصيل.', 'Headline figures only from JLL, CBRE, Knight Frank and Colliers, each linked to its source. We do not copy reports; read the original for detail.')}</p>
       </header>
 
-      <section className="card">
-        <h2>{T('مراقبة المصادر اليومية', 'Daily source monitor')}</h2>
+
+      <div className="mores">
+      {sectors.map(([k, a, e], si) => {
+        const rows = figs.filter((f) => f.sector === k); if (!rows.length) return null;
+        return (
+          <More id={`r-${k}`} key={k} open={si === 0} title={T(a, e)} hint={T(`${rows.length} أرقام`, `${rows.length} figures`)}>
+            <div className="figgrid">
+              {rows.map((f) => (
+                <article key={f.id} className="fig">
+                  <div className="fh"><span className="pill">{f.publisher}</span><span className="pill">{f.period}</span><span className="pill" title={T('درجة الثقة', 'Confidence grade')}>{f.grade}</span></div>
+                  <div className="fm">{ar ? f.metric_ar : f.metric_en}</div>
+                  <div className="fv"><span className="num">{f.value === '—' ? '' : f.value}</span>{f.change && <span className={`num ${sign(f.change)}`}>{f.change}</span>}</div>
+                  {f.note && <div className="note">{f.note}</div>}
+                  <a className="note" href={f.url} target="_blank" rel="noopener noreferrer">{f.report}{f.via ? ` · ${T('عبر', 'via')} ${f.via}` : ''} ↗</a>
+                </article>
+              ))}
+            </div>
+          </More>
+        );
+      })}
+      </div>
+      <div className="mores"><More id="r-watch" title={T('مراقبة المصادر اليومية', 'Daily source monitor')} hint={T(`${watch.length} مصادر`, `${watch.length} sources`)}>
         <p className="note">{T('تفحص المنصة هذه الصفحات كل ليلة (3:10 صباحاً بتوقيت الرياض) وتسجّل الإصدار الأحدث. المواقع التي تحجب الفحص الآلي تُراجع يدوياً.', 'The platform checks these pages every night (3:10 AM Riyadh time) and records the latest edition. Sites that block automated checks are reviewed by hand.')}</p>
         <div className="scroll" style={{ maxHeight: 'none' }}>
           <table className="t"><thead><tr><th>{T('الناشر', 'Publisher')}</th><th>{T('المصدر', 'Source')}</th><th>{T('أحدث إصدار', 'Latest edition')}</th><th>{T('آخر فحص', 'Last checked')}</th><th>{T('الطريقة', 'Method')}</th></tr></thead>
@@ -38,27 +59,7 @@ export default async function Research() {
                 <td><span className={`pill ${w.method === 'auto' ? 'ok' : 'wait'}`}>{w.method === 'auto' ? T('آلي', 'Automatic') : T('يدوي', 'Manual')}</span></td>
               </tr>))}</tbody></table>
         </div>
-      </section>
-
-      {sectors.map(([k, a, e]) => {
-        const rows = figs.filter((f) => f.sector === k); if (!rows.length) return null;
-        return (
-          <section className="card" key={k}>
-            <h2>{T(a, e)}</h2>
-            <div className="figgrid">
-              {rows.map((f) => (
-                <article key={f.id} className="fig">
-                  <div className="fh"><span className="pill">{f.publisher}</span><span className="pill">{f.period}</span><span className="pill" title={T('درجة الثقة', 'Confidence grade')}>{f.grade}</span></div>
-                  <div className="fm">{ar ? f.metric_ar : f.metric_en}</div>
-                  <div className="fv"><span className="num">{f.value === '—' ? '' : f.value}</span>{f.change && <span className={`num ${sign(f.change)}`}>{f.change}</span>}</div>
-                  {f.note && <div className="note">{f.note}</div>}
-                  <a className="note" href={f.url} target="_blank" rel="noopener noreferrer">{f.report}{f.via ? ` · ${T('عبر', 'via')} ${f.via}` : ''} ↗</a>
-                </article>
-              ))}
-            </div>
-          </section>
-        );
-      })}
+      </More></div>
 
       <div className="alert">{T('هذه أرقام منشورة من أطراف خاصة (الدرجة B أو C) وتختلف منهجياتها عن صكوك وزارة العدل. لم تنشر Knight Frank و Colliers أرقاماً خاصة بجدة تحققنا منها بعد؛ ستُضاف عند صدورها. الاستخدام التجاري لمحتوى هذه التقارير يخضع لشروط ناشريها.', 'These are figures published by private firms (grade B or C), and their methods differ from MoJ deeds. Knight Frank and Colliers have not yet published Jeddah figures we could verify; they will be added when they do. Commercial reuse of report content is subject to each publisher\u2019s terms.')}</div>
     </>

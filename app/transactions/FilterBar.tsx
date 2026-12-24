@@ -16,7 +16,7 @@ export default function FilterBar({ districts, init, ar, dataEnd, defaultFrom }:
   const [qtext, setQtext] = useState('');
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
-  const [more, setMore] = useState(() => ['to', 'pmin', 'pmax', 'vmin', 'vmax', 'ref'].some((k) => init[k]));
+  const [more, setMore] = useState(() => ['type', 'min', 'max', 'pmin', 'pmax', 'vmin', 'vmax', 'ref'].some((k) => init[k]));
   const [pending, start] = useTransition();
   const first = useRef(true);
   const T = (a: string, e: string) => (ar ? a : e);
@@ -108,6 +108,14 @@ export default function FilterBar({ districts, init, ar, dataEnd, defaultFrom }:
           <div className="pills">{clsL.map(([k, l]) => <button key={k} type="button" aria-pressed={classes.includes(k)} onClick={() => togC(k)}>{l}</button>)}</div>
         </div>
 
+        <div className="ffield">
+          <span className="flab">{T('الفترة', 'Period')}</span>
+          <div className="pills">{datePresets.map(([l, a, b]) => <button key={l} type="button" aria-pressed={(f.from ?? '') === a && (f.to ?? '') === b} onClick={() => setF((o) => ({ ...o, from: a, to: b }))}>{l}</button>)}</div>
+        </div>
+      </div>
+
+      {more && (
+        <div className="fgrid adv">
         <div className="ffield ftypes">
           <span className="flab">{T('نوع العقار', 'Property type')}</span>
           <div className="pills">{PROPERTY_TYPES.map((t) => <button key={t} type="button" aria-pressed={types.includes(t)} onClick={() => togT(t)}>{ar ? t : typeEn[t]}</button>)}</div>
@@ -123,21 +131,15 @@ export default function FilterBar({ districts, init, ar, dataEnd, defaultFrom }:
           </div>
           <div className="pills sm" dir="ltr">{areaPresets.map(([l, a, b]) => <button key={l} type="button" aria-pressed={(f.min ?? '') === a && (f.max ?? '') === b} onClick={() => setF((o) => ({ ...o, min: a, max: b }))}>{l}</button>)}</div>
         </div>
-
-        <div className="ffield">
-          <span className="flab">{T('الفترة', 'Period')}</span>
+          <div className="ffield">
+            <span className="flab">{T('من تاريخ إلى تاريخ', 'Exact dates')}</span>
           <div className="pair">
             <input type="date" value={f.from ?? ''} onChange={(e) => set('from', e.target.value)} aria-label={T('من تاريخ', 'From')} />
             <span>–</span>
             <input type="date" value={f.to ?? ''} onChange={(e) => set('to', e.target.value)} aria-label={T('إلى تاريخ', 'To')} />
           </div>
           <span className="note">{T(`آخر صفقة متاحة: ${dataEnd}. وزارة العدل تنشر كل ربع سنة.`, `Latest deal available: ${dataEnd}. MoJ publishes quarterly.`)}</span>
-          <div className="pills sm">{datePresets.map(([l, a, b]) => <button key={l} type="button" aria-pressed={(f.from ?? '') === a && (f.to ?? '') === b} onClick={() => setF((o) => ({ ...o, from: a, to: b }))}>{l}</button>)}</div>
-        </div>
-      </div>
-
-      {more && (
-        <div className="fgrid">
+          </div>
           <div className="ffield">
             <span className="flab">{T('سعر المتر ر.س/م²', 'Price SAR/m²')}</span>
             <div className="pair">
@@ -162,7 +164,7 @@ export default function FilterBar({ districts, init, ar, dataEnd, defaultFrom }:
       )}
 
       <div className="fbot">
-        <button type="button" className="btn ghost" onClick={() => setMore((v) => !v)} aria-expanded={more}>{more ? T('فلاتر أقل', 'Fewer filters') : T('فلاتر أكثر: السعر، القيمة، رقم الصك', 'More filters: price, value, deed no.')}</button>
+        <button type="button" className="btn ghost" onClick={() => setMore((v) => !v)} aria-expanded={more}>{more ? T('فلاتر أقل', 'Fewer filters') : T('فلاتر أكثر: المساحة، التاريخ، السعر، النوع، رقم الصك', 'More filters: size, dates, price, type, deed no.')}</button>
         {active > 0 && <button type="button" className="btn ghost" onClick={() => { setF({ from: defaultFrom }); setQtext(''); }}>{T('مسح الكل', 'Clear all')} ({active})</button>}
         <span className="fstatus">{pending ? <><span className="spin dark" />{T('جارٍ التحديث…', 'Updating…')}</> : T('تُطبَّق الفلاتر تلقائياً', 'Filters apply as you type')}</span>
       </div>

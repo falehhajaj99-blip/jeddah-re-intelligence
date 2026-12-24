@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { allDistricts, dataStatus, deedQuery, deedStats, priceTrend, q, qCount, type Deed, type DeedFilter, type TrendRow } from '@/lib/db';
 import PriceTrend from '@/components/PriceTrend';
+import More from '@/components/More';
 import { getLang, dname } from '@/lib/i18n';
 import FilterBar from './FilterBar';
 import DealsTable from './DealsTable';
@@ -86,19 +87,30 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
           {cur.type && <span>{ar ? 'تذكير: نوع العقار مسجّل فقط في صفقات الربع الأول إلى الثالث من 2023.' : 'Reminder: property type is only recorded for Q1–Q3 2023 deals.'}</span>}
         </div>
       )}
-      <div className="grid4">
-        <div className="card kpi"><span className="l">{L.n}</span><span className="v">{n0(total)}</span><span className="note">{total > rows.length ? (ar ? `الجدول يعرض أحدث ${n0(rows.length)}؛ الإحصاءات تشمل الكل` : `Table shows the latest ${n0(rows.length)}; statistics use all`) : ''}</span><Src k="moj" ar={ar} how={ar ? 'عدد الصكوك المطابقة' : 'count of matching deeds'} /></div>
-        <div className="card kpi"><span className="l">{L.med}</span><span className="v">{n0(stats.median)}</span><span className="note">n = {n0(stats.n_valid)}</span><Src k="calc" ar={ar} how={ar ? 'السعر ÷ المساحة' : 'price ÷ area'} /></div>
-        <div className="card kpi"><span className="l">{L.iqr}</span><span className="v" style={{ fontSize: 20 }}><bdi dir="ltr">{n0(stats.p25)} – {n0(stats.p75)}</bdi></span><Src k="calc" ar={ar} /></div>
-        <div className="card kpi"><span className="l">{L.csv}</span><a className="btn ghost" href={`/api/deeds?${qs}`} style={{ alignSelf: 'flex-start' }}>↓ CSV</a><span className="note">{ar ? 'حتى 5,000 صفقة بالفلاتر الحالية' : 'Up to 5,000 deeds with current filters'}</span></div>
+      <div className="grid3">
+        <div className="card kpi"><span className="l">{L.n}</span><span className="v">{n0(total)}</span></div>
+        <div className="card kpi"><span className="l">{L.med}</span><span className="v">{n0(stats.median)}</span><span className="note">n = {n0(stats.n_valid)}</span></div>
+        <div className="card kpi"><span className="l">{L.iqr}</span><span className="v sm"><bdi dir="ltr">{n0(stats.p25)} – {n0(stats.p75)}</bdi></span></div>
       </div>
-      <PriceTrend data={trend} ar={ar} missing={st.missing} from={cur.from} to={cur.to} title={(ar ? 'اتجاه سعر المتر: ' : 'Price per m² trend: ') + (chips.length > 1 ? chips.slice(0, -1).map((c) => c.label).join(' · ') : (ar ? 'كل جدة' : 'all Jeddah'))} />
-      <Src k="calc" ar={ar} how={ar ? 'الوسيط والنطاق محسوبان من الصكوك' : 'median and range calculated from deeds'} via={viaNote(st, ar)} />
       <section className="card">
         <p className="note" style={{ margin: 0 }}>{ar ? 'اضغط على أي صفقة لعرض تفاصيلها ومقارنتها بالصفقات المشابهة وموقع الحي.' : 'Tap any deal to see its details, how it compares with similar deals, and where the district is.'}</p>
         <DealsTable key={deedQuery(cur)} rows={rows} total={total} query={deedQuery(cur, 200)} ar={ar} />
         <p className="note">{ar ? 'المصدر: وزارة العدل، صكوك البيع (درجة A). الصفقات متعددة العقارات أو غير المعقولة تظهر رمادية ولا تدخل في الإحصاءات. لا تتضمن الملفات أسماء الملاك.' : 'Source: Ministry of Justice sale deeds (Grade A). Multi-property or implausible deeds are greyed and left out of the statistics. Files carry no owner names.'} <Link href="/data">{ar ? 'مركز البيانات' : 'Data hub'}</Link></p>
       </section>
+      <PriceTrend data={trend} ar={ar} missing={st.missing} from={cur.from} to={cur.to} title={(ar ? 'اتجاه سعر المتر: ' : 'Price per m² trend: ') + (chips.length > 1 ? chips.slice(0, -1).map((c) => c.label).join(' · ') : (ar ? 'كل جدة' : 'all Jeddah'))} />
+      <div className="mores">
+        <More id="t-csv" title={L.csv} hint="CSV">
+          <a className="btn ghost" href={`/api/deeds?${qs}`} style={{ alignSelf: 'flex-start' }}>↓ CSV</a><span className="note">{ar ? 'حتى 5,000 صفقة بالفلاتر الحالية' : 'Up to 5,000 deeds with current filters'}</span>
+        </More>
+        <More id="t-src" title={ar ? 'من أين جاءت هذه الأرقام؟' : 'Where do these figures come from?'} hint={ar ? 'وزارة العدل' : 'Ministry of Justice'}>
+          <dl className="srcs">
+            <dt>{L.n}</dt><dd><Src k="moj" ar={ar} how={ar ? 'عدد الصكوك المطابقة' : 'count of matching deeds'} />{total > rows.length && <span className="note">{ar ? `الجدول يعرض أحدث ${n0(rows.length)}؛ الإحصاءات تشمل الكل` : `Table shows the latest ${n0(rows.length)}; statistics use all`}</span>}</dd>
+            <dt>{L.med}</dt><dd><Src k="calc" ar={ar} how={ar ? 'السعر ÷ المساحة' : 'price ÷ area'} /></dd>
+            <dt>{L.iqr}</dt><dd><Src k="calc" ar={ar} /></dd>
+            <dt>{ar ? 'اتجاه سعر المتر' : 'Price per m² trend'}</dt><dd><Src k="calc" ar={ar} how={ar ? 'الوسيط والنطاق محسوبان من الصكوك' : 'median and range calculated from deeds'} via={viaNote(st, ar)} /></dd>
+          </dl>
+        </More>
+      </div>
     </>
   );
 }

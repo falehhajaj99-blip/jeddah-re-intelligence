@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import More from '@/components/More';
 import { BANDS, BAND_KEYS, MIN_N, gapOf, type Band, type DealBand, type OfferBand } from '@/lib/bands';
 import { dealBands, offerBandData, periodRows } from '@/lib/bandData';
 import type { DataStatus, DistrictRef } from '@/lib/db';
@@ -26,7 +27,7 @@ function Basis({ ar, ds, seen }: { ar: boolean; ds: DataStatus; seen: Record<str
   const day = (s?: string) => (s ? `\u2066${s.slice(0, 10).replaceAll('-', '\u2011')}\u2069` : '–'); // kept left to right inside Arabic text
   const P = period(ds.cur_from, ds.cur_to, ar);
   return (
-    <>
+    <More id="a-basis" title={T('على ماذا تستند هذه الأرقام؟', 'What are these figures based on?')} hint={T('حقائق وافتراضات وحدود', 'Facts, assumptions, limits')}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, lineHeight: 1.6 }}>
         <div><span className="pill ok">{T('حقيقة', 'FACT')}</span> {T(
           `الصفقات: صكوك البيع السكنية لوزارة العدل، ${P}، حتى ${day(ds.latest_date)}. العروض: إعلانات البيع السارية بعد حذف المكرر وما لم تتأكد مساحته، آخر فحص لعقار ${day(seen.aqar)} ولبيوت ${day(seen.bayut)}.`,
@@ -40,7 +41,7 @@ function Basis({ ar, ds, seen }: { ar: boolean; ds: DataStatus; seen: Record<str
       </div>
       <p className="note">{T('الفرق = وسيط سعر المتر المطلوب ÷ وسيط سعر متر الصفقات − 1. سعر العرض طلب من المعلن قابل للتفاوض، والفرق لا يعني خصماً متوقعاً؛ فقد تختلف مواقع المعروض وأعماره عما بيع. ', 'Difference = median asking SAR/m² ÷ median deal SAR/m² − 1. An asking price is negotiable, and the difference is not an expected discount: what is on offer may differ in location and age from what sold. ')}
         {T(`لا نحسب الفرق إذا قل عدد الصفقات أو العروض عن ${MIN_N}.`, `No difference is given with fewer than ${MIN_N} deals or offers.`)} {T('قد تعرض صفحة العروض عدداً أكبر، لأنها تشمل الأراضي التجارية والإعلانات التي تذكر الحي بأكثر من طريقة.', 'The offers page can list more, as it includes commercial plots and ads that mention the district in other ways.')} {T('دعم قرار فقط، وليس تقييماً أو استشارة مالية.', 'Decision support only, not a valuation or financial advice.')}</p>
-    </>
+    </More>
   );
 }
 
@@ -75,7 +76,7 @@ export async function DealsVsOffers({ ar, ds, districts, id }: Props & { id: num
                   ? T(`لا يكفي العدد في ${place} لمقارنة موثوقة: الصفقات ${n0(d?.n ?? 0)} والعروض ${n0(o?.n ?? 0)}.`, `Not enough in ${place} for a reliable comparison: ${n0(d?.n ?? 0)} deals and ${n0(o?.n ?? 0)} offers.`)
                   : T(`سعر المتر المطلوب في ${place} ${g >= 0 ? 'أعلى' : 'أقل'} من سعر الصفقات بنسبة ${Math.abs(g * 100).toFixed(1)}%.`, `The asking price per m² in ${place} is ${Math.abs(g * 100).toFixed(1)}% ${g >= 0 ? 'above' : 'below'} the deal price.`)
                 : typ == null ? '' : T(`في الحي المعتاد سعر المتر المطلوب ${typ >= 0 ? 'أعلى' : 'أقل'} من سعر الصفقات بنسبة ${Math.abs(typ * 100).toFixed(1)}%، وهو أعلى في ${up} من ${rows.length} حياً تكفي بياناتها.`, `In the typical district the asking price per m² is ${Math.abs(typ * 100).toFixed(1)}% ${typ >= 0 ? 'above' : 'below'} the deal price; it is above in ${up} of the ${rows.length} districts with enough data.`)}</p>
-              {one && g != null && Math.abs(g) > 0.5 && <p className="note" style={{ margin: 0, color: 'var(--gold)' }}>{T('فرق كبير كهذا يعني غالباً أن المعروض من فئة مختلفة عما بيع، مثل الأبراج البحرية مقابل العمائر العادية. راجع الإعلانات والصفقات قبل الاعتماد عليه.', 'A difference this large usually means the homes or plots on offer are of another class than those sold, such as seafront towers against ordinary blocks. Look at the ads and the deals before relying on it.')}</p>}
+              {one && g != null && Math.abs(g) > 0.5 && <p className="note" style={{ margin: 0, color: 'var(--amber)' }}>{T('فرق كبير كهذا يعني غالباً أن المعروض من فئة مختلفة عما بيع، مثل الأبراج البحرية مقابل العمائر العادية. راجع الإعلانات والصفقات قبل الاعتماد عليه.', 'A difference this large usually means the homes or plots on offer are of another class than those sold, such as seafront towers against ordinary blocks. Look at the ads and the deals before relying on it.')}</p>}
               <table className="t"><thead><tr><th>{T('المؤشر', 'Indicator')}</th><th className="num">{T('الصفقات', 'Deals')}</th><th className="num">{T('العروض', 'Offers')}</th></tr></thead><tbody>
                 <tr><td>{T('وسيط ر.س/م²', 'Median SAR/m²')}</td><td className="num"><b>{n0(d?.med)}</b></td><td className="num"><b>{n0(o?.med)}</b></td></tr>
                 {one && <tr><td>{T('الفرق ر.س/م²', 'Difference SAR/m²')}</td><td className="num" /><td className={gapCls(g)}><bdi dir="ltr">{g == null ? '–' : `${g > 0 ? '+' : ''}${n0(Math.round(o!.med) - Math.round(d!.med!))} (${pct(g)})`}</bdi></td></tr>}
@@ -85,10 +86,10 @@ export async function DealsVsOffers({ ar, ds, districts, id }: Props & { id: num
               </tbody></table>
               {!one && <p className="note" style={{ margin: 0 }}>{T('لا نحسب فرقاً بين وسيطي جدة كلها، لأن المعروض يتركز في أحياء غير التي تكثر فيها الصفقات. قارن حياً بحي أدناه.', 'No difference is given between the two city medians, because offers and deals concentrate in different districts. Compare district by district below.')}</p>}
               {!one && rows.length > 0 && (
-                <details><summary style={{ cursor: 'pointer', padding: '8px 0' }}>{T(`الفرق في ${rows.length} حياً، من الأعلى`, `The difference in ${rows.length} districts, highest first`)}</summary>
+                <More id={`a-gap-${b}`} title={T(`الفرق في ${rows.length} حياً، من الأعلى`, `The difference in ${rows.length} districts, highest first`)}>
                   <table className="t"><thead><tr><th>{T('الحي', 'District')}</th><th className="num">{T('الصفقات', 'Deals')}</th><th className="num">{T('العروض', 'Offers')}</th><th className="num">{T('الفرق', 'Diff.')}</th></tr></thead>
                     <tbody>{rows.map((r) => <tr key={r.x.id}><td><Link href={`/analyst?q=offers&a=${r.x.id}`}>{nm(r.x, ar)}</Link></td><td className="num">{n0(r.d!.med)}</td><td className="num">{n0(r.o!.med)}</td><td className={gapCls(r.g)}><bdi dir="ltr">{pct(r.g)}</bdi></td></tr>)}</tbody></table>
-                </details>)}
+                </More>)}
             </section>
           );
         })}
@@ -130,7 +131,7 @@ export async function TwoDistricts({ ar, ds, districts, a, b }: Props & { a: Dis
         <table className="t"><thead><tr><th>{T('المؤشر', 'Indicator')}</th>{two.map((d, i) => <th key={i} className="num"><Link href={`/analyst?q=offers&a=${d.id}`}>{nm(d, ar)}</Link></th>)}</tr></thead>
           {BAND_KEYS.map((k) => (
             <tbody key={k}>
-              <tr><th colSpan={3} style={{ color: 'var(--gold)', textAlign: 'start', paddingTop: 16 }}>{ar ? BANDS[k].ar : BANDS[k].en} · {n0(BANDS[k].min)}–{n0(BANDS[k].max)} {T('م²', 'm²')}</th></tr>
+              <tr><th colSpan={3} style={{ color: 'var(--teal)', textAlign: 'start', paddingTop: 16 }}>{ar ? BANDS[k].ar : BANDS[k].en} · {n0(BANDS[k].min)}–{n0(BANDS[k].max)} {T('م²', 'm²')}</th></tr>
               <tr><td>{T('وسيط الصفقات ر.س/م²', 'Median deal SAR/m²')}</td>{cells((d) => ({ v: n0(find(d.id, k).d?.med) }))}</tr>
               <tr><td>{T('وسيط العروض ر.س/م²', 'Median asking SAR/m²')}</td>{cells((d) => ({ v: n0(find(d.id, k).o?.med) }))}</tr>
               <tr><td>{T('العروض مقابل الصفقات', 'Asking against deals')}</td>{cells((d) => { const x = find(d.id, k), g = gapOf(x.d, x.o); return { v: pct(g), c: g == null ? '' : g > 0 ? 'pos' : 'neg' }; })}</tr>
@@ -139,7 +140,7 @@ export async function TwoDistricts({ ar, ds, districts, a, b }: Props & { a: Dis
               <tr><td>{T('عدد العروض', 'Offers')}</td>{two.map((d, i) => <td key={i} className="num"><Link href={offerLink(d.id, k)}>{n0(find(d.id, k).o?.n ?? 0)}</Link></td>)}</tr>
             </tbody>))}
           <tbody>
-            <tr><th colSpan={3} style={{ color: 'var(--gold)', textAlign: 'start', paddingTop: 16 }}>{T('كل الصفقات، بكل الأنواع والمساحات', 'All deals, every type and size')}</th></tr>
+            <tr><th colSpan={3} style={{ color: 'var(--teal)', textAlign: 'start', paddingTop: 16 }}>{T('كل الصفقات، بكل الأنواع والمساحات', 'All deals, every type and size')}</th></tr>
             <tr><td>{T(`الصفقات للربع، ${P}`, `Deals per quarter, ${P}`)}</td>{cells((_, i) => ({ v: n0(rate(row[i]?.deals_cur, row[i]?.nq_cur) ?? 0) }))}</tr>
             <tr><td>{T(`تغيرها عن ${PP}`, `Change vs ${PP}`)}</td>{cells((_, i) => { const c = rate(row[i]?.deals_cur, row[i]?.nq_cur), p = rate(row[i]?.deals_prev, row[i]?.nq_prev), g = c != null && p ? c / p - 1 : null; return { v: pct(g), c: g == null ? '' : g > 0 ? 'pos' : 'neg' }; })}</tr>
             <tr><td>{T('قيمة الصفقات، مليون ر.س', 'Deal value, SAR m')}</td>{cells((_, i) => ({ v: n0((row[i]?.val_cur ?? 0) / 1e6) }))}</tr>

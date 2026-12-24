@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import More from '@/components/More';
 import { useEffect, useState } from 'react';
 import { sb } from '@/lib/supabaseClient';
 import { n0 } from '@/lib/format';
@@ -68,12 +69,12 @@ export function ProjectList({ ar }: { ar: boolean }) {
   const T = (a: string, e: string) => (ar ? a : e);
   const all = useProjects();
   if (!all.length) return null;
+  const tijan = all.some((p) => /تيجان/.test(p.name_ar));
   return (
-    <details className="card plistbox">
-      <summary><b>{T('مشاريع على الخارطة وتحت الإنشاء', 'Off-plan and under-construction projects')}</b> <span className="muted">({n0(all.length)})</span></summary>
+    <More id="of-projects" title={T('مشاريع على الخارطة وتحت الإنشاء', 'Off-plan and under-construction projects')} hint={T(`${n0(all.length)} مشروعاً${tijan ? '، منها تيجان الزاملية' : ''}`, `${n0(all.length)}${tijan ? ', including Tijan by Alzamiliah' : ''}`)}>
       <div className="scroll"><table className="t"><thead><tr><th>{T('المشروع', 'Project')}</th><th>{T('المطوّر / المسوّق', 'Developer / marketer')}</th><th>{T('الحي', 'District')}</th><th>{T('الحالة', 'Status')}</th><th>{T('ر.س يبدأ من', 'SAR from')}</th><th>{T('م² تبدأ من', 'm² from')}</th><th /></tr></thead>
         <tbody>{all.map((p) => <tr key={p.id}><td>{ar ? p.name_ar : p.name_en || p.name_ar}</td><td>{p.marketer ?? '–'}</td><td>{p.district_ar ?? '–'}</td><td>{projStatus(p, ar)}</td><td className="mono">{p.price_from ? n0(p.price_from) : '–'}</td><td className="mono">{p.area_from ? n0(p.area_from) : '–'}</td>
           <td><Link href={`/map?mode=offers&project=${p.id}`} prefetch={false}>{T('على الخريطة', 'On map')}</Link></td></tr>)}</tbody></table></div>
-    </details>
+    </More>
   );
 }

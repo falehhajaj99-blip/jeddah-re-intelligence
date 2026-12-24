@@ -40,12 +40,14 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
           {ZONES.map((z) => <option key={z.k} value={z.k}>{z.code} · {ar ? z.ar : z.en}</option>)}
         </select>
       </label>
+      <details className="fdet"><summary>{T('كيف أعرف نطاق القطعة؟', 'How do I find the plot\u2019s zone?')}</summary>
       <p className="note pz">{T('المنصة لا تعرف نطاق كل قطعة تلقائياً، لأن أطلس المخطط المحلي غير منشور كبيانات مفتوحة. تحقق منه في ', 'The platform can\u2019t tell each plot\u2019s zone by itself, because the Local Plan Atlas isn\u2019t published as open data. Check it on ')}
         <a href="https://balady.gov.sa/ar/services/urban-maps" target="_blank" rel="noreferrer">{T('الخرائط الحضرية (بلدي)', 'Balady Urban Maps')}</a>{T(' أو من مستكشف جدة:', ' or in Jeddah Explorer:')}</p>
       <a className="btn ghost pdraw" href="https://smartmap.jeddah.gov.sa" target="_blank" rel="noreferrer"
         onClick={() => { navigator.clipboard?.writeText(`${pick.lat.toFixed(6)}, ${pick.lng.toFixed(6)}`).then(() => setCopied(true), () => {}); }}>
         {T('افتح مستكشف جدة وانسخ إحداثيات القطعة ↗', 'Open Jeddah Explorer and copy the plot\u2019s coordinates ↗')}</a>
       <p className="note pz" role="status">{copied ? T('نُسخت الإحداثيات. ', 'Coordinates copied. ') : ''}{T('المستكشف خريطة أمانة جدة الرسمية ويتطلب الدخول بالنفاذ الموحد. ابحث عن القطعة فيه، ثم اختر النطاق وأدخل المساحة هنا.', 'The Explorer is Jeddah Municipality\u2019s official map and needs a Nafath sign-in. Find the plot there, then choose its zone and enter its area here.')}</p>
+      </details>
       {pick.hints && pick.hints.length > 0 && (
         <div className="phint">
           <b>{T('اقتراح من اسم الشارع:', 'Suggested from the street name:')}</b>
@@ -88,6 +90,7 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
               <span><b>{r.gfa != null ? n0(r.gfa) : '–'}</b>{T('م² مسطحات', 'm² built')}</span>
             </div>
           )}
+          <details className="fdet"><summary>{T('تفاصيل النظام: الارتدادات والمواقف والملاحظات', 'Rule details: setbacks, parking, notes')}</summary>
           <ul className="plist">
             {r.floorsText && <li>{L(r.floorsText)}</li>}
             {r.coverageUpper != null && r.coverageUpper !== r.coverage && <li>{T(`الطوابق المتكررة حتى ${r.coverageUpper}% من مساحة الأرض.`, `Repeated floors up to ${r.coverageUpper}% of the plot.`)}</li>}
@@ -98,6 +101,7 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
           {r.setbacks.length > 0 && <><div className="ph">{T('الارتدادات', 'Setbacks')}</div><ul className="plist">{r.setbacks.map((s, i) => <li key={i}>{L(s)}</li>)}</ul></>}
           {L(r.parking) && <><div className="ph">{T('مواقف السيارات', 'Parking')}</div><ul className="plist"><li>{L(r.parking)}</li></ul></>}
           {r.notes.length > 0 && <><div className="ph">{T('ملاحظات', 'Notes')}</div><ul className="plist">{r.notes.map((s, i) => <li key={i}>{L(s)}</li>)}</ul></>}
+          </details>
           {pick.med != null && r.gfa != null && (
             <p className="note">{T(`للمقارنة: وسيط سعر المتر لصفقات الحي (كل الأنواع) ${n0(pick.med)} ر.س/م²، أي نحو ${n0(Math.round(pick.med * a / Math.max(r.gfa, 1)))} ر.س لكل م² مسطحات مسموحة.`, `For comparison: the district's median deal price (all types) is ${n0(pick.med)} SAR/m², about ${n0(Math.round(pick.med * a / Math.max(r.gfa, 1)))} SAR per permitted m² of floor area.`)}</p>
           )}

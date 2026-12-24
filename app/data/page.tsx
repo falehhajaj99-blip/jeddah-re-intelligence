@@ -1,4 +1,5 @@
 import { q, type Dataset, type IngestRun } from '@/lib/db';
+import More from '@/components/More';
 import { getLang } from '@/lib/i18n';
 import { n0 } from '@/lib/format';
 
@@ -32,15 +33,17 @@ export default async function DataHub() {
         <div className="card kpi"><span className="l">{T('مجموعات بيانات حية', 'Datasets live')}</span><span className="v">{ds.filter((d) => d.status === 'live').length} / {ds.length}</span></div>
       </div>
       <section className="card"><h2>{T('فهرس البيانات', 'Dataset catalogue')}</h2>
-        <table className="t"><thead><tr><th>{T('الدرجة', 'Grade')}</th><th>{T('البيانات', 'Dataset')}</th><th>{T('الترخيص والاستخدام', 'Licence and use')}</th><th>{T('التحديث', 'Updates')}</th><th>{T('الدقة', 'Resolution')}</th><th>{T('الحالة', 'Status')}</th></tr></thead>
-          <tbody>{ds.map((d) => <tr key={d.id}><td><span className="pill">{d.grade}</span></td><td><b style={{ fontWeight: 500 }}>{ar ? d.name_ar ?? d.name_en : d.name_en}</b><div className="note">{d.source}</div></td><td>{d.licence}</td><td>{d.update_frequency ?? '–'}</td><td>{d.resolution ?? '–'}</td><td><span className={`pill ${cls[d.status] ?? ''}`}>{name(d.status)}</span>{d.coverage_to && <div className="note">{d.coverage_from} → {d.coverage_to}</div>}</td></tr>)}</tbody></table>
+        <div className="dsl">{ds.map((d) => (
+          <details key={d.id} className="dsr"><summary><span className="pill">{d.grade}</span><span className="lt"><b>{ar ? d.name_ar ?? d.name_en : d.name_en}</b><small>{d.source}</small></span><span className={`pill ${cls[d.status] ?? ''}`}>{name(d.status)}</span></summary>
+            <dl><div><dt>{T('الترخيص والاستخدام', 'Licence and use')}</dt><dd>{d.licence}</dd></div><div><dt>{T('التحديث', 'Updates')}</dt><dd>{d.update_frequency ?? '–'}</dd></div><div><dt>{T('الدقة', 'Resolution')}</dt><dd>{d.resolution ?? '–'}</dd></div>{d.coverage_to && <div><dt>{T('التغطية', 'Coverage')}</dt><dd><bdi dir="ltr">{d.coverage_from} → {d.coverage_to}</bdi></dd></div>}</dl>
+          </details>))}</div>
         <p className="note">{T('A: رسمية وكاملة للفترة. B: رسمية مع فجوات أو قيود وصول. C: مفتوحة أو من طرف ثالث وغير متحقق منها. D: تقدير أو غير متوفرة بعد.', 'A: official, complete for the period. B: official, with gaps or access limits. C: open or third-party, unverified. D: estimate or not yet held.')}</p>
       </section>
-      <section className="card"><h2>{T('سجل الإدخال', 'Ingest log')}</h2>
+      <div className="mores"><More id="d-log" title={T('سجل الإدخال', 'Ingest log')} hint={T(`${latest.length} ملفاً`, `${latest.length} files`)}>
         <p className="note">{T('المرجع هو ملفات وزارة العدل نفسها على منصة البيانات المفتوحة (open.data.gov.sa)، وطوبقت معها كل الصفقات واحدة واحدة. ملفات MOJ-Sales وksa-land-data نسخ منها تُجلب تلقائياً، ويحل الملف الرسمي محلها عند أي اختلاف. يُرفض الملف تلقائياً إذا كانت أغلب تواريخه خارج الربع المعلن.', 'The reference is the Ministry of Justice’s own files on open.data.gov.sa; every deed was matched with them one by one. MOJ-Sales and ksa-land-data files are copies fetched automatically, and the official file replaces them wherever they differ. A file is rejected automatically when most of its dates fall outside its stated quarter.')}</p>
-        <table className="t"><thead><tr><th>{T('الملف', 'File')}</th><th>{T('الحالة', 'Status')}</th><th className="num">{T('صفوف جدة', 'Jeddah rows')}</th><th className="num">{T('حُمّلت', 'Loaded')}</th><th className="num">{T('مُعلَّمة', 'Flagged')}</th><th>{T('ملاحظة', 'Note')}</th></tr></thead>
-          <tbody>{latest.map((r) => <tr key={r.id}><td style={{ fontFamily: 'IBM Plex Mono, monospace' }}>{r.source_file}</td><td><span className={`pill ${r.status === 'loaded' || r.status === 'checked' ? 'ok' : state(r) === 'not_published' || state(r) === 'replaced' ? 'wait' : 'no'}`}>{name(state(r))}</span></td><td className="num">{n0(r.rows_read)}</td><td className="num">{n0(r.rows_loaded)}</td><td className="num">{n0(r.rows_flagged)}</td><td className="note">{r.message}</td></tr>)}</tbody></table>
-      </section>
+        <div className="scroll"><table className="t"><thead><tr><th>{T('الملف', 'File')}</th><th>{T('الحالة', 'Status')}</th><th className="num">{T('صفوف جدة', 'Jeddah rows')}</th><th className="num">{T('حُمّلت', 'Loaded')}</th><th className="num">{T('مُعلَّمة', 'Flagged')}</th><th>{T('ملاحظة', 'Note')}</th></tr></thead>
+          <tbody>{latest.map((r) => <tr key={r.id}><td className="mono">{r.source_file}</td><td><span className={`pill ${r.status === 'loaded' || r.status === 'checked' ? 'ok' : state(r) === 'not_published' || state(r) === 'replaced' ? 'wait' : 'no'}`}>{name(state(r))}</span></td><td className="num">{n0(r.rows_read)}</td><td className="num">{n0(r.rows_loaded)}</td><td className="num">{n0(r.rows_flagged)}</td><td className="note">{r.message}</td></tr>)}</tbody></table></div>
+      </More></div>
     </>
   );
 }

@@ -45,8 +45,8 @@ export default function PasteOffer({ ar, districts, onSave }: { ar: boolean; dis
   const d = f ? findD(f.dist) : null;
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF((o) => (o ? { ...o, [k]: e.target.value } : o));
   return (
-    <section className="card paste">
-      <h2>{T('لصق إعلان', 'Paste an ad')}</h2>
+    <section className="paste">
+      <h3>{T('لصق إعلان', 'Paste an ad')}</h3>
       <p className="note">{T('افتح الإعلان في عقار أو أي موقع، انسخ رابطه ونصّه والصقهما هنا. المنصة تقرأ السعر والمساحة والنوع والحي وعرض الشارع، وأنت تراجعها قبل الحفظ.', 'Open the ad on Aqar or any site, copy its link and text, and paste them here. The platform reads price, area, type, district and street width; you check them before saving.')}</p>
       <div className="prow">
         <label className="pf"><span>{T('رابط الإعلان', 'Ad link')}</span><input dir="ltr" value={url} onChange={(e) => setUrl(e.target.value.trim())} placeholder="https://sa.aqar.fm/…" /></label>

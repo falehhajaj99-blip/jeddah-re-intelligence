@@ -21,9 +21,10 @@ export default async function OffersPage() {
       <header>
         <div className="eyebrow">{ar ? 'عروض البيع والفرص الاستثمارية' : 'Sale and investment offers'}</div>
         <h1>{ar ? 'العروض المتوفرة' : 'Available offers'}</h1>
-        <p className="sub">{ar
+        <p className="sub">{ar ? 'أسعار مطلوبة من المعلنين، وليست صفقات مسجلة.' : 'Asking prices from advertisers, not recorded deals.'}</p>
+        <details className="fdet"><summary>{ar ? 'من أين تأتي العروض؟' : 'Where do the offers come from?'}</summary><p className="note">{ar
           ? 'عروض البيع في جدة من إعلانات عقار وبيوت، إضافة إلى ما يدخله الفريق، مع فلاتر للبحث. الأسعار هنا أسعار مطلوبة من المعلنين، وليست صفقات مسجلة، وتُقارن بوسيط صفقات الحي المسجلة في وزارة العدل. للاستخدام الداخلي فقط.'
-          : 'Jeddah offers for sale from Aqar and Bayut ads plus those the team adds, with search filters. Prices are asking prices, not recorded deals, compared with the district median of Ministry of Justice deeds. Internal use only.'}</p>
+          : 'Jeddah offers for sale from Aqar and Bayut ads plus those the team adds, with search filters. Prices are asking prices, not recorded deals, compared with the district median of Ministry of Justice deeds. Internal use only.'}</p></details>
       </header>
       <OffersClient ar={ar} districts={districts} per={period(st.cur_from, st.cur_to, ar)} />
     </>

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import More from '@/components/More';
 import { allDistricts, dataStatus, districtScores, q, type DistrictScore } from '@/lib/db';
 import { getLang } from '@/lib/i18n';
 import { n0, pct, period } from '@/lib/format';
@@ -80,12 +81,14 @@ export default async function Analyst({ searchParams }: { searchParams: Promise<
           <table className="t"><thead><tr><th>{T('السنة', 'Year')}</th><th className="num">{T('الأرباع', 'Quarters')}</th><th className="num">{T('الصفقات', 'Deals')}</th><th className="num">{T('القيمة، مليون', 'SAR m')}</th><th className="num">{T('الوسيط ر.س/م²', 'Median SAR/m²')}</th></tr></thead>
             <tbody>{hist.map((h) => <tr key={h.yr}><td>{h.yr}</td><td className="num">{h.quarters}</td><td className="num">{n0(h.deals)}</td><td className="num">{n0(h.value_sar / 1e6)}</td><td className="num">{n0(h.median_ppsm)}</td></tr>)}</tbody></table>
         </>)}
+        <More id="a-basis" title={T('على ماذا تستند هذه الأرقام؟', 'What are these figures based on?')} hint={T('حقائق وافتراضات وحدود', 'Facts, assumptions, limits')}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, lineHeight: 1.5 }}>
           <div><Tag k="fact" /> {T(`محسوبة من صكوك البيع لوزارة العدل في جدة، آخر 12 شهراً متاحة (${P}) مقابل الـ12 شهراً السابقة (${PP}). ${ds.missing.length ? `أرباع غير متاحة: ${ds.missing.join('، ')}، لذلك تُستخدم المعدلات للربع.` : ''}`, `Computed from Ministry of Justice sale deeds for Jeddah: the latest 12 months available (${P}) against the 12 months before (${PP}). ${ds.missing.length ? `Quarters not available: ${ds.missing.join(', ')}, so per-quarter rates are used.` : ''}`)}</div>
           <div><Tag k="asm" /> {T('الوسيط يجمع الأراضي والفلل والشقق؛ تغير نوع ما بيع قد يحرك الوسيط دون تغير في القيمة.', 'Medians mix land, villas and apartments. A shift in what sold can move the median without any change in value.')}</div>
           <div><Tag k="gap" /> {T('هذه الإجابة لا تشمل الإيجارات (تجدها في صفحة الفرص) ولا أنظمة البناء والعرض الجديد.', 'This answer leaves out rents (see the opportunities page), zoning and permitted FAR, and new supply.')}</div>
         </div>
         <p className="note">{T('دعم قرار فقط. المحلل لا يتخذ قرارات استثمارية ومخرجاته ليست تقييماً أو استشارة مالية.', 'Decision support only. The analyst does not make investment decisions, and its output is not a valuation or financial advice.')}</p>
+        </More>
       </article>}
     </>
   );

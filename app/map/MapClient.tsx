@@ -34,7 +34,7 @@ const SEQ = ['#FFF1A8', '#FDC35A', '#F5863A', '#D9452B', '#8E1B2E'];
 const DIV = ['#B5503A', '#E0906E', '#EDE6D6', '#6FBF8A', '#1E8A4C'];
 const DIV_BREAKS = [-0.1, -0.03, 0.03, 0.1];
 const LIME = '#D4AF61';
-const MIXC: Record<string, string> = { residential: LIME, commercial: '#4CC07A', agricultural: '#A88B5A', other: '#8C8676' };
+const MIXC: Record<string, string> = { residential: '#1E7D46', commercial: '#D39A2C', agricultural: '#8E8E93', other: '#C7C7CC' };
 
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 const SUPA = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -424,7 +424,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
 
   // follow ?d= in the address (deep links, quick search)
   useEffect(() => { const d = Number(params.get('d')); if (d && byId.has(d)) setSel(d); }, [params, byId]);
-  useEffect(() => { if (params.get('mode') === 'offers') toOffers(); // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (params.get('tool') === 'plot') setTool('plot'); if (params.get('mode') === 'offers') toOffers(); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
   useEffect(() => {
     const id = params.get('locate'); if (!id || !ready || !off.loaded) return;
@@ -783,7 +783,6 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   return (
     <div className={`mapstage glass${base === 'light' ? ' onlight' : ''}${sheet ? ' open' : ''}${clean ? ' clean' : ''}${wid ? ' wid' : ''}${mode === 'offers' ? ' offmode' : ''}${tool !== 'none' || drawing ? ' tooling' : ''}${drawing ? ' measuring' : ''}`}>
       <div ref={box} className="mapbox" dir="ltr" />
-      <div className="mvignette" aria-hidden="true" />
 
       {/* top controls */}
       <div className="mtop">
@@ -808,12 +807,6 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
               </ul>
             )}
           </div>
-          <button className={`mbtn${layers ? ' on' : ''}`} onClick={() => setLayers((v) => !v)} aria-expanded={layers} aria-label={ar ? 'الطبقات' : 'Layers'} title={ar ? 'الطبقات' : 'Layers'}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 13 9 5 9-5" /></svg>
-          </button>
-          <button className={`mbtn${wid ? ' on' : ''}`} onClick={() => setWid((v) => !v)} aria-pressed={wid} aria-label={ar ? 'المؤشرات' : 'Insights'} title={ar ? 'المؤشرات' : 'Insights'}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
-          </button>
           <span className="mmode" role="group" aria-label={ar ? 'ماذا تعرض الخريطة' : 'What the map shows'}>
             <button aria-pressed={mode === 'deals'} onClick={toDeals} title={ar ? 'صفقات وزارة العدل المسجلة: أسعار وألوان الأحياء' : 'Recorded MoJ deals: district prices and colours'}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 4 8-9" /></svg>{ar ? 'الصفقات' : 'Deals'}
@@ -825,27 +818,41 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           <button className={`mbtn tool${tool === 'plot' ? ' on' : ''}`} onClick={() => setTool((t) => (t === 'plot' ? 'none' : 'plot'))} aria-pressed={tool === 'plot'} title={ar ? 'فحص قطعة: نظام البناء' : 'Plot check: building rules'}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z" /><path d="M4 10h16M10 4v16" /></svg><span>{ar ? 'فحص قطعة' : 'Plot check'}</span>
           </button>
-          <button className={`mbtn tool${tool === 'offer' ? ' on' : ''}`} onClick={() => setTool((t) => (t === 'offer' ? 'none' : 'offer'))} aria-pressed={tool === 'offer'} title={ar ? 'أضف عرضاً على الخريطة' : 'Add an offer on the map'}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l5 10-5 10-5-10z" /></svg><span>{ar ? 'عرض +' : 'Offer +'}</span>
+          <button className={`mbtn tool${layers ? ' on' : ''}`} onClick={() => setLayers((v) => !v)} aria-expanded={layers} title={ar ? 'أدوات الخريطة والطبقات' : 'Map tools and layers'}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 13 9 5 9-5" /></svg><span>{ar ? 'أدوات' : 'Tools'}</span>
           </button>
-          {!sheet && mode !== 'offers' && (
-            <button className="mbtn" onClick={() => setSheet(true)} aria-label={ar ? 'القائمة' : 'List'} title={ar ? 'الأعلى' : 'Top districts'}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg>
-            </button>
-          )}
         </div>
         {mode === 'offers' && <OfferFilters ar={ar} types={OTYPES} counts={typeN} projects={projects.length} value={flt} onChange={(v) => { setFlt(v); setSpot(null); }} shown={shownN} noPin={noPinN} />}
         {pricesOn && <div className="mchips" role="group" aria-label={ar ? 'المؤشر' : 'Metric'}>
-          <span className="mview" role="group" aria-label={ar ? 'نمط الخريطة' : 'Map style'}>
-            <button aria-pressed={!clean} onClick={() => setView('districts')}>{ar ? 'الأحياء ملوّنة' : 'Districts'}</button>
-            <button aria-pressed={clean} onClick={() => setView('clean')}>{ar ? 'خريطة عادية' : 'Normal map'}</button>
-          </span>
           {M.map((m) => <button key={m.k} aria-pressed={metric === m.k} title={metric === m.k ? (ar ? 'اضغط مرة ثانية للإخفاء' : 'Press again to hide') : undefined}
             onClick={() => { if (metric === m.k) hidePrices(); else setMetric(m.k); }}>{m.l}</button>)}
           <button className="mhide" onClick={hidePrices} aria-label={ar ? 'إخفاء الأسعار' : 'Hide prices'} title={ar ? 'إخفاء الأسعار' : 'Hide prices'}>× {ar ? 'إخفاء' : 'Hide'}</button>
         </div>}
         {layers && (
           <div className="mlayers">
+            <div className="mlt"><b>{ar ? 'أدوات الخريطة' : 'Map tools'}</b><button className="x" onClick={() => setLayers(false)} aria-label={ar ? 'إغلاق' : 'Close'}>×</button></div>
+            <div className="mtools">
+              <button onClick={() => { setLayers(false); setTool('offer'); }} title={ar ? 'أضف عرضاً على الخريطة' : 'Add an offer on the map'}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span>{ar ? 'أضف عرضاً' : 'Add an offer'}</span></button>
+              <button className={wid ? 'on' : ''} aria-pressed={wid} onClick={() => { setLayers(false); setWid((v) => !v); }} title={ar ? 'المؤشرات' : 'Insights'}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg><span>{ar ? 'المؤشرات' : 'Insights'}</span></button>
+              {mode !== 'offers' && <button onClick={() => { setLayers(false); setSel(null); setSheet(true); }} title={ar ? 'الأعلى' : 'Top districts'}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg><span>{ar ? 'قائمة الأعلى' : 'Top list'}</span></button>}
+              {mode !== 'offers' && <button className={orbit ? 'on' : ''} aria-pressed={orbit} onClick={() => { setLayers(false); setOrbit((v) => !v); }}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" /></svg><span>{orbit ? (ar ? 'إيقاف الجولة' : 'Stop tour') : (ar ? 'جولة ثلاثية الأبعاد' : '3D tour')}</span></button>}
+            </div>
+            <div className="mlh">{ar ? 'تدوير الخريطة' : 'Rotate the map'}</div>
+            <div className="mrotr" role="group" aria-label={ar ? 'تدوير الخريطة' : 'Rotate the map'}>
+        <button type="button" onClick={() => { const m = mapRef.current; if (m) m.easeTo({ bearing: m.getBearing() - 45, duration: 500 }); }} title={ar ? 'تدوير 45° يساراً' : 'Rotate 45° left'} aria-label={ar ? 'تدوير يساراً' : 'Rotate left'}>⟲ 45°</button>
+        <button type="button" className="r360" onClick={() => { const m = mapRef.current; if (!m) return; setOrbit(false); if (m.getPitch() < 35) m.easeTo({ pitch: 55, duration: 600 }); const b0 = m.getBearing(); let raf = 0, t0 = 0; const stop = () => cancelAnimationFrame(raf); m.once('mousedown', stop); m.once('touchstart', stop); m.once('wheel', stop); const step = (t: number) => { if (!t0) t0 = t; const k = Math.min(1, (t - t0) / 14000); m.setBearing(b0 + 360 * k); if (k < 1) raf = requestAnimationFrame(step); }; raf = requestAnimationFrame(step); }} title={ar ? 'دوران كامل 360° حول المكان' : 'Full 360° turn'}>360°</button>
+        <button type="button" onClick={() => { const m = mapRef.current; if (m) m.easeTo({ bearing: m.getBearing() + 45, duration: 500 }); }} title={ar ? 'تدوير 45° يميناً' : 'Rotate 45° right'} aria-label={ar ? 'تدوير يميناً' : 'Rotate right'}>45° ⟳</button>
+        <span className="mrot-tip">{ar ? 'أو اسحب بالزر الأيمن / Ctrl + سحب' : 'or right-drag / Ctrl + drag'}</span>
+      </div>
+            {mode !== 'offers' && <><div className="mlh">{ar ? 'نمط الخريطة' : 'Map style'}</div>
+            <div className="mview" role="group" aria-label={ar ? 'نمط الخريطة' : 'Map style'}>
+              <button aria-pressed={!clean} onClick={() => setView('districts')}>{ar ? 'الأحياء ملوّنة' : 'Districts'}</button>
+              <button aria-pressed={clean} onClick={() => setView('clean')}>{ar ? 'خريطة عادية' : 'Normal map'}</button>
+            </div></>}
             <div className="mlh">{ar ? 'الخريطة الأساسية' : 'Base map'}</div>
             <div className="mbase">
               {baseOpts.map(([k, l]) => (
@@ -894,7 +901,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         </div>
       )}
 
-      {mode !== 'offers' && <button className={`mtour${orbit ? ' on' : ''}`} onClick={() => setOrbit((v) => !v)} aria-pressed={orbit}>
+      {mode !== 'offers' && orbit && <button className={`mtour${orbit ? ' on' : ''}`} onClick={() => setOrbit((v) => !v)} aria-pressed={orbit}>
         {orbit ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" /></svg>}
         {orbit ? (ar ? 'إيقاف الجولة' : 'Stop tour') : (ar ? 'جولة ثلاثية الأبعاد' : '3D tour')}
       </button>}
@@ -909,12 +916,6 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         </div>
       )}
 
-      <div className="mrot" role="group" aria-label={ar ? 'تدوير الخريطة' : 'Rotate the map'}>
-        <button type="button" onClick={() => { const m = mapRef.current; if (m) m.easeTo({ bearing: m.getBearing() - 45, duration: 500 }); }} title={ar ? 'تدوير 45° يساراً' : 'Rotate 45° left'} aria-label={ar ? 'تدوير يساراً' : 'Rotate left'}>⟲</button>
-        <button type="button" className="r360" onClick={() => { const m = mapRef.current; if (!m) return; setOrbit(false); if (m.getPitch() < 35) m.easeTo({ pitch: 55, duration: 600 }); const b0 = m.getBearing(); let raf = 0, t0 = 0; const stop = () => cancelAnimationFrame(raf); m.once('mousedown', stop); m.once('touchstart', stop); m.once('wheel', stop); const step = (t: number) => { if (!t0) t0 = t; const k = Math.min(1, (t - t0) / 14000); m.setBearing(b0 + 360 * k); if (k < 1) raf = requestAnimationFrame(step); }; raf = requestAnimationFrame(step); }} title={ar ? 'دوران كامل 360° حول المكان' : 'Full 360° turn'}>360°</button>
-        <button type="button" onClick={() => { const m = mapRef.current; if (m) m.easeTo({ bearing: m.getBearing() + 45, duration: 500 }); }} title={ar ? 'تدوير 45° يميناً' : 'Rotate 45° right'} aria-label={ar ? 'تدوير يميناً' : 'Rotate right'}>⟳</button>
-        <span className="mrot-tip">{ar ? 'أو اسحب بالزر الأيمن / Ctrl + سحب' : 'or right-drag / Ctrl + drag'}</span>
-      </div>
 
       {tip && !mobile && !showCard && (
         <div className="maptip" ref={tipEl} style={{ left: tipAt.current.x, top: tipAt.current.y }}>
@@ -1093,9 +1094,9 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
               <p className="note">{ar ? 'اضغط على أي دبوس أو حي في الخريطة لعرض أدلته.' : 'Tap any pin or district on the map to see its evidence.'}</p>
             </>
           )}
-          <p className="note msrc">{ar
+          <details className="fdet"><summary>{ar ? 'المصادر' : 'Sources'}</summary><p className="note msrc">{ar
             ? 'المصادر: صفقات وزارة العدل (أ)؛ حدود الأحياء من نسخة غير رسمية لبيانات العنوان الوطني (ج)، وليست حدوداً رسمية؛ الصور وأسماء الشوارع من Esri؛ المباني من OpenStreetMap.'
-            : 'Sources: MoJ deeds (A); district boundaries from an unofficial copy of National Address data (C), not official borders; imagery and street names by Esri; buildings from OpenStreetMap.'}</p>
+            : 'Sources: MoJ deeds (A); district boundaries from an unofficial copy of National Address data (C), not official borders; imagery and street names by Esri; buildings from OpenStreetMap.'}</p></details>
         </aside>
       )}
     </div>

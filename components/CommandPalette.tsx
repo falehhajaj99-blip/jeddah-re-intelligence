@@ -1,5 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
+import Icon from './Icon';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 type Item = { label: string; hint: string; href: string; kw: string };
@@ -17,7 +18,9 @@ export default function CommandPalette({ pages, districts, ar }: { pages: { href
       if (e.key === 'Escape') setOpen(false);
       if (e.key === '/' && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement)) { e.preventDefault(); setOpen(true); }
     };
-    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
+    const o = () => setOpen(true);
+    window.addEventListener('keydown', k); window.addEventListener('open-search', o);
+    return () => { window.removeEventListener('keydown', k); window.removeEventListener('open-search', o); };
   }, []);
   useEffect(() => { if (open) { setQs(''); setI(0); setTimeout(() => input.current?.focus(), 10); } }, [open]);
 
@@ -37,7 +40,7 @@ export default function CommandPalette({ pages, districts, ar }: { pages: { href
 
   return (
     <>
-      <button className="cmdbtn" onClick={() => setOpen(true)}>
+      <button className="cmdbtn" onClick={() => setOpen(true)} aria-label={ar ? 'بحث سريع' : 'Quick search'}><Icon n="search" size={18} />
         <span>{ar ? 'بحث سريع…' : 'Quick search…'}</span><kbd>Ctrl K</kbd>
       </button>
       {open && (

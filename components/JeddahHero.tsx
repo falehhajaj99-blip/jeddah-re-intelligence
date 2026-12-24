@@ -12,7 +12,7 @@ export default function JeddahHero({ ar, eyebrow, title, sub, stats, note }: { a
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let map: import('maplibre-gl').Map | null = null; let dead = false; let raf = 0; let io: IntersectionObserver | null = null;
-    (async () => {
+    const start = async () => {
       const ml = await import('maplibre-gl');
       if (dead || !box.current) return;
       ml.setWorkerUrl('/maplibre/maplibre-gl-worker.mjs');
@@ -42,8 +42,11 @@ export default function JeddahHero({ ar, eyebrow, title, sub, stats, note }: { a
         map.setBearing(map.getBearing() + step * 0.0025 * Math.min(1, (TURN_MS - turned) / 3000)); // eases to a stop
       };
       map.once('load', () => { raf = requestAnimationFrame(spin); });
-    })();
-    return () => { dead = true; cancelAnimationFrame(raf); io?.disconnect(); map?.remove(); };
+    };
+    // it sits in a dropdown: nothing is downloaded until it is opened
+    const wait = new IntersectionObserver(([e]) => { if (e.isIntersecting) { wait.disconnect(); start(); } });
+    if (box.current) wait.observe(box.current);
+    return () => { dead = true; wait.disconnect(); cancelAnimationFrame(raf); io?.disconnect(); map?.remove(); };
   }, []);
   return (
     <section className="hero">

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
+import More from '@/components/More';
 import { sb } from '@/lib/supabaseClient';
 
 type Item = { id: string; kind: string; title: string; stage: string; created_at: string };
@@ -83,9 +84,9 @@ export default function WorkspaceClient({ ar, districts }: { ar: boolean; distri
           <button className="btn ghost" onClick={() => sb().auth.signOut()}>{T('تسجيل الخروج', 'Sign out')}</button>
         </aside>
       </div>
-      <section className="card"><h2>{T('سجل النشاط', 'Activity log')}</h2>
-        {log.map((l) => <div key={l.id} style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: 10, fontSize: 13 }}><span className="note" style={{ fontFamily: 'IBM Plex Mono, monospace' }}>{l.at.slice(0, 16).replace('T', ' ')}</span><span>{l.action}</span></div>)}
-      </section>
+      <div className="mores"><More id="w-log" title={T('سجل النشاط', 'Activity log')} hint={log.length || ''}>
+        {log.map((l) => <div key={l.id} style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: 10, fontSize: 13 }}><span className="note">{l.at.slice(0, 16).replace('T', ' ')}</span><span>{l.action}</span></div>)}
+      </More></div>
       {err && <p className="note neg" role="alert">{err}</p>}
     </>
   );

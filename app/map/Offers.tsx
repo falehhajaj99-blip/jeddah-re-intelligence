@@ -181,11 +181,17 @@ export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onChe
         <span><b>{ppm ? n0(ppm) : '–'}</b>{T('ر.س/م²', 'SAR/m²')}</span>
         <span><b dir="ltr">{diff == null ? '–' : `${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`}</b>{T('عن وسيط الحي', 'vs district median')}</span>
       </div>
+      <div className="fact">
+        {o.source_url && <a className="btn" href={o.source_url} target="_blank" rel="noreferrer">{T('فتح الإعلان ↗', 'Open ad ↗')}</a>}
+        <a className="btn ghost" href={`/report/${o.id}`} target="_blank" rel="noreferrer">{T('تقرير صفحة واحدة', 'One-page report')}</a>
+      </div>
       {figureNotes(o, ar).map((x) => <p key={x} className="note">{x}</p>)}
+      <details className="fdet"><summary>{T('مقارنة السعر بالصفقات', 'Price against recorded deals')}</summary>
       {diff != null && <p className="note">{T(`وسيط سعر المتر لصفقات الحي المسجلة ${n0(med)} ر.س/م² (كل الأنواع، صكوك وزارة العدل).`, `District median for recorded deals is ${n0(med)} SAR/m² (all types, MoJ deeds).`)}</p>}
       <SimilarDeals o={o} ar={ar} />
+      </details>
+      <details className="fdet"><summary>{T('مواصفات العقار', 'Property details')}</summary>
       <OfferFacts o={o} ar={ar} />
-      <OfferRules o={o} ar={ar} />
       <ul className="plist">
         {o.ptype && <li>{T('نوع العقار', 'Property type')}: {(() => { const x = PTYPES.find((y) => y.k === o.ptype); return x ? (ar ? x.ar : x.en) : o.ptype; })()}</li>}
         <li className="muted">{locNote(o, ar)}</li>
@@ -195,15 +201,19 @@ export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onChe
         {o.notes && <li className="onotes" dir="auto">{o.notes}</li>}
         <li className="muted">{T('أُضيف', 'Added')} <bdi dir="ltr">{o.created_at.slice(0, 10)}</bdi></li>
       </ul>
+      </details>
+      <details className="fdet"><summary>{T('نظام البناء', 'Building rules')}</summary>
+      <OfferRules o={o} ar={ar} />
+        <button className="btn ghost" onClick={onCheck}>{T('نظام البناء هنا', 'Building rules here')}</button>
+      </details>
       {o.source_url && <a className="src src-asm" href={o.source_url} target="_blank" rel="noreferrer"><i aria-hidden="true" />{T('المصدر: إعلان خارجي (سعر مطلوب، وليس صفقة مسجلة) ↗', 'Source: external ad (asking price, not a recorded deal) ↗')}</a>}
+      <details className="fdet"><summary>{T('إدارة العرض', 'Manage this offer')}</summary>
       <div className="fact">
-        {o.source_url && <a className="btn" href={o.source_url} target="_blank" rel="noreferrer">{T('فتح الإعلان ↗', 'Open ad ↗')}</a>}
-        <a className="btn" href={`/report/${o.id}`} target="_blank" rel="noreferrer">{T('تقرير صفحة واحدة', 'One-page report')}</a>
-        {onLocate && <button className="btn" onClick={onLocate}>{locKind(o) === 'pin' || locKind(o) === 'manual' ? T('تعديل الموقع', 'Move pin') : T('حدد الموقع بدقة', 'Pin exact spot')}</button>}
-        <button className="btn" onClick={onCheck}>{T('نظام البناء هنا', 'Building rules here')}</button>
+        {onLocate && <button className="btn ghost" onClick={onLocate}>{locKind(o) === 'pin' || locKind(o) === 'manual' ? T('تعديل الموقع', 'Move pin') : T('حدد الموقع بدقة', 'Pin exact spot')}</button>}
         <button className="btn ghost" onClick={() => onStatus(o.status === 'open' ? 'closed' : 'open')}>{o.status === 'open' ? T('إغلاق العرض', 'Mark closed') : T('إعادة فتح', 'Reopen')}</button>
         <button className="btn ghost" onClick={() => { if (window.confirm(T('حذف هذا العرض؟', 'Delete this offer?'))) onRemove(); }}>{T('حذف', 'Delete')}</button>
       </div>
+      </details>
     </div>
   );
 }

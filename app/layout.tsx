@@ -1,12 +1,11 @@
-import BgFx from '@/components/BgFx';
 import type { Metadata } from 'next';
 import './globals.css';
-import Nav from '@/components/Nav';
+import Nav, { TabBar } from '@/components/Nav';
 import { getLang, t } from '@/lib/i18n';
 import { cityQuarters, allDistricts, type DistrictRef } from '@/lib/db';
 import CommandPalette from '@/components/CommandPalette';
 
-export const viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#0B140F' };
+export const viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#F2F2F7' };
 
 export const metadata: Metadata = {
   title: 'Jeddah Real Estate Intelligence',
@@ -21,35 +20,33 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   try { const [qs, ds] = await Promise.all([cityQuarters(), allDistricts()]); latest = qs.at(-1)?.quarter ?? '–'; districts = ds.filter((d) => d.name_ar !== 'أخرى'); } catch { /* shown as dash */ }
   const groups = [
     { title: t(lang, 'intelligence'), items: [
-      { href: '/', label: t(lang, 'dashboard'), tag: 'P03' },
-      { href: '/map', label: t(lang, 'map'), tag: 'P02' },
-      { href: '/offers', label: t(lang, 'offers'), tag: 'NEW' },
-      { href: '/transactions', label: t(lang, 'transactions'), tag: 'P03' },
-      { href: '/opportunities', label: t(lang, 'opportunities'), tag: 'P04' },
-      { href: '/feasibility', label: t(lang, 'feasibility'), tag: 'P04' },
-      { href: '/analyst', label: t(lang, 'analyst'), tag: 'P04' },
-      { href: '/research', label: t(lang, 'research'), tag: 'NEW' },
+      { href: '/', label: t(lang, 'dashboard'), icon: 'home' },
+      { href: '/map', label: t(lang, 'map'), icon: 'map' },
+      { href: '/offers', label: t(lang, 'offers'), icon: 'offers' },
+      { href: '/transactions', label: t(lang, 'transactions'), icon: 'deals' },
+      { href: '/opportunities', label: t(lang, 'opportunities'), icon: 'star' },
+      { href: '/feasibility', label: t(lang, 'feasibility'), icon: 'calc' },
+      { href: '/analyst', label: t(lang, 'analyst'), icon: 'ask' },
+      { href: '/research', label: t(lang, 'research'), icon: 'book' },
     ] },
     { title: t(lang, 'organisation'), items: [
-      { href: '/workspace', label: t(lang, 'workspace'), tag: 'P05' },
-      { href: '/data', label: t(lang, 'data'), tag: 'P02' },
+      { href: '/workspace', label: t(lang, 'workspace'), icon: 'team' },
+      { href: '/data', label: t(lang, 'data'), icon: 'data' },
     ] },
   ];
   return (
     <html lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" />
       </head>
       <body>
-        <BgFx />
         <input type="checkbox" id="navt" className="navt" aria-hidden="true" />
         <div className="shell">
           <aside className="side">
             <div className="sidetop">
               <div className="brand">{t(lang, 'brand')}<small>{lang === 'ar' ? 'منصة مؤسسية · جدة' : 'Institutional · Jeddah'}</small></div>
               <CommandPalette ar={lang === 'ar'} districts={districts} pages={groups.flatMap((g) => g.items.map((i) => ({ href: i.href, label: i.label })))} />
-              <label htmlFor="navt" className="burger" aria-label={lang === 'ar' ? 'القائمة' : 'Menu'}><span /></label>
             </div>
             <div className="sidebody">
               <Nav groups={groups} />
@@ -62,6 +59,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </aside>
           <main>{children}</main>
         </div>
+        <TabBar more={lang === 'ar' ? 'المزيد' : 'More'} items={groups[0].items.slice(0, 4).map((i) => ({ ...i, label: ({ '/': lang === 'ar' ? 'الرئيسية' : 'Home', '/map': lang === 'ar' ? 'الخريطة' : 'Map', '/offers': lang === 'ar' ? 'العروض' : 'Offers', '/transactions': lang === 'ar' ? 'الصفقات' : 'Deals' } as Record<string, string>)[i.href] }))} />
       </body>
     </html>
   );

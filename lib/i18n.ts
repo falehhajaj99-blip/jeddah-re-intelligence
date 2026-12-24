@@ -8,7 +8,7 @@ export async function getLang(): Promise<Lang> {
 
 const D = {
   brand: { ar: 'منصة جدة للذكاء العقاري', en: 'Jeddah Real Estate Intelligence' },
-  dashboard: { ar: 'نظرة عامة على السوق', en: 'Executive dashboard' },
+  dashboard: { ar: 'الرئيسية', en: 'Home' },
   map: { ar: 'خريطة الأسعار', en: 'Jeddah map' },
   offers: { ar: 'العروض المتوفرة', en: 'Available offers' },
   transactions: { ar: 'سجل الصفقات', en: 'Transactions' },

@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { appraise, withScenario, type Inputs, type Scenario } from '@/lib/feasibility';
 import Src from '@/components/Src';
+import More from '@/components/More';
 
 const pct = (v: number | null) => (v == null ? 'n/a' : `${(v * 100).toFixed(1)}%`);
 const m = (v: number) => (v / 1e6).toFixed(1);
@@ -24,6 +25,8 @@ export default function FeasClient({ init, ar, district }: { init: Inputs; ar: b
   const items: [string, number][] = [[ar ? 'الأرض والضريبة' : 'Land and transaction tax', o.landC], [ar ? 'البناء' : 'Construction', o.hard], [ar ? 'الأتعاب' : 'Fees and soft costs', o.soft], [ar ? 'الاحتياطي 5%' : 'Contingency, 5%', o.cont], [ar ? 'التسويق' : 'Sales and marketing', o.mkt], [ar ? 'فوائد التمويل' : 'Finance interest', o.interest]];
   const mx = Math.max(...items.map((i) => i[1]));
   const S: [Scenario, string][] = [['conservative', ar ? 'متحفظ' : 'Conservative'], ['base', ar ? 'أساسي' : 'Base'], ['optimistic', ar ? 'متفائل' : 'Optimistic']];
+  const MAIN: (keyof Inputs)[] = ['area', 'land', 'build', 'price'];
+  const field = ([k, l, step]: [keyof Inputs, string, string]) => <label key={k} className="f">{l}<input type="number" step={step} value={p[k]} onChange={(e) => setP({ ...p, [k]: Number(e.target.value) || 0 })} /></label>;
   return (
     <>
       <header style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
@@ -33,30 +36,32 @@ export default function FeasClient({ init, ar, district }: { init: Inputs; ar: b
       <div className="row">
         <section className="card" style={{ flex: '1 1 320px' }}>
           <div className="eyebrow">{ar ? 'الافتراضات' : 'Assumptions'}</div>
+          <div className="fgrid2">{fields.filter(([k]) => MAIN.includes(k)).map(field)}</div>
+          <More id="f-inputs" title={ar ? 'افتراضات أخرى' : 'Other assumptions'} hint={ar ? `${fields.length - MAIN.length} خانات` : `${fields.length - MAIN.length} fields`}><div className="fgrid2">{fields.filter(([k]) => !MAIN.includes(k)).map(field)}</div></More>
+          <More id="f-src" title={ar ? 'مصدر هذه الافتراضات' : 'Where these come from'}>
           <Src k="asm" ar={ar} how={ar ? 'عدا سعر الأرض: وسيط صكوك وزارة العدل في الحي' : 'except land price: district median from Ministry deeds'} />
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            {fields.map(([k, l, step]) => <label key={k} className="f">{l}<input type="number" step={step} value={p[k]} onChange={(e) => setP({ ...p, [k]: Number(e.target.value) || 0 })} style={{ fontFamily: 'IBM Plex Mono, monospace' }} /></label>)}
-          </div>
-          <p className="note" style={{ background: 'rgba(255,255,255,.05)', padding: 10, borderRadius: 8 }}>{ar ? 'سعر الأرض الافتراضي من وسيط صفقات الحي في آخر 12 شهراً متاحة (وزارة العدل). معامل البناء والتكاليف وسعر البيع والتمويل افتراضات توضيحية (درجة D) حتى ترخيص بيانات الأنظمة والتكاليف.' : 'Default land price is the district’s median over the latest 12 months available, from MoJ deeds. FAR, costs, sale price and finance are illustrative (Grade D) until zoning and cost data are licensed.'}</p>
-        </section>
+          <p className="note">{ar ? 'سعر الأرض الافتراضي من وسيط صفقات الحي في آخر 12 شهراً متاحة (وزارة العدل). معامل البناء والتكاليف وسعر البيع والتمويل افتراضات توضيحية (درجة D) حتى ترخيص بيانات الأنظمة والتكاليف.' : 'Default land price is the district’s median over the latest 12 months available, from MoJ deeds. FAR, costs, sale price and finance are illustrative (Grade D) until zoning and cost data are licensed.'}</p></More>
+       </section>
         <section style={{ flex: '999 1 520px', display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
-          <div className="grid4" style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
-            <div className="card kpi" style={{ background: 'rgba(212,175,97,.12)', color: '#fff' }}><span className="l" style={{ color: '#CFC6AE' }}>{ar ? 'العائد الداخلي على الملكية' : 'Equity IRR'}</span><span className="v">{pct(o.eirr)}</span><span className="l" style={{ color: '#CFC6AE' }}>{ar ? 'للمشروع' : 'Project'} {pct(o.pirr)}</span></div>
+          <div className="grid3">
+            <div className="card kpi hero1"><span className="l">{ar ? 'العائد الداخلي على الملكية' : 'Equity IRR'}</span><span className="v">{pct(o.eirr)}</span><span className="l">{ar ? 'للمشروع' : 'Project'} {pct(o.pirr)}</span></div>
             <div className="card kpi"><span className="l">{ar ? 'الربح على التكلفة' : 'Profit on cost'}</span><span className="v">{((o.profit / o.cost) * 100).toFixed(1)}%</span><span className="l">SAR {m(o.profit)}m</span></div>
             <div className="card kpi"><span className="l">{ar ? 'صافي القيمة الحالية' : 'Project NPV'}</span><span className="v">{m(o.npv)}</span><span className="l">SAR m @ {p.disc}%</span></div>
+          </div>
+          <div className="mores">
+          <More id="f-more" title={ar ? 'مؤشرات أخرى' : 'More measures'} hint={`${o.em.toFixed(2)}x`}><div className="grid3 inner">
             <div className="card kpi"><span className="l">{ar ? 'مضاعف رأس المال' : 'Equity multiple'}</span><span className="v" style={{ fontSize: 22 }}>{o.em.toFixed(2)}x</span></div>
             <div className="card kpi"><span className="l">{ar ? 'القيمة المتبقية للأرض @ هامش 20%' : 'Residual land value @ 20% margin'}</span><span className="v" style={{ fontSize: 22 }}>{n(o.rlv)}</span><span className="l">SAR/m²</span></div>
             <div className="card kpi"><span className="l">{ar ? 'سعر التعادل' : 'Break-even sale price'}</span><span className="v" style={{ fontSize: 22 }}>{n(o.be)}</span><span className="l">SAR/m²</span></div>
-          </div>
-          <div className="card">
-            <h2>{ar ? 'ميزانية التطوير، مليون ر.س' : 'Development budget, SAR m'}</h2>
-            {items.map(([l, v]) => <div key={l} style={{ display: 'grid', gridTemplateColumns: '170px minmax(0,1fr) 60px', gap: 10, alignItems: 'center', fontSize: 13 }}><span>{l}</span><div className="bar"><span style={{ width: `${(v / mx) * 100}%` }} /></div><span style={{ textAlign: 'end', fontFamily: 'IBM Plex Mono, monospace' }}>{m(v)}</span></div>)}
-            <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid rgba(255,255,255,.08)', paddingTop: 10, fontWeight: 600, fontSize: 13.5 }}><span>{ar ? 'القيمة الإجمالية للتطوير' : 'Gross development value'} SAR {m(o.gdv)}m</span><span>{ar ? 'إجمالي التكلفة' : 'Total cost'} SAR {m(o.cost)}m</span></div>
-          </div>
-          <div className="card">
-            <h2>{ar ? 'الحساسية: العائد الداخلي على الملكية حسب سعر البيع وتكلفة البناء' : 'Sensitivity: equity IRR by sale price and build cost'}</h2>
+          </div></More>
+          <More id="f-budget" title={ar ? 'ميزانية التطوير، مليون ر.س' : 'Development budget, SAR m'} hint={`SAR ${m(o.cost)}m`}>
+            {items.map(([l, v]) => <div key={l} style={{ display: 'grid', gridTemplateColumns: '170px minmax(0,1fr) 60px', gap: 10, alignItems: 'center', fontSize: 13 }}><span>{l}</span><div className="bar"><span style={{ width: `${(v / mx) * 100}%` }} /></div><span style={{ textAlign: 'end' }}>{m(v)}</span></div>)}
+            <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--line)', paddingTop: 10, fontWeight: 600, fontSize: 13.5 }}><span>{ar ? 'القيمة الإجمالية للتطوير' : 'Gross development value'} SAR {m(o.gdv)}m</span><span>{ar ? 'إجمالي التكلفة' : 'Total cost'} SAR {m(o.cost)}m</span></div>
+          </More>
+          <More id="f-sens" title={ar ? 'الحساسية: العائد الداخلي على الملكية حسب سعر البيع وتكلفة البناء' : 'Sensitivity: equity IRR by sale price and build cost'} hint={ar ? 'ماذا لو تغيّر السعر أو التكلفة؟' : 'What if price or cost changes?'}>
             <table className="t"><thead><tr><th>{ar ? 'سعر البيع \\ تكلفة البناء' : 'Sale price \\ Build cost'}</th><th className="num">−10%</th><th className="num">{ar ? 'الأساس' : 'Base'}</th><th className="num">+10%</th></tr></thead>
-              <tbody>{grid.map(([l, pf]) => <tr key={l}><th style={{ fontWeight: 500 }}>{l}</th>{[0.9, 1, 1.1].map((cf) => <td key={cf} className="num" style={pf === 1 && cf === 1 ? { background: 'rgba(212,175,97,.14)', fontWeight: 600 } : undefined}>{pct(appraise({ ...x, price: x.price * pf, build: x.build * cf }).eirr)}</td>)}</tr>)}</tbody></table>
+              <tbody>{grid.map(([l, pf]) => <tr key={l}><th style={{ fontWeight: 500 }}>{l}</th>{[0.9, 1, 1.1].map((cf) => <td key={cf} className="num" style={pf === 1 && cf === 1 ? { background: 'var(--teal-l)', fontWeight: 600 } : undefined}>{pct(appraise({ ...x, price: x.price * pf, build: x.build * cf }).eirr)}</td>)}</tr>)}</tbody></table>
+          </More>
           </div>
           <p className="note">{ar ? 'تحليل استثماري أولي للفرز فقط. ليس تقييماً معتمداً ولا استشارة مالية منظمة.' : 'Preliminary investment analysis for screening only. Not a certified valuation and not regulated financial advice.'}</p>
         </section>
