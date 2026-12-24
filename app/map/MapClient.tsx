@@ -11,6 +11,8 @@ import { drawArea, drawTag, tagLevels, TAG_RATIO, TAG_TIP_GAP, type TagLevels } 
 import { streetLayers, STREET_IDS } from './street';
 import OfferFilters, { NO_FILTER, matchesFilter, projectMatches, type OfferFilter } from './OfferFilters';
 import { useProjects, ProjectCard } from './Projects';
+import PlaceSearch, { findPlace, placeMessage, type Found } from '@/components/PlaceSearch';
+import { looksLikePlace } from '@/lib/place';
 import { findDistricts } from '@/lib/districtName';
 import Measure, { EMPTY, paintShape, type Measured } from './Measure';
 import { streetHints, type ZoneKey } from '@/lib/zoning';
@@ -219,6 +221,10 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const offRef = useRef(off); offRef.current = off;
   const offModeRef = useRef(false);
   const pickMarker = useRef<Marker | null>(null);
+  // a spot searched for by Google Maps link, coordinates or national address
+  const [found, setFound] = useState<Found | null>(null);
+  const [foundMsg, setFoundMsg] = useState<string | null>(null);
+  const foundMarker = useRef<Marker | null>(null);
   const [drawing, setDrawing] = useState(false);
   const drawingRef = useRef(false);
   useEffect(() => { drawingRef.current = drawing; }, [drawing]);
@@ -619,6 +625,25 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     pickMarker.current = new ml.Marker({ element: el, anchor: 'bottom' }).setLngLat([at.lng, at.lat]).addTo(map);
   }, [pick, draft, ready]);
 
+  // the searched spot: its own red pin, and the map moves there
+  useEffect(() => {
+    const map = mapRef.current, ml = libRef.current; if (!map || !ml || !ready || !found) return;
+    const el = document.createElement('div'); el.className = 'ppin found'; el.innerHTML = '<i></i>';
+    foundMarker.current = new ml.Marker({ element: el, anchor: 'bottom' }).setLngLat([found.lng, found.lat]).addTo(map);
+    setOrbit(false); map.flyTo({ center: [found.lng, found.lat], zoom: 17, duration: 1400 });
+    return () => { foundMarker.current?.remove(); foundMarker.current = null; };
+  }, [found, ready]);
+  const showPlace = (p: Found) => { setFoundMsg(null); setSel(null); setOffSel(null); setProjSel(null); setDistOff(null); setPick(null); setFound(p); };
+  const searchPlace = async (text: string) => {
+    setQuery(''); setFoundMsg(ar ? 'جارٍ البحث عن الموقع…' : 'Finding the location…');
+    const r = await findPlace(text, 'auto', ar);
+    if ('error' in r) setFoundMsg(placeMessage(r.error, ar)); else showPlace(r.places[0]);
+  };
+  // ?place=<link, coordinates or short address> from the quick search
+  const placeQ = params.get('place');
+  useEffect(() => { if (placeQ) searchPlace(placeQ); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placeQ]);
+
   // measuring a plot: seen from straight above, on imagery. The finished shape stays on the map.
   useEffect(() => { const map = mapRef.current; if (map && ready && !drawing) paintShape(map, measured ?? EMPTY); }, [measured, drawing, ready]);
   const startDraw = () => {
@@ -807,9 +832,10 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         <div className="mrow">
           <div className="msearch">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={ar ? 'ابحث عن حي' : 'Search a district'} aria-label={ar ? 'بحث' : 'Search'} />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={ar ? 'حي أو رابط موقع أو عنوان مختصر' : 'District, map link or short address'} aria-label={ar ? 'بحث' : 'Search'} />
             {query && <button className="mclear" onClick={() => setQuery('')} aria-label={ar ? 'مسح' : 'Clear'}>×</button>}
-            {matches.length > 0 && (
+            {looksLikePlace(query) && <ul className="suggest"><li><button onClick={() => searchPlace(query)}><span>{ar ? 'اعرض هذا الموقع على الخريطة' : 'Show this location on the map'}</span></button></li></ul>}
+            {matches.length > 0 && !looksLikePlace(query) && (
               <ul className="suggest">
                 {matches.map((f) => (
                   <li key={f.id}><button onClick={() => {
@@ -846,6 +872,18 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           </span>
           {orbit && <button className="mbtn tool on stop" onClick={() => setOrbit(false)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg><b>{ar ? 'إيقاف الجولة' : 'Stop tour'}</b></button>}
         </div>
+        <PlaceSearch ar={ar} onPlace={showPlace} />
+        {foundMsg && <div className="psfound" role="status"><span>{foundMsg}</span><button className="btn ghost" onClick={() => setFoundMsg(null)}>{ar ? 'إغلاق' : 'Close'}</button></div>}
+        {found && !foundMsg && (
+          <div className="psfound" role="status">
+            <span><bdi>{found.google ? (ar ? 'الموقع المختار من خرائط قوقل' : 'Place picked from Google Maps') : found.label}</bdi>
+              {!found.google && <small>{found.district ? (ar ? found.district.ar : found.district.en) : (ar ? 'خارج حدود الأحياء المتوفرة لدينا' : 'Outside the district boundaries we have')}</small>}</span>
+            {found.google
+              ? <button className="btn" onClick={() => setTool('plot')}>{ar ? 'فحص قطعة' : 'Plot check'}</button>
+              : <button className="btn" onClick={() => { const p = found.district ? byId.get(found.district.id)?.properties : undefined; setPick({ lng: found.lng, lat: found.lat, did: found.district?.id ?? null, district: p ? name(p) : null, med: p?.med ?? null }); }}>{ar ? 'فحص هذه القطعة' : 'Check this plot'}</button>}
+            <button className="btn ghost" onClick={() => setFound(null)}>{ar ? 'إزالة' : 'Remove'}</button>
+          </div>
+        )}
         {mode === 'offers' && <OfferFilters ar={ar} types={OTYPES} counts={typeN} projects={projects.length} value={flt} onChange={(v) => { setFlt(v); setSpot(null); }} shown={shownN} noPin={noPinN} />}
         {pricesOn && <div className="mchips" role="group" aria-label={ar ? 'المؤشر' : 'Metric'}>
           {M.map((m) => <button key={m.k} aria-pressed={metric === m.k} title={metric === m.k ? (ar ? 'اضغط مرة ثانية للإخفاء' : 'Press again to hide') : undefined}

@@ -10,6 +10,8 @@ import Src from '@/components/Src';
 import More from '@/components/More';
 import { findDistricts, normDistrict, titleNames } from '@/lib/districtName';
 import PasteOffer from './PasteOffer';
+import PlaceSearch, { findPlace, placeMessage, type Found } from '@/components/PlaceSearch';
+import { looksLikePlace, metres } from '@/lib/place';
 import { rulesLine } from '@/app/map/OfferRules';
 import { PTYPES } from '@/lib/listing';
 
@@ -49,6 +51,16 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
     }, 300);
     return () => { live = false; clearTimeout(t); };
   }, [tq]);
+  // ads around a searched spot; only ads with a confirmed pin can be measured
+  const [near, setNear] = useState<Found | null>(null);
+  const [km, setKm] = useState(1);
+  const [nearMsg, setNearMsg] = useState<string | null>(null);
+  const away = (o: Offer) => (near && o.lat != null && o.lng != null && (locKind(o) === 'pin' || locKind(o) === 'manual') ? metres(near, { lat: o.lat, lng: o.lng }) : null);
+  const goPlace = async () => {
+    setNearMsg(T('جارٍ البحث عن الموقع…', 'Finding the location…'));
+    const r = await findPlace(f.text, 'auto', ar);
+    if ('error' in r) setNearMsg(placeMessage(r.error, ar)); else { setNearMsg(null); setNear(r.places[0]); setF((o) => ({ ...o, text: '' })); }
+  };
   const df = useDeferredValue(f); // typing stays instant while the list catches up
   const titles = useMemo(() => new Map(off.offers.map((o) => { const d = o.district_id ? byId.get(o.district_id) : null; return [o.id, fold(`${o.title} ${o.contact ?? ''} ${d ? `${d.ar} ${d.en}` : ''}`)]; })), [off.offers, byId]);
   // ?district=<id> from the map's district offer count; the analyst page also sends the type and the area range
@@ -57,7 +69,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
     const type = PTYPES.find((x) => x.k === u.get('ptype'))?.k, area = (k: string) => (/^\d+$/.test(u.get(k) ?? '') ? u.get(k)! : '');
     if (d || type) setF((o) => ({ ...o, district: d ? (ar ? d.ar : d.en) : o.district, ptype: type ?? o.ptype, amin: area('amin') || o.amin, amax: area('amax') || o.amax }));
   }, [byId, ar]);
-  const reset = () => setF({ text: '', kind: '', status: 'open', ptype: '', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
+  const reset = () => { setNear(null); setNearMsg(null); setF({ text: '', kind: '', status: 'open', ptype: '', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' }); };
 
   const { rows, inDistrict } = useMemo(() => {
     const f = df;
@@ -84,16 +96,16 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
     };
     // the district the ad names, the one its pin stands in on the map, or the one in its title
     const inDist = (o: Offer) => !dq || (o.district_id != null && dIds.has(o.district_id)) || (o.map_district_id != null && dIds.has(o.map_district_id)) || titleNames(o.title, f.district);
-    const here = off.offers.filter(inDist);
+    const here = off.offers.filter(inDist).filter((o) => { if (!near) return true; const m = away(o); return m != null && m <= km * 1000; });
     const out = here.filter(pass);
     const key: Record<string, (o: Offer) => number> = {
       new: (o) => -Date.parse(o.created_at), pa: (o) => o.price_sar ?? Infinity, pd: (o) => -(o.price_sar ?? -Infinity),
       sa: (o) => ppm(o) ?? Infinity, aa: (o) => (areaDoubt(o) ? Infinity : -(o.area_m2 ?? -Infinity)),
       vs: (o) => { const m = o.district_id ? byId.get(o.district_id)?.med ?? mapMed(o) : mapMed(o); const p = ppm(o); return p && m ? p / m : Infinity; },
     };
-    const k = key[f.sort]; // one key per ad, not one per comparison
+    const k = near && f.sort === 'new' ? (o: Offer) => away(o) ?? Infinity : key[f.sort]; // one key per ad, not one per comparison
     return { rows: out.map((o) => ({ o, v: k(o) })).sort((a, b) => (a.v < b.v ? -1 : a.v > b.v ? 1 : 0)).map((x) => x.o), inDistrict: dq ? here.length : 0 };
-  }, [off.offers, df, byId, districts, hits, titles]);
+  }, [off.offers, df, byId, districts, hits, titles, near, km]);
 
   const total = off.offers.length;
   const extra = [f.kind, f.status !== 'open' ? 'x' : '', f.zone, f.pmin || f.pmax, f.amin || f.amax, f.smin || f.smax].filter(Boolean).length;
@@ -104,6 +116,9 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
           <div className="ffield fwide">
             <span className="flab">{T('بحث', 'Search')}</span>
             <input value={f.text} onChange={set('text')} placeholder={T('كلمة من الإعلان أو الحي أو رقم الإعلان', 'A word from the ad, or a district')} />
+            {looksLikePlace(f.text) && <button type="button" className="btn" onClick={goPlace}>{T('اعرض العروض القريبة من هذا الموقع', 'Show offers near this location')}</button>}
+            {nearMsg && <p className="note" role="status">{nearMsg}</p>}
+            <PlaceSearch ar={ar} onPlace={(p) => { setNearMsg(null); setNear(p); }} />
           </div>
           <div className="ffield">
             <span className="flab">{T('الحي', 'District')}</span>
@@ -158,7 +173,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
           </div>
           </div>
         </More>
-        {(extra > 0 || f.text || f.district || f.ptype) && <div className="fact"><button type="button" className="btn ghost" onClick={reset}>{T('مسح الفلاتر', 'Clear filters')}</button></div>}
+        {(extra > 0 || near || f.text || f.district || f.ptype) && <div className="fact"><button type="button" className="btn ghost" onClick={reset}>{T('مسح الفلاتر', 'Clear filters')}</button></div>}
       </section>
 
       <div className="mores">
@@ -170,6 +185,14 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
       </div>
 
       <section className="card">
+        {near && (
+          <div className="near">
+            <span>{T('العروض المؤكدة الموقع ضمن', 'Offers with a confirmed location within')}</span>
+            <select value={km} onChange={(e) => setKm(Number(e.target.value))} aria-label={T('المسافة', 'Distance')}>{[0.5, 1, 2, 5].map((x) => <option key={x} value={x}>{x < 1 ? T('500 م', '500 m') : T(`${x} كم`, `${x} km`)}</option>)}</select>
+            <span>{T('من', 'of')} <bdi>{near.google ? T('الموقع المختار من خرائط قوقل', 'the place picked from Google Maps') : near.label}</bdi></span>
+            <button type="button" className="btn ghost" onClick={() => setNear(null)}>{T('إلغاء', 'Clear')}</button>
+          </div>
+        )}
         <h2>{T(`النتائج: ${n0(rows.length)} من ${n0(total)} عرض`, `Results: ${n0(rows.length)} of ${n0(total)} offers`)}</h2>
         {textErr && <p className="note err">{T('تعذّر البحث داخل نص الإعلانات الآن، فالنتائج من العناوين وأسماء الأحياء فقط. أعد كتابة الكلمة للمحاولة.', 'The ad texts could not be searched just now, so these results come from titles and districts only. Type the word again to retry.')}</p>}
         {off.err && <p className="note err">{off.err}</p>}
@@ -185,6 +208,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
               <p>{f.district && inDistrict > 0
                 ? T(`لا نتيجة بهذه الفلاتر، لكن في ${f.district} ${n0(inDistrict)} عرض.`, `Nothing matches these filters, but ${f.district} has ${n0(inDistrict)} offers.`)
                 : f.district ? T(`لا توجد عروض في "${f.district}". تأكد من الاسم أو اختر من القائمة المقترحة.`, `No offers in "${f.district}". Check the name or pick one from the suggestions.`)
+                : near ? T('لا توجد عروض مؤكدة الموقع ضمن هذه المسافة. جرّب مسافة أكبر.', 'No offers with a confirmed location within this distance. Try a larger one.')
                 : T('لا توجد عروض تطابق الفلاتر.', 'No offers match these filters.')}</p>
               <button type="button" className="btn" onClick={() => { const d = inDistrict > 0 ? f.district : ''; reset(); setF((o) => ({ ...o, district: d })); }}>{f.district && inDistrict > 0 ? T('اعرض كل عروض الحي', 'Show all offers there') : T('مسح الفلاتر', 'Clear filters')}</button>
             </div>
@@ -206,6 +230,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                     </div>
                     <div className="ocm">
                       <span>{dn(o.district_id)}</span>
+                      {away(o) != null && <span>{T(`يبعد ${n0(Math.round(away(o)! / 10) * 10)} م`, `${n0(Math.round(away(o)! / 10) * 10)} m away`)}</span>}
                       {pt && <span>{(ar ? pt.ar : pt.en).split(' (')[0]}</span>}
                       <span className={areaDoubt(o) ? 'muted' : ''}>{areaText(o, ar)}{areaDoubt(o) || !o.area_m2 ? '' : T(' م²', ' m²')}</span>
                       {ppm ? <span>{n0(ppm)} {T('ر.س/م²', 'SAR/m²')}</span> : null}
