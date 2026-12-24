@@ -3,6 +3,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import Src from './Src';
 import More from './More';
+import Fit from './Fit';
 
 export type Overview = {
   from: string; quarters: string[]; n: number; year_quarters: Record<string, string[]>;
@@ -34,8 +35,7 @@ export default function MarketCharts({ o, movers, ar, cur, prev, via }: { o: Ove
   const years = [...new Set(o.class_year.map((r) => r.y))];
   const classes = ['residential', 'commercial', 'agricultural'];
   const yr = (y: string) => o.class_year.filter((r) => r.y === y);
-  const W = 520, H = 200;
-  const bwA = W / years.length;
+  const H = 220;
 
   // B. price bands
   const [hB, setHB] = useState<number | null>(null);
@@ -52,7 +52,6 @@ export default function MarketCharts({ o, movers, ar, cur, prev, via }: { o: Ove
   const maxB = Math.max(...bands.map(bandTot));
   const totB = o.ppsm_bands.reduce((s, r) => s + r.deals, 0);
   const modal = bands.reduce((a, b) => (bandTot(b) > bandTot(a) ? b : a));
-  const bwB = W / bands.length;
 
   // C. deal size: share of deals vs share of value
   const [hC, setHC] = useState<number | null>(null);
@@ -65,7 +64,6 @@ export default function MarketCharts({ o, movers, ar, cur, prev, via }: { o: Ove
   const [hD, setHD] = useState<number | null>(null);
   const maxD = Math.max(...o.area_bands.map((r) => r.deals));
   const maxDm = Math.max(...o.area_bands.map((r) => r.median));
-  const bwD = W / o.area_bands.length;
   const topMed = o.area_bands.reduce((a, b) => (b.median > a.median ? b : a));
 
   // E. movers
@@ -86,7 +84,7 @@ export default function MarketCharts({ o, movers, ar, cur, prev, via }: { o: Ove
             </div>
           </div>
           <div className="legend">{classes.map((c) => <span key={c}><i style={{ background: C[c] }} />{clsName[c]}</span>)}</div>
-          <svg viewBox={`0 0 ${W} ${H + 22}`} style={{ direction: 'ltr' }} onMouseLeave={() => setHA(null)}>
+          <Fit>{(W) => { const bwA = W / years.length, slim = W < 420; return (<svg viewBox={`0 0 ${W} ${H + 22}`} style={{ direction: 'ltr' }} onMouseLeave={() => setHA(null)}>
             {years.map((y, i) => {
               const rs = yr(y); const tot = rs.reduce((s, r) => s + r[mixK], 0); let acc = 0;
               return (
@@ -97,16 +95,16 @@ export default function MarketCharts({ o, movers, ar, cur, prev, via }: { o: Ove
                     return (
                       <g key={c}>
                         <rect className="cbar grow" x={i * bwA + bwA * 0.14} y={yy} width={bwA * 0.72} height={Math.max(h, 0.5)} fill={C[c]} opacity={hA && hA !== y ? 0.45 : 1} style={{ animationDelay: `${i * 0.06}s` }} />
-                        {h >= 15 && <text x={i * bwA + bwA / 2} y={yy + h / 2 + 4.5} fontSize="13" fontWeight="700" textAnchor="middle" fill={c === 'residential' ? '#FFFFFF' : '#1C1C1E'}>{p1(r[mixK] / tot)}</text>}
+                        {h >= 15 && <text x={i * bwA + bwA / 2} y={yy + h / 2 + 4.5} fontSize={slim ? 11 : 13} fontWeight="700" textAnchor="middle" fill={c === 'residential' ? '#FFFFFF' : '#1C1C1E'}>{p1(r[mixK] / tot)}</text>}
                       </g>
                     );
                   })}
-                  <text x={i * bwA + bwA / 2} y={14} fontSize="12.5" fontWeight="600" textAnchor="middle" fill="#1C1C1E">{mixK === 'deals' ? n0(tot) : `${(tot / 1e9).toFixed(1)}${T(' مليار', 'bn')}`}</text>
-                  <text x={i * bwA + bwA / 2} y={H + 16} fontSize="11" textAnchor="middle" fill="#636368">{y}{(o.year_quarters?.[y]?.length ?? 4) < 4 ? '*' : ''}</text>
+                  <text x={i * bwA + bwA / 2} y={14} fontSize={slim ? 11 : 13} fontWeight="600" textAnchor="middle" fill="#1C1C1E">{mixK === 'deals' ? n0(tot) : `${(tot / 1e9).toFixed(1)}${T(' مليار', 'bn')}`}</text>
+                  <text x={i * bwA + bwA / 2} y={H + 16} fontSize="12" textAnchor="middle" fill="#636368">{y}{(o.year_quarters?.[y]?.length ?? 4) < 4 ? '*' : ''}</text>
                 </g>
               );
             })}
-          </svg>
+          </svg>); }}</Fit>
           <Readout hint={hint} text={hA ? `${hA}: ` + yr(hA).map((r) => `${clsName[r.cls]} ${p1(r[mixK] / yr(hA).reduce((s, x) => s + x[mixK], 0))} (${mixK === 'deals' ? n0(r.deals) : (r.value_sar / 1e9).toFixed(1) + T(' مليار', 'bn')}، ${T('وسيط', 'median')} ${n0(r.median)})`).join(' · ') : null} />
           <div className="scroll" style={{ maxHeight: 'none' }}>
             <table className="t ctab">
@@ -121,7 +119,7 @@ export default function MarketCharts({ o, movers, ar, cur, prev, via }: { o: Ove
 
         <More id="h-ppsm" className="ch" title={T('توزيع أسعار المتر', 'Where prices per m² fall')} hint={T(`الأكثر تداولاً: ${bandLbl(modal)} ر.س/م²`, `Most traded: ${bandLbl(modal)} SAR/m²`)}>
           <div className="legend">{classes.map((c) => <span key={c}><i style={{ background: C[c] }} />{clsName[c]}</span>)}<span>{period}</span></div>
-          <svg viewBox={`0 0 ${W} ${H + 22}`} style={{ direction: 'ltr' }} onMouseLeave={() => setHB(null)}>
+          <Fit>{(W) => { const bwB = W / bands.length, slim = W < 420; return (<svg viewBox={`0 0 ${W} ${H + 22}`} style={{ direction: 'ltr' }} onMouseLeave={() => setHB(null)}>
             {bands.map((b, i) => {
               let acc = 0;
               return (
@@ -132,13 +130,13 @@ export default function MarketCharts({ o, movers, ar, cur, prev, via }: { o: Ove
                     const h = (r.deals / maxB) * (H - 40); const yy = H - acc - h; acc += h;
                     return <rect key={c} className="cbar grow" x={i * bwB + bwB * 0.12} y={yy} width={bwB * 0.76} height={h} fill={C[c]} rx="2" opacity={hB != null && hB !== b ? 0.45 : 1} style={{ animationDelay: `${i * 0.05}s` }} />;
                   })}
-                  <text x={i * bwB + bwB / 2} y={H - (bandTot(b) / maxB) * (H - 40) - 19} fontSize="12.5" fontWeight="700" textAnchor="middle" fill="#1C1C1E">{p1(bandTot(b) / totB)}</text>
-                  <text x={i * bwB + bwB / 2} y={H - (bandTot(b) / maxB) * (H - 40) - 6} fontSize="11" textAnchor="middle" fill="#636368">{n0(bandTot(b))}</text>
-                  <text x={i * bwB + bwB / 2} y={H + 16} fontSize="11" textAnchor="middle" fill="#636368">{bandLbl(b)}</text>
+                  <text x={i * bwB + bwB / 2} y={H - (bandTot(b) / maxB) * (H - 40) - 19} fontSize={slim ? 11 : 13} fontWeight="700" textAnchor="middle" fill="#1C1C1E">{p1(bandTot(b) / totB)}</text>
+                  <text x={i * bwB + bwB / 2} y={H - (bandTot(b) / maxB) * (H - 40) - 6} fontSize="12" textAnchor="middle" fill="#636368">{n0(bandTot(b))}</text>
+                  <text x={i * bwB + bwB / 2} y={H + 16} fontSize="12" textAnchor="middle" fill="#636368">{bandLbl(b)}</text>
                 </g>
               );
             })}
-          </svg>
+          </svg>); }}</Fit>
           <Readout hint={hint} text={hB != null ? `${bandLbl(hB)} ${T('ر.س/م²', 'SAR/m²')}: ${n0(bandTot(hB))} ${T('صفقة', 'deals')} (${p1(bandTot(hB) / totB)}) · ` + classes.map((c) => `${clsName[c]} ${n0(bandCls(hB, c))}`).join(' · ') : null} />
           <div className="scroll" style={{ maxHeight: 'none' }}>
             <table className="t ctab">
@@ -156,58 +154,58 @@ export default function MarketCharts({ o, movers, ar, cur, prev, via }: { o: Ove
 
         <More id="h-size" className="ch" title={T('حجم الصفقة: حصة العدد مقابل حصة القيمة', 'Deal size: share of deals vs share of value')} hint={T(`10 ملايين فأكثر: ${p1(bigV)} من القيمة`, `SAR 10m+: ${p1(bigV)} of value`)}>
           <div className="legend"><span><i style={{ background: '#A5D0B5' }} />{T('نسبة من عدد الصفقات', 'Share of deals')}</span><span><i style={{ background: '#1E7D46' }} />{T('نسبة من القيمة', 'Share of value')}</span><span>{period}</span></div>
-          <svg viewBox={`0 0 ${W} ${o.value_bands.length * 30}`} style={{ direction: 'ltr' }} onMouseLeave={() => setHC(null)}>
+          <Fit>{(W) => {  return (<svg viewBox={`0 0 ${W} ${o.value_bands.length * 30}`} style={{ direction: 'ltr' }} onMouseLeave={() => setHC(null)}>
             {o.value_bands.map((r, i) => {
               const y = i * 30; const L = 70, w = W - L - 50;
               return (
                 <g key={r.b} onMouseEnter={() => setHC(r.b)} onClick={() => setHC(r.b)} opacity={hC != null && hC !== r.b ? 0.5 : 1}>
                   <rect x={0} y={y} width={W} height={30} fill="transparent" />
-                  <text x={L - 8} y={y + 18} fontSize="11" textAnchor="end" fill="#636368">{r.lbl}</text>
+                  <text x={L - 8} y={y + 18} fontSize="12" textAnchor="end" fill="#636368">{r.lbl}</text>
                   <rect className="growx" x={L} y={y + 4} width={(r.deals / vd / maxC) * w} height={10} rx="2" fill="#A5D0B5" style={{ animationDelay: `${i * 0.05}s` }} />
                   <rect className="growx" x={L} y={y + 15} width={(r.value_sar / vv / maxC) * w} height={10} rx="2" fill="#1E7D46" style={{ animationDelay: `${i * 0.05 + 0.1}s` }} />
-                  <text x={L + (r.deals / vd / maxC) * w + 5} y={y + 13} fontSize="10.5" fill="#636368">{p1(r.deals / vd)}</text>
-                  <text x={L + (r.value_sar / vv / maxC) * w + 5} y={y + 25} fontSize="10.5" fontWeight="600" fill="#1C1C1E">{p1(r.value_sar / vv)}</text>
+                  <text x={L + (r.deals / vd / maxC) * w + 5} y={y + 13} fontSize="12" fill="#636368">{p1(r.deals / vd)}</text>
+                  <text x={L + (r.value_sar / vv / maxC) * w + 5} y={y + 25} fontSize="12" fontWeight="600" fill="#1C1C1E">{p1(r.value_sar / vv)}</text>
                 </g>
               );
             })}
-          </svg>
+          </svg>); }}</Fit>
           <Readout hint={hint} text={hC != null ? (() => { const r = o.value_bands.find((x) => x.b === hC)!; return `${r.lbl} ${T('ر.س', 'SAR')}: ${n0(r.deals)} ${T('صفقة', 'deals')} (${p1(r.deals / vd)})، ${(r.value_sar / 1e9).toFixed(2)} ${T('مليار', 'bn')} (${p1(r.value_sar / vv)})`; })() : null} />
           <div className="insight">{T(`الصفقات ≥ 10 ملايين تمثل ${p1(bigD)} فقط من العدد لكنها ${p1(bigV)} من القيمة: هذا هو السوق المؤسسي.`, `Deals of SAR 10m+ are only ${p1(bigD)} of the count but ${p1(bigV)} of the value: that is the institutional market.`)}</div>
         <Src k="calc" ar={ar} via={via} /></More>
 
         <More id="h-area" className="ch" title={T('المساحة مقابل سعر المتر', 'Plot size vs price per m²')} hint={T(`الأعلى سعراً: ${topMed.lbl} م²`, `Highest: ${topMed.lbl} m²`)}>
           <div className="legend"><span><i style={{ background: '#C9E4D2' }} />{T('عدد الصفقات', 'Deals')}</span><span><i style={{ background: '#B87A10', borderRadius: 99 }} />{T('الوسيط ر.س/م²', 'Median SAR/m²')}</span><span>{period}</span></div>
-          <svg viewBox={`0 0 ${W} ${H + 22}`} style={{ direction: 'ltr' }} onMouseLeave={() => setHD(null)}>
+          <Fit>{(W) => { const bwD = W / o.area_bands.length, slim = W < 420, sz = (l: string) => (slim ? l.replace(/,000/g, 'k') : l); return (<svg viewBox={`0 0 ${W} ${H + 22}`} style={{ direction: 'ltr' }} onMouseLeave={() => setHD(null)}>
             {o.area_bands.map((r, i) => (
               <g key={r.b} onMouseEnter={() => setHD(r.b)} onClick={() => setHD(r.b)}>
                 <rect x={i * bwD} y={0} width={bwD} height={H} fill="transparent" />
                 <rect className="cbar grow" x={i * bwD + bwD * 0.15} y={H - (r.deals / maxD) * (H - 30)} width={bwD * 0.7} height={(r.deals / maxD) * (H - 30)} rx="3" fill={hD === r.b ? '#A5D0B5' : '#C9E4D2'} style={{ animationDelay: `${i * 0.06}s` }} />
-                <text x={i * bwD + bwD / 2} y={H - 6} fontSize="11" textAnchor="middle" fill="#1C1C1E">{n0(r.deals)}</text>
-                <text x={i * bwD + bwD / 2} y={H + 16} fontSize="10.5" textAnchor="middle" fill="#636368">{r.lbl}</text>
+                <text x={i * bwD + bwD / 2} y={H - 6} fontSize="12" textAnchor="middle" fill="#1C1C1E">{n0(r.deals)}</text>
+                <text x={i * bwD + bwD / 2} y={H + 16} fontSize="12" textAnchor="middle" fill="#636368">{sz(r.lbl)}</text>
               </g>
             ))}
             <path d={o.area_bands.map((r, i) => `${i ? 'L' : 'M'}${i * bwD + bwD / 2},${H - 20 - (r.median / maxDm) * (H - 50)}`).join('')} fill="none" stroke="#B87A10" strokeWidth="2.5" style={{ pointerEvents: 'none' }} />
-            {o.area_bands.map((r, i) => <g key={'m' + r.b} style={{ pointerEvents: 'none' }}><circle cx={i * bwD + bwD / 2} cy={H - 20 - (r.median / maxDm) * (H - 50)} r="4" fill="#B87A10" stroke="#FFFFFF" strokeWidth="1.5" /><text x={i * bwD + bwD / 2} y={H - 30 - (r.median / maxDm) * (H - 50)} fontSize="10.5" textAnchor="middle" fill="#7A5000" fontWeight="600">{n0(r.median)}</text></g>)}
-          </svg>
+            {o.area_bands.map((r, i) => <g key={'m' + r.b} style={{ pointerEvents: 'none' }}><circle cx={i * bwD + bwD / 2} cy={H - 20 - (r.median / maxDm) * (H - 50)} r="4" fill="#B87A10" stroke="#FFFFFF" strokeWidth="1.5" /><text x={i * bwD + bwD / 2} y={H - 30 - (r.median / maxDm) * (H - 50)} fontSize="12" textAnchor="middle" fill="#7A5000" fontWeight="600">{n0(r.median)}</text></g>)}
+          </svg>); }}</Fit>
           <Readout hint={hint} text={hD != null ? (() => { const r = o.area_bands.find((x) => x.b === hD)!; return `${r.lbl} ${T('م²', 'm²')}: ${n0(r.deals)} ${T('صفقة', 'deals')}، ${T('الوسيط', 'median')} ${n0(r.median)} ${T('ر.س/م²', 'SAR/m²')}`; })() : null} />
           <div className="insight">{T(`أعلى سعر للمتر في فئة ${topMed.lbl} م² (${n0(topMed.median)} ر.س/م²). الوحدات الصغيرة غالباً شقق مبنية، والأراضي الكبيرة أرخص للمتر.`, `Highest price per m² is in the ${topMed.lbl} m² band (${n0(topMed.median)} SAR/m²). Small units are mostly built apartments; larger land is cheaper per m².`)}</div>
         <Src k="calc" ar={ar} via={via} /></More>
 
       <More id="h-movers" className="ch" title={T(`أكثر الأحياء ارتفاعاً وانخفاضاً في سعر المتر، ${cur} مقابل ${prev}`, `Biggest risers and fallers in price per m², ${cur} vs ${prev}`)} hint={T(`${up} من ${mv.length} حياً ارتفع`, `${up} of ${mv.length} rose`)}>
-        <svg viewBox={`0 0 760 ${shown.length * 24 + 6}`} style={{ direction: 'ltr', maxWidth: 860, margin: '0 auto' }} onMouseLeave={() => setHE(null)}>
-          <line x1={380} x2={380} y1={0} y2={shown.length * 24 + 6} stroke="#D1D1D6" />
+        <Fit>{(W) => { const c = W / 2; return (<svg viewBox={`0 0 ${W} ${shown.length * 24 + 6}`} style={{ direction: 'ltr' }} onMouseLeave={() => setHE(null)}>
+          <line x1={c} x2={c} y1={0} y2={shown.length * 24 + 6} stroke="#D1D1D6" />
           {shown.map((m, i) => {
-            const w = (Math.abs(m.chg) / maxE) * 230; const y = i * 24 + 3 + (i >= 7 ? 6 : 0); const pos = m.chg >= 0;
+            const w = (Math.abs(m.chg) / maxE) * (c - 62); const y = i * 24 + 3 + (i >= 7 ? 6 : 0); const pos = m.chg >= 0;
             return (
               <g key={m.id} onMouseEnter={() => setHE(m.id)} onClick={() => setHE(m.id)} opacity={hE != null && hE !== m.id ? 0.5 : 1}>
-                <rect x={0} y={y} width={760} height={22} fill="transparent" />
-                <rect className={pos ? 'growx' : ''} x={pos ? 380 : 380 - w} y={y + 4} width={w} height={14} rx="3" fill={pos ? '#1E7D46' : '#C23B22'} style={{ animationDelay: `${i * 0.03}s` }} />
-                <text x={pos ? 372 : 388} y={y + 15} fontSize="11.5" textAnchor={pos ? 'end' : 'start'} fill="#1C1C1E">{m.name}</text>
-                <text x={pos ? 384 + w : 376 - w} y={y + 15} fontSize="11" textAnchor={pos ? 'start' : 'end'} fill={pos ? '#1E7D46' : '#C23B22'} fontWeight="600">{sg(m.chg)}</text>
+                <rect x={0} y={y} width={W} height={22} fill="transparent" />
+                <rect className={pos ? 'growx' : ''} x={pos ? c : c - w} y={y + 4} width={w} height={14} rx="3" fill={pos ? '#1E7D46' : '#C23B22'} style={{ animationDelay: `${i * 0.03}s` }} />
+                <text x={pos ? c - 8 : c + 8} y={y + 15} fontSize="12.5" textAnchor={pos ? 'end' : 'start'} fill="#1C1C1E">{m.name}</text>
+                <text x={pos ? c + 4 + w : c - 4 - w} y={y + 15} fontSize="12" textAnchor={pos ? 'start' : 'end'} fill={pos ? '#1E7D46' : '#C23B22'} fontWeight="600">{sg(m.chg)}</text>
               </g>
             );
           })}
-        </svg>
+        </svg>); }}</Fit>
         <Readout hint={hint} text={hE != null ? (() => { const m = mv.find((x) => x.id === hE)!; return `${m.name}: ${n0(m.med_prev)} → ${n0(m.med_cur)} ${T('ر.س/م²', 'SAR/m²')} (${sg(m.chg)})، ${n0(m.deals_cur)} ${T(`صفقة في ${cur}`, `deals in ${cur}`)}`; })() : null} />
         <p className="note">{T(`${up} من ${mv.length} حياً ارتفع وسيطها. يشمل فقط الأحياء التي لها 40 صفقة أو أكثر في ${cur}. التغير في الوسيط قد يعكس اختلاف نوع العقارات المباعة وليس السعر فقط.`, `${up} of ${mv.length} districts saw their median rise. Only districts with 40+ deals in ${cur}. A change in the median can reflect a different mix of properties sold, not only price.`)} <Link href="/map">{T('عرض على الخريطة', 'Open the map')}</Link></p>
       <Src k="calc" ar={ar} via={via} /></More>

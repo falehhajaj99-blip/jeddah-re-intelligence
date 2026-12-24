@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import type { TrendRow } from '@/lib/db';
+import Fit from './Fit';
 
 const n0 = (v: number | null | undefined) => (v == null || !isFinite(v) ? '–' : Math.round(v).toLocaleString('en-US'));
 const pc = (v: number | null) => (v == null || !isFinite(v) ? '–' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%`);
@@ -36,18 +37,11 @@ export default function PriceTrend({ data, ar, from, to, title, missing = [] }: 
   const vals = pts.filter(ok).flatMap((p) => [p.r!.p25, p.r!.p75]);
   if (!vals.length) return <section className="card"><h2>{title}</h2><p className="note">{T('لا توجد صفقات كافية لرسم الاتجاه.', 'Not enough deals to draw a trend.')}</p></section>;
   const lo = Math.min(...vals) * 0.92, hi = Math.max(...vals) * 1.05;
-  const W = 760, H = 200, PL = 8, PR = 8, PT = 16, CH = 170, BH = 34;
-  const bw = (W - PL - PR) / pts.length;
-  const x = (i: number) => PL + bw * i + bw / 2;
-  const y = (v: number) => PT + CH - ((v - lo) / (hi - lo)) * CH;
   const maxN = Math.max(...pts.map((p) => p.r?.deals ?? 0));
 
   // segments of consecutive reliable points
   const segs: number[][] = []; let cur: number[] = [];
   pts.forEach((p, i) => { if (ok(p)) cur.push(i); else if (cur.length) { segs.push(cur); cur = []; } }); if (cur.length) segs.push(cur);
-  const line = (k: 'median' | 'p25' | 'p75', s: number[]) => s.map((i, j) => `${j ? 'L' : 'M'}${x(i)},${y(pts[i].r![k])}`).join('');
-  const band = (s: number[]) => line('p75', s) + s.slice().reverse().map((i) => `L${x(i)},${y(pts[i].r!.p25)}`).join('') + 'Z';
-
   const inSel = (p: Pt) => { if (mode === 'y') return (!from || p.q >= from.slice(0, 4)) && (!to || p.q <= to.slice(0, 4)); return (!from || p.q >= qOfDate(from)) && (!to || p.q <= qOfDate(to)); };
   const sel = pts.map((p, i) => ({ p, i })).filter(({ p }) => inSel(p) && ok(p));
   const firstSel = sel[0], lastSel = sel[sel.length - 1];
@@ -75,8 +69,17 @@ export default function PriceTrend({ data, ar, from, to, title, missing = [] }: 
         {periodChg != null && <div><span className="l">{T('التغير خلال الفترة المختارة', 'Change over chosen period')} <bdi dir="ltr">({firstSel.p.q} → {lastSel.p.q})</bdi></span><b className={`num ${cls(periodChg)}`}><bdi dir="ltr">{pc(periodChg)}</bdi></b></div>}
       </div>
       <div className="ptwrap">
-        <svg viewBox={`0 0 ${W} ${H + BH}`}style={{ direction: 'ltr', width: '100%', height: 'auto' }} onMouseLeave={() => setHov(null)} role="img" aria-label={title}>
-          {[0, 0.25, 0.5, 0.75, 1].map((t) => { const v = lo + (hi - lo) * t; return <g key={t}><line x1={PL} x2={W - PR} y1={y(v)} y2={y(v)} stroke="rgba(60,60,67,.1)" /><text x={W - PR} y={y(v) - 3} fontSize="10" textAnchor="end" fill="#636368">{n0(v)}</text></g>; })}
+        <Fit max={1000}>{(W) => {
+  const H = 200, PL = 8, PR = 8, PT = 16, CH = 170, BH = 34;
+  const bw = (W - PL - PR) / pts.length;
+  const x = (i: number) => PL + bw * i + bw / 2;
+  const y = (v: number) => PT + CH - ((v - lo) / (hi - lo)) * CH;
+  const line = (k: 'median' | 'p25' | 'p75', s: number[]) => s.map((i, j) => `${j ? 'L' : 'M'}${x(i)},${y(pts[i].r![k])}`).join('');
+  const band = (s: number[]) => line('p75', s) + s.slice().reverse().map((i) => `L${x(i)},${y(pts[i].r!.p25)}`).join('') + 'Z';
+
+  return (
+        <svg viewBox={`0 0 ${W} ${H + BH}`} style={{ direction: 'ltr', width: '100%', height: 'auto' }} onMouseLeave={() => setHov(null)} role="img" aria-label={title}>
+          {[0, 0.25, 0.5, 0.75, 1].map((t) => { const v = lo + (hi - lo) * t; return <g key={t}><line x1={PL} x2={W - PR} y1={y(v)} y2={y(v)} stroke="rgba(60,60,67,.1)" /><text x={W - PR} y={y(v) - 3} fontSize="12" textAnchor="end" fill="#636368">{n0(v)}</text></g>; })}
           {pts.map((p, i) => inSel(p) && <rect key={'s' + i} x={x(i) - bw / 2} y={PT - 8} width={bw} height={CH + 8} fill="rgba(118,118,128,.07)" />)}
           {segs.map((s, k) => <path key={'b' + k} d={band(s)} fill="#1E7D46" opacity=".13" />)}
           {segs.map((s, k) => <path key={'l' + k} d={line('median', s)} fill="none" stroke="#1E7D46" strokeWidth="2.5" strokeLinejoin="round" />)}
@@ -86,10 +89,11 @@ export default function PriceTrend({ data, ar, from, to, title, missing = [] }: 
               {ok(p) && <circle cx={x(i)} cy={y(p.r.median)} r={hov === i ? 5.5 : 3} fill={hov === i ? '#145C33' : '#1E7D46'} stroke="#FFFFFF" strokeWidth="1.5" />}
             </g>
           ))}
-          {pts.map((p, i) => (mode === 'y' || p.q.endsWith('Q1') || i === 0) && <text key={'t' + i} x={x(i)} y={PT + CH + 16} fontSize="10" textAnchor="middle" fill="#636368">{mode === 'y' ? p.q : p.q.slice(0, 4)}</text>)}
-          {pts.map((p, i) => !p.r && <text key={'g' + i} x={x(i)} y={PT + CH - 6} fontSize="9" textAnchor="middle" fill="#8A5A00">n/a</text>)}
+          {pts.map((p, i) => (mode === 'y' || p.q.endsWith('Q1') || (i === 0 && !pts.slice(1, Math.ceil(36 / bw)).some((z) => z.q.endsWith('Q1')))) && <text key={'t' + i} x={x(i)} y={PT + CH + 17} fontSize="12" textAnchor="middle" fill="#636368">{mode === 'y' ? p.q : p.q.slice(0, 4)}</text>)}
+          {pts.map((p, i) => !p.r && <text key={'g' + i} x={x(i)} y={PT + CH - 6} fontSize="11" textAnchor="middle" fill="#8A5A00">n/a</text>)}
           {pts.map((_, i) => <rect key={'h' + i} x={x(i) - bw / 2} y={0} width={bw} height={H + BH} fill="transparent" onMouseEnter={() => setHov(i)} onClick={() => setHov(i)} />)}
         </svg>
+        ); }}</Fit>
         {h && (
           <div className="maptip pttip" style={hov! > pts.length / 2 ? { left: 8 } : { right: 8 }}>
             <b><bdi dir="ltr">{h.q}</bdi></b>

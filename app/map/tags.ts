@@ -83,3 +83,21 @@ export function tagLevels(pts: { lng: number; lat: number }[], zooms: number[], 
   }
   return { mz, owner };
 }
+
+/** White two-line tag for a whole area: the average on top, the district name (or how many it covers) below. */
+export function drawArea(top: string, sub: string, dot: string | null): ImageData {
+  const c = document.createElement('canvas');
+  let x = c.getContext('2d')!;
+  const f1 = `700 14px ${FONT}`, f2 = `500 11px ${FONT}`, isAr = (s: string) => /[\u0600-\u06FF]/.test(s), D = dot ? 12 : 0;
+  x.font = f1; const w1 = x.measureText(top).width + D; x.font = f2; const w2 = sub ? x.measureText(sub).width : 0;
+  const w = Math.max(44, Math.ceil(Math.max(w1, w2)) + 18), h = sub ? 38 : 26, m = M + w / 2, b = 6 + h, q = 10;
+  c.width = (w + M * 2) * PR; c.height = (b + TIP + 2) * PR;
+  x = c.getContext('2d')!; x.scale(PR, PR);
+  x.beginPath(); x.roundRect(M, 6, w, h, q); x.moveTo(m + 5, b); x.lineTo(m, b + TIP - 1); x.lineTo(m - 5, b); x.closePath();
+  x.shadowColor = 'rgba(0,0,0,.32)'; x.shadowBlur = 5 * PR; x.shadowOffsetY = PR; x.fillStyle = '#FFFFFF'; x.fill(); x.shadowColor = 'transparent';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = f1; x.fillStyle = '#1C1C1E'; x.direction = isAr(top) ? 'rtl' : 'ltr'; x.fillText(top, m + D / 2, 6 + (sub ? 13 : h / 2 + 1));
+  if (dot) { x.beginPath(); x.arc(m - w1 / 2 + 4, 6 + (sub ? 12 : h / 2), 3.5, 0, 7); x.fillStyle = dot; x.fill(); }
+  if (sub) { x.font = f2; x.fillStyle = '#5B5B60'; x.direction = isAr(sub) ? 'rtl' : 'ltr'; x.fillText(sub, m, 6 + 28); }
+  return x.getImageData(0, 0, c.width, c.height);
+}
