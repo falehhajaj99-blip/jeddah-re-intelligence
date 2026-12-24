@@ -1072,7 +1072,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
               </div>
               <p className="note">{s.score == null
                 ? (ar ? 'الحي خارج أعلى 60 حياً قيمة، لذا لا تُحسب له درجة.' : 'Outside the top 60 districts by value, so no score is computed.')
-                : (ar ? 'الدرجة تستخدم 3 من 7 أبعاد (الزخم، السيولة، النشاط). الثقة متوسطة.' : 'Score uses 3 of 7 dimensions (momentum, liquidity, activity). Confidence medium.')}</p>
+                : (ar ? 'مؤشر أولي: يشمل السعر والسيولة والنشاط، ولا يشمل الإيجار ونظام البناء والموقع والعرض.' : 'Early indicator: covers price, liquidity and activity; not rents, building rules, location or supply.')}</p>
             </>
           ) : (
             <>

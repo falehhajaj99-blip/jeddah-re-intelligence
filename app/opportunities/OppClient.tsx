@@ -52,7 +52,7 @@ export default function OppClient({ data, ar, initial, cur: P, prev: PP, grade }
                 <span className="note">{src}: {raw(k, cur.d)} · {ar ? `وزارة العدل، درجة ${grade}` : `MoJ deeds, Grade ${grade}`}</span>
               </div>
             ))}
-            <div className="eyebrow" style={{ marginTop: 6 }}>{ar ? 'أبعاد لم تُحتسب بعد' : 'Not yet scored · data pending'}</div>
+            <div className="eyebrow" style={{ marginTop: 6 }}>{ar ? 'عوامل لم تُحتسب بعد' : 'Not yet scored · data pending'}</div>
             {pending.map(([a, b]) => <div key={a} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, gap: 8 }}><span>{a}</span><span style={{ color: '#D4AF61' }}>{b}</span></div>)}
             <p className="note">{ar ? `P = الترتيب المئوي بين أعلى 60 حياً قيمةً في ${P}. الدرجة نسبية وليست تقييماً أو توصية.` : `P = percentile among the 60 highest-value districts in ${P}. Relative attractiveness, not a valuation or recommendation.`}</p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
