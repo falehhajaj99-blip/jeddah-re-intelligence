@@ -453,6 +453,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     if (o.lng != null && o.lat != null) mapRef.current?.flyTo({ center: [o.lng, o.lat], zoom: locKind(o) === 'pin' || locKind(o) === 'manual' ? 16 : locKind(o) === 'street' ? 15.5 : 14, duration: 1200 });
   }, [params, ready, off.offers]);
 
+  const placePins = useRef<() => void>(() => {});
   // glass price pins, placed at a point guaranteed inside each district's real boundary
   useEffect(() => {
     const map = mapRef.current, ml = libRef.current; if (!map || !ml || !ready) return;
@@ -466,17 +467,23 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       const m = new ml.Marker({ element: el, anchor: 'bottom' }).setLngLat([f.properties.cx!, f.properties.cy!]).addTo(map);
       markers.current.set(f.id, { el, m, rank: i });
     });
+    // busiest districts first; a tag that would cover one already placed waits until the map is zoomed in
     const vis = () => {
-      const z = map.getZoom();
-      // fewer pins when zoomed out (and on phones) so they never pile up
-      const small = map.getContainer().clientWidth < 700;
-      const lim = (z < 10.6 ? 14 : z < 11.4 ? 32 : z < 12.3 ? 70 : 999) / (small ? 2 : 1);
-      markers.current.forEach((v, id) => { v.el.style.display = (v.rank < lim || id === selRef.current) ? '' : 'none'; });
+      const put: { x: number; y: number }[] = [];
+      const order = [...markers.current].sort(([a, x], [b, y]) => Number(b === selRef.current) - Number(a === selRef.current) || x.rank - y.rank);
+      for (const [, v] of order) {
+        if (v.el.classList.contains('hide')) continue;
+        const q = map.project(v.m.getLngLat());
+        const free = put.every((r) => Math.abs(r.x - q.x) > 104 || Math.abs(r.y - q.y) > 50);
+        if (free) put.push(q);
+        v.el.style.display = free ? '' : 'none';
+      }
     };
-    map.on('zoomend', vis); vis();
+    placePins.current = vis;
+    map.on('moveend', vis); vis();
     setPinsOn((n) => n + 1);
     const mk = markers.current;
-    return () => { map.off('zoomend', vis); mk.forEach((v) => v.m.remove()); mk.clear(); };
+    return () => { map.off('moveend', vis); mk.forEach((v) => v.m.remove()); mk.clear(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, fc]);
 
@@ -495,6 +502,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       // a district without a figure for this metric gets no pin rather than a dash
       v.el.classList.toggle('hide', !showPins || cur.pin(p) === '–');
     });
+    placePins.current();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pinsOn, metric, showPins, ar, byId]);
 
