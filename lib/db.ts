@@ -28,6 +28,10 @@ export type DistrictScore = {
   id: number; name_ar: string; name_en: string | null;
   deals_cur: number; val_cur: number; med_cur: number; med_prev: number; deals_prev: number; val_prev: number;
   dpq_cur: number; dpq_prev: number; price_mom: number; activity_chg: number; p_mom: number; p_liq: number; p_act: number;
+  /** null when the district has no reliable figure; the score then uses the factors it does have (n_factors) */
+  p_inc: number | null; p_loc: number | null; score: number; score3: number; n_factors: number;
+  gross_yield: number | null; rent_year: number | null; rent_m2: number | null; rent_n: number | null; apt_med: number | null; apt_n: number | null; rent_from: string | null; rent_to: string | null;
+  sea_km: number | null; road_km: number | null; hospital_km: number | null; mall_km: number | null;
 };
 export type Deed = {
   ref: string; deal_date: string; property_class: string; property_type: string | null; area_m2: number; price_sar: number;
