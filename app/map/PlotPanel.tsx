@@ -22,6 +22,7 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
   const [area, setArea] = useState(init?.area ? String(init.area) : '');
   const [sw, setSw] = useState(init?.streetW ? String(init.streetW) : '');
   useEffect(() => { if (measured && measured > 0) setArea(String(Math.round(measured))); }, [measured]);
+  const [copied, setCopied] = useState(false);
   const a = Number(area.replace(/[,،\s]/g, '')); const w = Number(sw.replace(/[,،\s]/g, ''));
   const r = useMemo(() => (a > 0 ? plotRules(zone, a, w > 0 ? w : null) : null), [zone, a, w]);
   const gmaps = `https://www.google.com/maps?q=${pick.lat.toFixed(6)},${pick.lng.toFixed(6)}`;
@@ -39,7 +40,11 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
         </select>
       </label>
       <p className="note pz">{T('المنصة لا تعرف نطاق كل قطعة تلقائياً، لأن أطلس المخطط المحلي غير منشور كبيانات مفتوحة. تحقق منه في ', 'The platform can\u2019t tell each plot\u2019s zone by itself, because the Local Plan Atlas isn\u2019t published as open data. Check it on ')}
-        <a href="https://balady.gov.sa/ar/services/urban-maps" target="_blank" rel="noreferrer">{T('الخرائط الحضرية (بلدي)', 'Balady Urban Maps')}</a>{T(' أو خريطة أمانة جدة.', ' or Jeddah Municipality\u2019s map.')}</p>
+        <a href="https://balady.gov.sa/ar/services/urban-maps" target="_blank" rel="noreferrer">{T('الخرائط الحضرية (بلدي)', 'Balady Urban Maps')}</a>{T(' أو من مستكشف جدة:', ' or in Jeddah Explorer:')}</p>
+      <a className="btn ghost pdraw" href="https://smartmap.jeddah.gov.sa" target="_blank" rel="noreferrer"
+        onClick={() => { navigator.clipboard?.writeText(`${pick.lat.toFixed(6)}, ${pick.lng.toFixed(6)}`).then(() => setCopied(true), () => {}); }}>
+        {T('افتح مستكشف جدة وانسخ إحداثيات القطعة ↗', 'Open Jeddah Explorer and copy the plot\u2019s coordinates ↗')}</a>
+      <p className="note pz" role="status">{copied ? T('نُسخت الإحداثيات. ', 'Coordinates copied. ') : ''}{T('المستكشف خريطة أمانة جدة الرسمية ويتطلب الدخول بالنفاذ الموحد. ابحث عن القطعة فيه، ثم اختر النطاق وأدخل المساحة هنا.', 'The Explorer is Jeddah Municipality\u2019s official map and needs a Nafath sign-in. Find the plot there, then choose its zone and enter its area here.')}</p>
       {pick.hints && pick.hints.length > 0 && (
         <div className="phint">
           <b>{T('اقتراح من اسم الشارع:', 'Suggested from the street name:')}</b>
