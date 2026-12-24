@@ -220,17 +220,6 @@ export function streetHints(roads: string[]): StreetHint[] {
   return out;
 }
 
-/** Area of a polygon given as [lng, lat] points, in m² (local equirectangular projection; plots are small). */
-export function polygonArea(pts: [number, number][]): number {
-  if (pts.length < 3) return 0;
-  const lat0 = (pts.reduce((a, p) => a + p[1], 0) / pts.length) * Math.PI / 180;
-  const R = 6371008.8;
-  const xy = pts.map(([lo, la]) => [lo * Math.PI / 180 * R * Math.cos(lat0), la * Math.PI / 180 * R]);
-  let s = 0;
-  for (let i = 0; i < xy.length; i++) { const [x1, y1] = xy[i], [x2, y2] = xy[(i + 1) % xy.length]; s += x1 * y2 - x2 * y1; }
-  return Math.abs(s) / 2;
-}
-
 export type ZoneGuess = { zone: ZoneKey; why: { ar: string; en: string }; alt?: ZoneKey };
 /** Best guess of a land ad's zone. The plot's real zone is on the municipal atlas (not open data), so this is always labelled an estimate. */
 export function guessZone(o: { title?: string | null; notes?: string | null; land_use?: string | null; street_w?: number | null }): ZoneGuess {

@@ -12,7 +12,8 @@ import { streetLayers, STREET_IDS } from './street';
 import OfferFilters, { NO_FILTER, matchesFilter, projectMatches, type OfferFilter } from './OfferFilters';
 import { useProjects, ProjectCard } from './Projects';
 import { findDistricts } from '@/lib/districtName';
-import { streetHints, polygonArea, type ZoneKey } from '@/lib/zoning';
+import Measure, { EMPTY, paintShape, type Measured } from './Measure';
+import { streetHints, type ZoneKey } from '@/lib/zoning';
 import type { Map as MLMap, MapMouseEvent, Marker } from 'maplibre-gl';
 
 export type DistrictProps = {
@@ -216,11 +217,11 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const offRef = useRef(off); offRef.current = off;
   const offModeRef = useRef(false);
   const pickMarker = useRef<Marker | null>(null);
-  const [drawPts, setDrawPts] = useState<[number, number][]>([]);
   const [drawing, setDrawing] = useState(false);
   const drawingRef = useRef(false);
   useEffect(() => { drawingRef.current = drawing; }, [drawing]);
-  const [measured, setMeasured] = useState<number | null>(null);
+  const [measured, setMeasured] = useState<Measured | null>(null);
+  const baseBefore = useRef<Base | null>(null); // the plain map to return to after measuring on imagery
   const [trend, setTrend] = useState<{ yr: number; deals: number; median_ppsm: number }[] | null>(null);
 
   const params = useSearchParams();
@@ -327,9 +328,11 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
             { id: 'lbl', type: 'raster', source: 'lbl' },
             // invisible road names, used only to suggest a plot's zone from the street it faces
             { id: 'rdn', type: 'line', source: 'omt', 'source-layer': 'transportation_name', minzoom: 11, paint: { 'line-opacity': 0, 'line-width': 12 } },
-            { id: 'drawf', type: 'fill', source: 'draw', paint: { 'fill-color': '#D4AF61', 'fill-opacity': 0.25 } },
-            { id: 'drawl', type: 'line', source: 'draw', paint: { 'line-color': '#D4AF61', 'line-width': 2.5 } },
-            { id: 'drawp', type: 'circle', source: 'draw', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#FFFFFF', 'circle-stroke-color': '#D4AF61', 'circle-stroke-width': 2 } },
+            { id: 'drawf', type: 'fill', source: 'draw', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#D4AF61', 'fill-opacity': 0.25 } },
+            { id: 'drawc', type: 'line', source: 'draw', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': '#0B140F', 'line-width': 5.5, 'line-opacity': 0.55 } },
+            { id: 'drawl', type: 'line', source: 'draw', filter: ['all', ['!=', ['geometry-type'], 'Point'], ['!', ['has', 'r']]], paint: { 'line-color': '#F3D27A', 'line-width': 2.5 } },
+            { id: 'drawr', type: 'line', source: 'draw', filter: ['has', 'r'], paint: { 'line-color': '#FFFFFF', 'line-width': 2, 'line-dasharray': [2, 1.5] } },
+            { id: 'drawp', type: 'circle', source: 'draw', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': ['case', ['==', ['get', 'first'], 1], 8, 5.5], 'circle-color': '#FFFFFF', 'circle-stroke-color': '#D4AF61', 'circle-stroke-width': 2 } },
             { id: 'hl', type: 'line', source: 'd', paint: {
               'line-color': ['case', ['boolean', ['feature-state', 'sel'], false], LIME, '#FFFFFF'],
               'line-width': ['case', ['boolean', ['feature-state', 'sel'], false], 3.5, ['boolean', ['feature-state', 'hover'], false], 2.5, 0],
@@ -347,7 +350,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       map.on('click', 'fill', click); map.on('click', 'ext', click);
       // plot check / add offer: any spot on the map, inside a district polygon or not
       map.on('click', (e: MapMouseEvent) => {
-        if (drawingRef.current) { setDrawPts((pts) => [...pts, [e.lngLat.lng, e.lngLat.lat]]); return; }
+        if (drawingRef.current) return; // the measuring tool takes these clicks
         const t = toolRef.current; if (t === 'none') return;
         const f = map.queryRenderedFeatures(e.point, { layers: ['fill'] })[0];
         const did = f ? Number(f.id) : null;
@@ -359,7 +362,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           const r = Math.max(8, Math.min(60 / mpp, 40));
           const near = map.getLayer('rdn') ? map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers: ['rdn'] }) : [];
           const roads = [...new Set(near.map((x) => String((x.properties as Record<string, unknown>)['name:ar'] ?? (x.properties as Record<string, unknown>).name ?? '')).filter(Boolean))];
-          setMeasured(null); setDrawPts([]);
+          setMeasured(null);
           setPick({ ...at, did, district: p ? (ar ? p.ar : p.en) : null, med: p?.med ?? null, roads, hints: streetHints(roads) });
         }
         else if (t === 'locate') {
@@ -370,7 +373,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         setOffSel(null); setSel(null); setTool('none');
       });
       function onMove(e: MapMouseEvent & { features?: { id?: string | number; properties: unknown }[] }) {
-        const f = e.features?.[0]; if (!f) return;
+        const f = e.features?.[0]; if (!f || drawingRef.current) return;
         const id = Number(f.id);
         if (hoverId.current !== id) {
           if (hoverId.current != null) map.setFeatureState({ source: 'd', id: hoverId.current }, { hover: false });
@@ -495,9 +498,9 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     map.setPaintProperty('fill', 'fill-color', colorExpr as never);
     map.setPaintProperty('ext', 'fill-extrusion-color', colorExpr as never);
     // normal view: no colours and no borders; the fill stays invisible so districts remain clickable
-    map.setPaintProperty('fill', 'fill-opacity', clean ? 0 : opacity);
+    map.setPaintProperty('fill', 'fill-opacity', clean || drawing ? 0 : opacity); // plain imagery while measuring
     map.setLayoutProperty('fill', 'visibility', threeD && !clean ? 'none' : 'visible');
-    map.setLayoutProperty('ext', 'visibility', threeD && !clean ? 'visible' : 'none');
+    map.setLayoutProperty('ext', 'visibility', threeD && !clean && !drawing ? 'visible' : 'none');
     map.setLayoutProperty('line', 'visibility', clean && !showOffers ? 'none' : 'visible');
     map.setPaintProperty('line', 'line-opacity', clean ? 0.35 : 0.55);
     map.setLayoutProperty('hl', 'visibility', clean ? 'none' : 'visible');
@@ -514,7 +517,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     map.setFilter('bld', onSat ? ['>', ['coalesce', ['get', 'render_height'], 5], 6] : null);
     map.setLayoutProperty('bldu', 'visibility', bld && onSat ? 'visible' : 'none');
     if (map.getLayer('bld')) map.setLayoutProperty('bld', 'visibility', bld ? 'visible' : 'none');
-  }, [ready, colorExpr, opacity, threeD, base, bld, clean, showOffers]);
+  }, [ready, colorExpr, opacity, threeD, base, bld, clean, showOffers, drawing]);
 
   useEffect(() => {
     const map = mapRef.current; if (!map || !ready) return;
@@ -602,27 +605,25 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     pickMarker.current = new ml.Marker({ element: el, anchor: 'bottom' }).setLngLat([at.lng, at.lat]).addTo(map);
   }, [pick, draft, ready]);
 
-  // the outline being drawn to measure a plot
-  useEffect(() => {
-    const map = mapRef.current; if (!map || !ready) return;
-    const src = map.getSource('draw') as unknown as { setData: (d: unknown) => void } | undefined; if (!src) return;
-    const feats: unknown[] = drawPts.map((c) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: c } }));
-    if (drawPts.length >= 3) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...drawPts, drawPts[0]]] } });
-    else if (drawPts.length === 2) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: drawPts } });
-    src.setData({ type: 'FeatureCollection', features: feats });
-  }, [drawPts, ready]);
+  // measuring a plot: seen from straight above, on imagery. The finished shape stays on the map.
+  useEffect(() => { const map = mapRef.current; if (map && ready && !drawing) paintShape(map, measured ?? EMPTY); }, [measured, drawing, ready]);
   const startDraw = () => {
-    if (drawing) return;
-    setDrawPts([]); setMeasured(null); setDrawing(true);
-    const map = mapRef.current;
-    if (map && pick && map.getZoom() < 17) map.easeTo({ center: [pick.lng, pick.lat], zoom: 18, pitch: 0, duration: 900 });
-    if (map) map.getCanvas().style.cursor = 'crosshair';
+    const map = mapRef.current; if (drawing || !map) return;
+    if (base === 'light') { baseBefore.current = base; setBase('satl'); }
+    setOrbit(false); setTip(null); setDrawing(true);
+    const near = map.getZoom() < 17;
+    map.easeTo({ ...(pick && near ? { center: [pick.lng, pick.lat] as [number, number], zoom: 18 } : {}), pitch: 0, duration: 900 });
   };
-  const finishDraw = () => {
-    setDrawing(false); if (mapRef.current) mapRef.current.getCanvas().style.cursor = '';
-    if (drawPts.length >= 3) setMeasured(polygonArea(drawPts));
+  const endDraw = (m?: Measured) => {
+    if (m) {
+      setMeasured(m);
+      // move the shape out from under the card that comes back
+      const map = mapRef.current, xs = m.pts.map((p) => p[0]), ys = m.pts.map((p) => p[1]);
+      if (map && !mobile && xs.length > 1) map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: { left: 430, right: 60, top: 170, bottom: 60 }, maxZoom: map.getZoom(), duration: 600 });
+    }
+    if (baseBefore.current) { setBase(baseBefore.current); baseBefore.current = null; }
+    setDrawing(false);
   };
-  const cancelDraw = () => { setDrawing(false); setDrawPts([]); if (mapRef.current) mapRef.current.getCanvas().style.cursor = ''; };
 
   // offers for sale: one point per ad, clustered. Bayut and hand-placed offers carry their own point;
   // Aqar ads only name a district, so they sit on the district point and open as a district list.
@@ -780,7 +781,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const showCard = !!(s && cpos && !mobile && !sheet);
 
   return (
-    <div className={`mapstage glass${base === 'light' ? ' onlight' : ''}${sheet ? ' open' : ''}${clean ? ' clean' : ''}${wid ? ' wid' : ''}${mode === 'offers' ? ' offmode' : ''}${tool !== 'none' || drawing ? ' tooling' : ''}`}>
+    <div className={`mapstage glass${base === 'light' ? ' onlight' : ''}${sheet ? ' open' : ''}${clean ? ' clean' : ''}${wid ? ' wid' : ''}${mode === 'offers' ? ' offmode' : ''}${tool !== 'none' || drawing ? ' tooling' : ''}${drawing ? ' measuring' : ''}`}>
       <div ref={box} className="mapbox" dir="ltr" />
       <div className="mvignette" aria-hidden="true" />
 
@@ -932,19 +933,12 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           <button onClick={() => { locRef.current = null; setTool('none'); }}>{ar ? 'إلغاء' : 'Cancel'}</button>
         </div>
       )}
-      {drawing && (
-        <div className="mhint draw" role="status">
-          <span>{ar ? `اضغط على أركان القطعة (${drawPts.length} نقاط)` : `Tap the plot's corners (${drawPts.length} points)`}</span>
-          {drawPts.length > 0 && <button onClick={() => setDrawPts((p) => p.slice(0, -1))}>{ar ? 'تراجع' : 'Undo'}</button>}
-          <button className="go" disabled={drawPts.length < 3} onClick={finishDraw}>{ar ? 'إنهاء وقياس' : 'Finish'}</button>
-          <button onClick={cancelDraw}>{ar ? 'إلغاء' : 'Cancel'}</button>
-        </div>
-      )}
+      {drawing && mapRef.current && libRef.current && <Measure map={mapRef.current} lib={libRef.current} ar={ar} init={measured ?? EMPTY} onDone={endDraw} onClose={() => endDraw()} />}
       {pick && !draft && (
         <div className={drawing ? 'pwrap hide' : 'pwrap'}>
-        <PlotPanel key={`${pick.lng},${pick.lat}`} pick={pick} ar={ar} onClose={() => { setPick(null); cancelDraw(); setMeasured(null); }}
-          measured={measured} drawing={drawing} onDraw={startDraw}
-          onOffer={(z) => { setDraft({ lng: pick.lng, lat: pick.lat, did: pick.did, init: z }); setPick(null); }}
+        <PlotPanel key={`${pick.lng},${pick.lat}`} pick={pick} ar={ar} onClose={() => { setPick(null); endDraw(); setMeasured(null); }}
+          measured={measured} onDraw={startDraw}
+          onOffer={(z) => { setDraft({ lng: pick.lng, lat: pick.lat, did: pick.did, init: z }); setPick(null); setMeasured(null); }}
           init={offer ? { zone: (offer.zone ?? undefined) as ZoneKey | undefined, area: areaDoubt(offer) ? null : offer.area_m2, streetW: offer.street_w } : undefined} />
         </div>
       )}

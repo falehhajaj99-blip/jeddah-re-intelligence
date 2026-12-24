@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ZONES, plotRules, type ZoneKey, type StreetHint } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
+import { fmt, type Measured } from './Measure';
 
 export type PlotPick = { lng: number; lat: number; district: string | null; med: number | null; hints?: StreetHint[]; roads?: string[] };
 
@@ -10,10 +11,10 @@ const DOC_EN = 'Jeddah Local Plan Building Regulations, Jeddah Municipality, 144
 
 /** Plot check: the person picks the zone code (from the Local Plan Atlas) and enters area and street width;
  *  the panel shows what the general rules allow, each line with its article. */
-export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, drawing, onDraw }: {
+export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, onDraw }: {
   pick: PlotPick; ar: boolean; onClose: () => void; onOffer?: (z: { zone: ZoneKey; area: number | null; streetW: number | null }) => void;
   init?: { zone?: ZoneKey; area?: number | null; streetW?: number | null };
-  measured?: number | null; drawing?: boolean; onDraw?: () => void;
+  measured?: Measured | null; onDraw?: () => void;
 }) {
   const T = (a: string, e: string) => (ar ? a : e);
   const L = (x: { ar: string; en: string }) => (ar ? x.ar : x.en);
@@ -21,7 +22,7 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
   const [zone, setZone] = useState<ZoneKey>(init?.zone ?? hint?.zone ?? 'sa');
   const [area, setArea] = useState(init?.area ? String(init.area) : '');
   const [sw, setSw] = useState(init?.streetW ? String(init.streetW) : '');
-  useEffect(() => { if (measured && measured > 0) setArea(String(Math.round(measured))); }, [measured]);
+  useEffect(() => { if (measured?.area) setArea(String(Math.round(measured.area))); }, [measured]);
   const [copied, setCopied] = useState(false);
   const a = Number(area.replace(/[,،\s]/g, '')); const w = Number(sw.replace(/[,،\s]/g, ''));
   const r = useMemo(() => (a > 0 ? plotRules(zone, a, w > 0 ? w : null) : null), [zone, a, w]);
@@ -64,11 +65,19 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
       </div>
 
       {onDraw && (
-        <button type="button" className={`btn ghost pdraw${drawing ? ' on' : ''}`} onClick={onDraw}>
-          {drawing ? T('ارسم الحدود: اضغط على أركان القطعة… ثم «إنهاء» في الأسفل', 'Drawing: tap the plot\u2019s corners… then Finish below') : T('قِس المساحة برسم حدود القطعة على صورة القمر الصناعي', 'Measure the area by drawing the plot outline on the satellite image')}
+        <button type="button" className="btn ghost pdraw" onClick={onDraw}>
+          {measured ? T('عدّل القياس أو قِس من جديد', 'Edit the measurement or measure again') : T('قِس الأرض على صورة القمر الصناعي', 'Measure the plot on the satellite image')}
         </button>
       )}
-      {measured ? <p className="note pz">{T(`المساحة مقاسة من الرسم: ${n0(Math.round(measured))} م² (تقريبية، والمساحة الرسمية في الصك أو الكروكي).`, `Area measured from the drawing: ${n0(Math.round(measured))} m² (approximate; the official area is on the deed or survey sketch).`)}</p> : null}
+      {measured && (
+        <div className="phint">
+          {measured.area != null && <span className="mres"><b>{T('المساحة المقاسة', 'Measured area')}</b> <bdi dir="ltr">{fmt(measured.area)}</bdi> {T('م²', 'm²')}</span>}
+          <span className="mres"><b>{measured.kind === 'area' ? T('المحيط', 'Perimeter') : T('الطول', 'Length')}</b> <bdi dir="ltr">{fmt(measured.length)}</bdi> {T('م', 'm')}</span>
+          {measured.sides.length > 1 && <span className="mres"><b>{T('الأضلاع', 'Sides')}</b> <bdi dir="ltr">{measured.sides.map(fmt).join(' · ')}</bdi> {T('م', 'm')}</span>}
+          {measured.kind === 'line' && measured.sides.length === 1 && <button type="button" onClick={() => setSw(String(Math.round(measured.length * 10) / 10))}>{T('استخدمه عرضاً للشارع', 'Use it as the street width')}</button>}
+          <span>{T('تقديري من صورة القمر الصناعي. المساحة الرسمية في الصك أو الكروكي.', 'An estimate from the satellite image. The official area is on the deed or survey sketch.')}</span>
+        </div>
+      )}
       {!r ? <p className="note">{T('أدخل مساحة الأرض لعرض النظام.', 'Enter the plot area to see the rules.')}</p> : (
         <>
           {r.floors != null && (
