@@ -2,6 +2,8 @@
 import { useRouter } from 'next/navigation';
 import Icon from './Icon';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { looksLikePlace } from '@/lib/place';
+import PlaceSearch from './PlaceSearch';
 
 type Item = { label: string; hint: string; href: string; kw: string };
 
@@ -35,7 +37,7 @@ export default function CommandPalette({ pages, districts, ar }: { pages: { href
     }),
   ], [pages, districts, ar]);
   const s = qs.trim().toLowerCase();
-  const res = (s ? all.filter((x) => x.kw.includes(s) || x.label.toLowerCase().includes(s)) : all.slice(0, pages.length)).slice(0, 12);
+  const res = looksLikePlace(qs) ? [{ label: ar ? 'اعرض هذا الموقع على الخريطة' : 'Show this location on the map', hint: ar ? 'الخريطة' : 'Map', href: `/map?place=${encodeURIComponent(qs.trim())}`, kw: '' }] : (s ? all.filter((x) => x.kw.includes(s) || x.label.toLowerCase().includes(s)) : all.slice(0, pages.length)).slice(0, 12);
   const go = (x?: Item) => { if (!x) return; setOpen(false); router.push(x.href); };
 
   return (
@@ -59,6 +61,7 @@ export default function CommandPalette({ pages, districts, ar }: { pages: { href
               ))}
               {!res.length && <li className="note" style={{ padding: 12 }}>{ar ? 'لا نتائج.' : 'No results.'}</li>}
             </ul>
+            <div className="cmdps"><PlaceSearch ar={ar} suggest={false} onPlace={(p) => { setOpen(false); router.push(`/map?place=${p.lat},${p.lng}`); }} /></div>
             <div className="note cmdfoot">{ar ? '↑↓ للتنقل · Enter للفتح · Esc للإغلاق' : '↑↓ to move · Enter to open · Esc to close'}</div>
           </div>
         </div>

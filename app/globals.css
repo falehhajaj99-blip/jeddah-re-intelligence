@@ -880,3 +880,27 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 .mpan .btn:disabled{opacity:.4;cursor:default}
 .phint .mres{font-size:13px;color:var(--gt)}
 @media (max-width:700px){.mpan{top:auto;bottom:8px;width:auto;max-height:46%;padding:12px 14px;gap:8px}.mpan .note.pz{display:none}}
+/* ---- search by Google Maps or National Address ---- */
+.ps{display:flex;flex-direction:column;gap:8px;min-width:0}
+.pstabs{display:flex;flex-wrap:wrap;gap:6px}
+.pstabs button{border:0;border-radius:999px;height:36px;padding:0 14px;font:inherit;font-size:13px;font-weight:500;background:var(--fill);color:var(--ink);cursor:pointer}
+.pstabs button[aria-expanded=true]{background:var(--teal);color:#fff}
+.pspanel{display:flex;flex-direction:column;gap:8px;background:var(--card);border-radius:14px;padding:12px}
+.fbar .pspanel{background:var(--bg)}
+.pspanel form{display:flex;gap:8px}.pspanel form input{flex:1;min-width:0;min-height:44px;font-size:16px;border-bottom:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.pspanel .btn{flex:none}.pspanel .btn:disabled{opacity:.5;cursor:default}
+.pspanel p{margin:0}
+.psmany{list-style:none;margin:0;padding:0;max-height:220px;overflow:auto}
+.psmany button{width:100%;border:0;background:none;font:inherit;font-size:14px;text-align:start;padding:10px;border-radius:8px;cursor:pointer;color:var(--ink)}
+.psmany button:hover{background:var(--teal-l)}
+.mapstage .pstabs button{background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.08);height:38px}
+.mapstage .pstabs button[aria-expanded=true]{background:var(--teal)}
+.mapstage .pspanel,.psfound{box-shadow:0 4px 18px rgba(0,0,0,.09)}
+.mapstage .ps{max-width:560px}
+.psfound{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#fff;color:var(--ink);border-radius:14px;padding:10px 12px;font-size:14px;max-width:560px}
+.psfound>span{flex:1 1 180px;min-width:0}.psfound small{display:block;color:var(--muted);font-size:12.5px}
+.psfound .btn{min-height:38px;padding:6px 14px}
+.ppin.found i{background:#D93025}
+.measuring .psfound{display:none}
+.near{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px}.near select{width:auto!important}
+.cmdps{padding:10px 14px;border-top:1px solid var(--line)}.cmdps .pspanel{padding:0}

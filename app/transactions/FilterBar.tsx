@@ -2,6 +2,8 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { PROPERTY_TYPES } from '@/lib/db';
+import PlaceSearch, { findPlace, placeMessage, type Found } from '@/components/PlaceSearch';
+import { looksLikePlace } from '@/lib/place';
 
 type D = { id: number; name_ar: string; name_en: string | null };
 type F = Record<string, string>;
@@ -48,6 +50,19 @@ export default function FilterBar({ districts, init, ar, dataEnd, defaultFrom }:
 
   const set = (k: string, v: string) => setF((o) => ({ ...o, [k]: v }));
   const addD = (id: number) => { set('district', [...sel, String(id)].join(',')); setQtext(''); setHi(0); };
+  // deeds carry no position, only a district: a searched spot selects the district it lies in
+  const [placeMsg, setPlaceMsg] = useState<string | null>(null);
+  const onPlace = (p: Found) => {
+    const d = p.district && byId.get(String(p.district.id));
+    if (!d) { setPlaceMsg(T('الموقع خارج حدود الأحياء المتوفرة لدينا. اختر الحي بالاسم.', 'This spot is outside the district boundaries we have. Pick the district by name.')); return; }
+    if (!sel.includes(String(d.id))) addD(d.id); else setQtext('');
+    setPlaceMsg(T(`الموقع في ${name(d)}. الصفقات المسجلة لا تحمل موقع القطعة، فالنتائج لكل الحي.`, `The spot is in ${name(d)}. Recorded deals carry no plot position, so results cover the whole district.`));
+  };
+  const goPlace = async () => {
+    const text = qtext; setPlaceMsg(T('جارٍ البحث عن الموقع…', 'Finding the location…'));
+    const r = await findPlace(text, 'auto', ar);
+    if ('error' in r) setPlaceMsg(placeMessage(r.error, ar)); else onPlace(r.places[0]);
+  };
   const rmD = (id: string) => set('district', sel.filter((x) => x !== id).join(','));
   const classes = (f.cls ?? '').split(',').filter(Boolean);
   const togC = (c: string) => set('cls', classes.includes(c) ? classes.filter((x) => x !== c).join(',') : [...classes, c].join(','));
@@ -87,7 +102,7 @@ export default function FilterBar({ districts, init, ar, dataEnd, defaultFrom }:
               onKeyDown={(e) => {
                 if (e.key === 'ArrowDown') { e.preventDefault(); setHi((v) => Math.min(matches.length - 1, v + 1)); }
                 else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((v) => Math.max(0, v - 1)); }
-                else if (e.key === 'Enter') { e.preventDefault(); if (matches[hi]) addD(matches[hi].id); }
+                else if (e.key === 'Enter') { e.preventDefault(); if (looksLikePlace(qtext)) goPlace(); else if (matches[hi]) addD(matches[hi].id); }
                 else if (e.key === 'Backspace' && !qtext && sel.length) rmD(sel[sel.length - 1]);
               }} />
             {open && matches.length > 0 && (
@@ -99,8 +114,11 @@ export default function FilterBar({ districts, init, ar, dataEnd, defaultFrom }:
                 ))}
               </ul>
             )}
-            {open && qtext && matches.length === 0 && <div className="suggest nores">{T('لا يوجد حي بهذا الاسم', 'No district by that name')}</div>}
+            {open && looksLikePlace(qtext) && <ul className="suggest"><li><button type="button" onMouseDown={(e) => { e.preventDefault(); goPlace(); }}><span>{T('ابحث في حي هذا الموقع', 'Search the district of this location')}</span></button></li></ul>}
+            {open && qtext && matches.length === 0 && !looksLikePlace(qtext) && <div className="suggest nores">{T('لا يوجد حي بهذا الاسم', 'No district by that name')}</div>}
           </div>
+          <PlaceSearch ar={ar} onPlace={onPlace} suggest={false} />
+          {placeMsg && <p className="note" role="status" style={{ margin: 0 }}>{placeMsg}</p>}
         </div>
 
         <div className="ffield">
