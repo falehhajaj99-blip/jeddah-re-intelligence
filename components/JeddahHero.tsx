@@ -5,11 +5,13 @@ import { useEffect, useRef } from 'react';
 
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 
-// Cover banner: a live, slowly orbiting 3D satellite view of central Jeddah and the Corniche.
+// Cover banner: a live 3D satellite view of central Jeddah and the Corniche. It turns slowly for the first seconds,
+// then rests, and only while it is on screen: an endless orbit kept the graphics chip busy on every visit.
+const TURN_MS = 20000, FRAME_MS = 33;
 export default function JeddahHero({ ar, eyebrow, title, sub, stats, note }: { ar: boolean; eyebrow: string; title: string; sub: string; stats: { l: string; v: string }[]; note?: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    let map: import('maplibre-gl').Map | null = null; let dead = false; let raf = 0;
+    let map: import('maplibre-gl').Map | null = null; let dead = false; let raf = 0; let io: IntersectionObserver | null = null;
     (async () => {
       const ml = await import('maplibre-gl');
       if (dead || !box.current) return;
@@ -17,7 +19,7 @@ export default function JeddahHero({ ar, eyebrow, title, sub, stats, note }: { a
       const mobile = window.matchMedia('(max-width: 700px)').matches;
       map = new ml.Map({
         container: box.current, center: [39.155, 21.535], zoom: mobile ? 11.2 : 12, pitch: 55, bearing: -25,
-        interactive: false, attributionControl: false, fadeDuration: 400,
+        interactive: false, pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5), attributionControl: false, fadeDuration: 400,
         style: { version: 8, sources: {
           sat: { type: 'raster', tiles: [`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' },
           roads: { type: 'raster', tiles: [`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19 },
@@ -28,11 +30,20 @@ export default function JeddahHero({ ar, eyebrow, title, sub, stats, note }: { a
         ] },
       });
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      let last = performance.now();
-      const spin = (t: number) => { if (!map) return; const dt = t - last; last = t; map.setBearing(map.getBearing() + dt * 0.0025); raf = requestAnimationFrame(spin); };
+      let seen = true, last = 0, turned = 0;
+      io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; }); io.observe(box.current);
+      const spin = (t: number) => {
+        if (!map || turned >= TURN_MS) return;
+        raf = requestAnimationFrame(spin);
+        if (!seen) { last = 0; return; }
+        if (!last) { last = t; return; }
+        const dt = t - last; if (dt < FRAME_MS) return;
+        last = t; const step = Math.min(dt, 100); turned += step;
+        map.setBearing(map.getBearing() + step * 0.0025 * Math.min(1, (TURN_MS - turned) / 3000)); // eases to a stop
+      };
       map.once('load', () => { raf = requestAnimationFrame(spin); });
     })();
-    return () => { dead = true; cancelAnimationFrame(raf); map?.remove(); };
+    return () => { dead = true; cancelAnimationFrame(raf); io?.disconnect(); map?.remove(); };
   }, []);
   return (
     <section className="hero">

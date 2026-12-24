@@ -186,8 +186,11 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const [wid, setWid] = useState(false);
   const [deals, setDeals] = useState<{ ref: string; deal_date: string; property_class: string; area_m2: number; price_sar: number; price_per_m2: number | null; is_valid_for_pricing: boolean }[] | null>(null);
   const [sel, setSel] = useState<number | null>(null);
-  const [tip, setTip] = useState<{ x: number; y: number; p: DistrictProps } | null>(null);
-  const [cpos, setCpos] = useState<{ x: number; y: number } | null>(null);
+  const [tip, setTip] = useState<DistrictProps | null>(null);
+  const [cpos, setCpos] = useState(false);
+  // the hover label and the floating card follow the mouse and the camera without rendering the whole page again
+  const tipEl = useRef<HTMLDivElement>(null), tipAt = useRef({ x: 0, y: 0 });
+  const cardEl = useRef<HTMLDivElement>(null), cardAt = useRef({ x: 0, y: 0 });
   const [query, setQuery] = useState('');
   const [sheet, setSheet] = useState(false);
   const [layers, setLayers] = useState(false);
@@ -374,7 +377,10 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           hoverId.current = id; map.setFeatureState({ source: 'd', id }, { hover: true });
         }
         map.getCanvas().style.cursor = 'pointer';
-        const p = byId.get(id)?.properties; if (p) setTip({ x: e.point.x, y: e.point.y, p });
+        const p = byId.get(id)?.properties; if (!p) return;
+        tipAt.current = { x: e.point.x + 14, y: e.point.y + 14 };
+        if (tipEl.current) { tipEl.current.style.left = `${tipAt.current.x}px`; tipEl.current.style.top = `${tipAt.current.y}px`; }
+        setTip(p);
       }
       // any manual camera move stops the guided tour
       const stop = () => setOrbit(false);
@@ -580,10 +586,10 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
 
   // floating card follows its pin as the camera moves
   useEffect(() => {
-    const map = mapRef.current; if (!map || !ready || sel == null || mobile) { setCpos(null); return; }
-    const p = byId.get(sel)?.properties; if (p?.cx == null || p.cy == null) { setCpos(null); return; }
-    const upd = () => { const pt = map.project([p.cx!, p.cy!]); setCpos({ x: pt.x, y: pt.y }); };
-    upd(); map.on('move', upd);
+    const map = mapRef.current; if (!map || !ready || sel == null || mobile) { setCpos(false); return; }
+    const p = byId.get(sel)?.properties; if (p?.cx == null || p.cy == null) { setCpos(false); return; }
+    const upd = () => { const pt = map.project([p.cx!, p.cy!]); cardAt.current = { x: pt.x, y: pt.y }; if (cardEl.current) { cardEl.current.style.left = `${pt.x}px`; cardEl.current.style.top = `${pt.y}px`; } };
+    upd(); setCpos(true); map.on('move', upd);
     return () => { map.off('move', upd); };
   }, [sel, ready, mobile, byId]);
 
@@ -910,10 +916,10 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       </div>
 
       {tip && !mobile && !showCard && (
-        <div className="maptip" style={{ left: tip.x + 14, top: tip.y + 14 }}>
-          <b>{name(tip.p)}</b>
-          <span>{cur.l}: <span className="num">{cur.fmt(tip.p)}</span></span>
-          <span className="muted">{ar ? `صفقات ${P}` : `Deals, ${P}`}: {n0(tip.p.deals)}</span>
+        <div className="maptip" ref={tipEl} style={{ left: tipAt.current.x, top: tipAt.current.y }}>
+          <b>{name(tip)}</b>
+          <span>{cur.l}: <span className="num">{cur.fmt(tip)}</span></span>
+          <span className="muted">{ar ? `صفقات ${P}` : `Deals, ${P}`}: {n0(tip.deals)}</span>
         </div>
       )}
       {!ready && <div className="maploading"><span className="spin" />{ar ? 'جارٍ تحميل صور الأقمار الصناعية…' : 'Loading satellite imagery…'}</div>}
@@ -985,7 +991,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
 
       {/* floating glass card above the selected pin (desktop) */}
       {showCard && s && (
-        <div className="fcard" style={{ left: cpos!.x, top: cpos!.y }} role="dialog" aria-label={name(s)}>
+        <div className="fcard" ref={cardEl} style={{ left: cardAt.current.x, top: cardAt.current.y }} role="dialog" aria-label={name(s)}>
           <button className="x" onClick={close} aria-label={ar ? 'إغلاق' : 'Close'}>×</button>
           <div className="fchip"><i />{ar ? 'صفقات وزارة العدل المسجلة' : 'Registered MoJ deeds'}</div>
           <h3>{name(s)}</h3>

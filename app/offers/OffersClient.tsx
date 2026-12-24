@@ -90,7 +90,8 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
       sa: (o) => ppm(o) ?? Infinity, aa: (o) => (areaDoubt(o) ? Infinity : -(o.area_m2 ?? -Infinity)),
       vs: (o) => { const m = o.district_id ? byId.get(o.district_id)?.med ?? mapMed(o) : mapMed(o); const p = ppm(o); return p && m ? p / m : Infinity; },
     };
-    return { rows: [...out].sort((a, b) => key[f.sort](a) - key[f.sort](b)), inDistrict: dq ? here.length : 0 };
+    const k = key[f.sort]; // one key per ad, not one per comparison
+    return { rows: out.map((o) => ({ o, v: k(o) })).sort((a, b) => (a.v < b.v ? -1 : a.v > b.v ? 1 : 0)).map((x) => x.o), inDistrict: dq ? here.length : 0 };
   }, [off.offers, df, byId, districts, hits, titles]);
 
   const total = off.offers.length;
