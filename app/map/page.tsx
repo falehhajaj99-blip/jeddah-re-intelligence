@@ -30,7 +30,7 @@ export default async function MapPage() {
   // market mix: deal value by property class over the current 4-quarter period
   const mix = mixRaw ?? [];
   return (
-    <div className="mappage" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div className="mappage" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <header>
         <div className="eyebrow">{ar ? 'الخريطة' : 'Jeddah map'}</div>
         <h1>{ar ? 'خريطة الصفقات والعروض في جدة' : 'Jeddah deals and offers map'}</h1>
