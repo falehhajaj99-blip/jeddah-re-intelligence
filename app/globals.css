@@ -781,6 +781,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 .report .ofacts,.report .orules,.report .pgrid span{background:#fff;border:0;border-radius:14px;padding:14px}.report .t thead th{position:static;background:none}
 @media (min-width:1200px){.mapstage:not(.open):not(.wid) .mrow{flex-wrap:nowrap}.mapstage:not(.open):not(.wid) .msearch{min-width:0}}
 @media (max-width:899px){.mpanel{animation:none!important}}
+.sidebody{scrollbar-width:none}.sidebody::-webkit-scrollbar{display:none}
+@media (min-width:900px) and (max-height:1000px){.side{padding-block:16px;gap:12px}.sidebody{gap:8px}.navg a{min-height:38px;padding:6px 12px}.navg h2{margin:2px 8px}.sidefoot{padding-top:8px}.langbtn{margin-top:6px;padding:9px}}
 .fig{border:0;background:var(--bg);border-radius:14px}
 .fbar>.more:last-child{margin-bottom:-10px}
 .t.ctab td:nth-child(2),.t td:nth-child(2){min-width:64px}
