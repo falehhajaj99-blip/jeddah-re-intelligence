@@ -82,7 +82,7 @@ export default function PlaceSearch({ ar, onPlace, suggest = true }: {
   const run = useRef(0);
   const clear = () => { run.current++; setBusy(false); setErr(null); setMany([]); };
   const open = (s: Src) => { clear(); setText(''); setSrc((o) => (o === s ? null : s)); };
-  const take = (p: Place) => { setMany([]); onPlace(p); };
+  const take = (p: Place) => { setMany([]); setSrc(null); onPlace(p); }; // the panel closes so the result is in view
   const go = async (e: React.FormEvent) => {
     e.preventDefault(); e.stopPropagation(); if (!text.trim() || !src) return;
     clear(); const me = run.current; setBusy(true);

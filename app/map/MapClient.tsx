@@ -624,7 +624,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     const map = mapRef.current, ml = libRef.current; if (!map || !ml || !ready || !found) return;
     const el = document.createElement('div'); el.className = 'ppin found'; el.innerHTML = '<i></i>';
     foundMarker.current = new ml.Marker({ element: el, anchor: 'bottom' }).setLngLat([found.lng, found.lat]).addTo(map);
-    setOrbit(false); map.flyTo({ center: [found.lng, found.lat], zoom: 17, duration: 1400 });
+    setOrbit(false); map.flyTo({ center: [found.lng, found.lat], zoom: 17, offset: [0, 110], duration: 1400 });
     return () => { foundMarker.current?.remove(); foundMarker.current = null; };
   }, [found, ready]);
   const showPlace = (p: Found) => { setFoundMsg(null); setSel(null); setOffSel(null); setProjSel(null); setDistOff(null); setPick(null); setFound(p); };
