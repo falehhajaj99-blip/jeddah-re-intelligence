@@ -50,10 +50,11 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
   }, [tq]);
   const df = useDeferredValue(f); // typing stays instant while the list catches up
   const titles = useMemo(() => new Map(off.offers.map((o) => { const d = o.district_id ? byId.get(o.district_id) : null; return [o.id, fold(`${o.title} ${o.contact ?? ''} ${d ? `${d.ar} ${d.en}` : ''}`)]; })), [off.offers, byId]);
-  // ?district=<id> from the map's district offer count
+  // ?district=<id> from the map's district offer count; the analyst page also sends the type and the area range
   useEffect(() => {
-    const id = Number(new URLSearchParams(window.location.search).get('district'));
-    const d = id ? byId.get(id) : null; if (d) setF((o) => ({ ...o, district: ar ? d.ar : d.en }));
+    const u = new URLSearchParams(window.location.search), id = Number(u.get('district')), d = id ? byId.get(id) : null;
+    const type = PTYPES.find((x) => x.k === u.get('ptype'))?.k, area = (k: string) => (/^\d+$/.test(u.get(k) ?? '') ? u.get(k)! : '');
+    if (d || type) setF((o) => ({ ...o, district: d ? (ar ? d.ar : d.en) : o.district, ptype: type ?? o.ptype, amin: area('amin') || o.amin, amax: area('amax') || o.amax }));
   }, [byId, ar]);
   const reset = () => setF({ text: '', kind: '', status: 'open', ptype: '', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
 

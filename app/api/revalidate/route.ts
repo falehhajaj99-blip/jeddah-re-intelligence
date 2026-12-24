@@ -1,7 +1,7 @@
 import { revalidateTag } from 'next/cache';
 import { after } from 'next/server';
 
-const PAGES = ['/api/offers', '/', '/map', '/offers', '/transactions', '/opportunities', '/feasibility', '/analyst', '/research', '/data'];
+const PAGES = ['/api/offers', '/', '/map', '/offers', '/transactions', '/opportunities', '/feasibility', '/analyst', '/analyst?q=offers', '/research', '/data'];
 export const maxDuration = 60;
 
 // Called by the database right after the nightly data refresh, so every page shows the new data together.

@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import { bandOf, commercialLand, gapOf, offerBands } from './bands';
+
+const o = (x: object) => ({ ptype: 'land', title: 'أرض للبيع', notes: null, land_use: null, kind: 'sale', status: 'open', price_sar: 600000, area_m2: 600, district_id: 1, ...x });
+assert.equal(bandOf(o({})), 'land');
+assert.equal(bandOf(o({ area_bad: true })), null);
+assert.equal(bandOf(o({ area_m2: 250 })), null);
+assert.equal(bandOf(o({ area_m2: 1200 })), 'land');
+assert.equal(bandOf(o({ ptype: 'apartment', area_m2: 200 })), 'apartment');
+assert.equal(bandOf(o({ ptype: 'villa', area_m2: 400 })), null);
+assert.equal(bandOf(o({ status: 'closed' })), null);
+assert.equal(bandOf(o({ price_sar: null })), null);
+assert.equal(commercialLand(o({ land_use: 'تجاري' })), true);
+assert.equal(commercialLand(o({ title: 'أرض تجارية للبيع في السلامة، جدة' })), true);
+assert.equal(commercialLand(o({ notes: 'لبيع ارض تجارية بحي السلامة' })), true);
+assert.equal(commercialLand(o({ notes: 'الارض خلفية ارض تجارية' })), false);
+assert.equal(commercialLand(o({ notes: 'ظهير ارض تجارية على شارع' })), false);
+assert.equal(commercialLand(o({ notes: 'للبيع ارض على شارع تجاري' })), false);
+const b = offerBands([o({}), o({ price_sar: 1200000 }), o({ price_sar: 1800000, district_id: null, map_district_id: 2 }), o({ district_id: null, price_sar: 2400000 })]);
+assert.deepEqual(b.find((x) => x.district_id === 1), { district_id: 1, band: 'land', n: 2, p25: 1250, med: 1500, p75: 1750, area: 600 });
+assert.equal(b.find((x) => x.district_id === 2)?.med, 3000);
+assert.equal(b.find((x) => x.district_id === null)?.n, 4);
+assert.equal(gapOf({ n: 10, med: 1000 }, { n: 10, med: 1100 })?.toFixed(2), '0.10');
+assert.equal(gapOf({ n: 9, med: 1000 }, { n: 50, med: 1100 }), null);
+console.log('bands: ok');

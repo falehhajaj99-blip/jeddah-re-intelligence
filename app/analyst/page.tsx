@@ -2,17 +2,20 @@ import Link from 'next/link';
 import { allDistricts, dataStatus, districtScores, q, type DistrictScore } from '@/lib/db';
 import { getLang } from '@/lib/i18n';
 import { n0, pct, period } from '@/lib/format';
+import { DealsVsOffers, TwoDistricts } from './Compare';
 
 export const revalidate = 3600;
 type YearRow = { yr: number; quarters: number; deals: number; value_sar: number; median_ppsm: number };
 
 export default async function Analyst({ searchParams }: { searchParams: Promise<{ q?: string; a?: string; b?: string; c?: string }> }) {
   const ar = (await getLang()) === 'ar'; const sp = await searchParams;
-  const [scores, districts, ds] = await Promise.all([districtScores(), allDistricts(), dataStatus()]);
+  const [scores, everyDistrict, ds] = await Promise.all([districtScores(), allDistricts(), dataStatus()]);
+  const districts = everyDistrict.filter((d) => d.name_ar !== 'أخرى'); // the Ministry's catch-all is not a place
   const P = period(ds.cur_from, ds.cur_to, ar), PP = period(ds.prev_from, ds.prev_to, ar);
   const name = (d: { name_ar: string; name_en: string | null }) => (ar ? d.name_ar : d.name_en ?? d.name_ar);
   const byId = new Map(scores.map((s) => [s.id, s]));
-  const mode = sp.q === 'rising' || sp.q === 'district' ? sp.q : 'compare';
+  const mode = (['offers', 'two', 'rising', 'district'] as const).find((m) => m === sp.q) ?? 'compare';
+  const at = (v: string | undefined, dflt: string) => districts.find((d) => String(d.id) === v) ?? districts.find((d) => d.name_en === dflt) ?? districts[0];
   const pick = (v: string | undefined, dflt: string) => scores.find((s) => String(s.id) === v) ?? scores.find((s) => s.name_en === dflt);
   const chosen = [pick(sp.a, 'Al Rawdah'), pick(sp.b, 'Al Zahra'), pick(sp.c, 'Al Salamah')].filter(Boolean) as DistrictScore[];
   const one = mode === 'district' ? (districts.find((d) => String(d.id) === sp.a) ?? districts.find((d) => d.name_en === 'Al Yaqout')) : undefined;
@@ -30,10 +33,15 @@ export default async function Analyst({ searchParams }: { searchParams: Promise<
       <header><div className="eyebrow">{T('اسأل المحلل', 'AI investment analyst')}</div><h1>{T('اسأل عن السوق، واحصل على إجابة موثّقة بمصادرها', 'Ask the market, get answers with sources')}</h1>
         <p className="sub">{T('كل إجابة هنا ناتجة عن استعلام مباشر لقاعدة البيانات. الأسئلة الحرة بالذكاء الاصطناعي تُفعَّل عند ربط مفتاح نموذج اللغة.', 'Every answer here comes from a live database query. Free-text questions switch on when a language-model API key is connected.')}</p></header>
       <div className="seg" role="group">
+        <Link href="/analyst?q=offers" aria-current={mode === 'offers'}>{T('الصفقات مقابل العروض', 'Deals against offers')}</Link>
+        <Link href="/analyst?q=two" aria-current={mode === 'two'}>{T('قارن بين حيين', 'Compare two districts')}</Link>
         <Link href="/analyst?q=compare" aria-current={mode === 'compare'}>{T('قارن بين ثلاثة أحياء', 'Compare three districts')}</Link>
         <Link href="/analyst?q=rising" aria-current={mode === 'rising'}>{T('أين يرتفع النشاط؟', 'Where is activity rising?')}</Link>
         <Link href="/analyst?q=district" aria-current={mode === 'district'}>{T('تاريخ حي', 'District history')}</Link>
       </div>
+
+      {mode === 'offers' && <DealsVsOffers ar={ar} ds={ds} districts={districts} id={districts.find((d) => String(d.id) === sp.a)?.id ?? null} />}
+      {mode === 'two' && <TwoDistricts ar={ar} ds={ds} districts={districts} a={at(sp.a, 'Al Rawdah')} b={at(sp.b, 'Al Salamah')} />}
 
       {mode === 'compare' && (
         <form className="card" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end' }}>
@@ -50,7 +58,7 @@ export default async function Analyst({ searchParams }: { searchParams: Promise<
         </form>
       )}
 
-      <article className="card">
+      {mode !== 'offers' && mode !== 'two' && <article className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}><strong>{T('المحلل', 'Analyst')}</strong><span className="pill ok">{T('الثقة: B · بيانات رسمية، أنواع عقارات مختلطة', 'Confidence: B · official data, mixed property types')}</span></div>
         {mode === 'compare' && lead && liq && (<>
           <p style={{ margin: 0, lineHeight: 1.6 }}>{T(`${name(lead)} الأعلى سعراً بين الثلاثة، و${name(liq)} الأعلى سيولة.`, `${name(lead)} is the most expensive of the three, and ${name(liq)} is the most liquid.`)}</p>
@@ -78,7 +86,7 @@ export default async function Analyst({ searchParams }: { searchParams: Promise<
           <div><Tag k="gap" /> {T('الإيجارات والعوائد (إيجار)، أنظمة البناء، والعرض الجديد.', 'Rents and yields (Ejar), zoning and permitted FAR, and new supply.')}</div>
         </div>
         <p className="note">{T('دعم قرار فقط. المحلل لا يتخذ قرارات استثمارية ومخرجاته ليست تقييماً أو استشارة مالية.', 'Decision support only. The analyst does not make investment decisions, and its output is not a valuation or financial advice.')}</p>
-      </article>
+      </article>}
     </>
   );
 }
