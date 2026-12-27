@@ -441,11 +441,14 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         const t = k === 'proj' ? { c: '#14241A', f: '#F3DFA9' } : OTYPES.find((x) => x.k === k) ?? OTYPES[OTYPES.length - 1];
         map.addImage(id, drawTag({ text, bg: t.c, fg: t.f, more: Number(n), sel: on === '1' }, /[\u0600-\u06FF]/.test(text)), { pixelRatio: TAG_RATIO });
       });
-      // the layout is enough to start: 'load' also waits for every tile, so one slow map server kept the whole map hidden
-      map.once('style.load', async () => {
+      // the layout is enough to start: 'load' also waits for every tile, so one slow map server kept the whole map hidden.
+      // The library rebuilds the layout when the graphics or its workers are taken away; nothing may touch it until it is back.
+      let turn = 0;
+      map.on('webglcontextlost', () => { turn++; if (!cancelled) setReady(false); });
+      map.on('style.load', async () => {
+        const t = ++turn;
         await Promise.race([document.fonts.load("600 13px 'IBM Plex Sans Arabic'", 'مليون 12'), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
-        if (cancelled) return;
-        setReady(true);
+        if (!cancelled && t === turn) setReady(true);
       });
       mapRef.current = map;
       if (process.env.NODE_ENV !== 'production') (window as unknown as { __jmap: MLMap }).__jmap = map;
