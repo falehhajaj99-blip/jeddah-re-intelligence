@@ -15,7 +15,7 @@ export default async function SatellitePage() {
     <div className="mappage" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <header>
         <h1>{ar ? 'صورة القمر الصناعي والقطع' : 'Satellite image and plots'}</h1>
-        <p className="sub">{ar
+        <p className="note" style={{ margin: 0 }}>{ar
           ? 'حدود القطع تقديرية من خطوط الشوارع والمباني المفتوحة، وليست حدود الصك أو المخطط المعتمد.'
           : 'Plot lines are estimates from open street and building outlines, not deed or approved-plan boundaries.'}</p>
       </header>

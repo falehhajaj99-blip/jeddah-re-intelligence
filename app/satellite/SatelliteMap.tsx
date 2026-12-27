@@ -64,7 +64,7 @@ export default function SatelliteMap({ ar, places }: { ar: boolean; places: Plac
           ? (ar ? 'قرّب الصورة ثم اضغط على قطعة لمعرفة مساحتها التقديرية' : 'Zoom in, then tap a plot for its estimated area')
           : `${area.built ? (ar ? 'قطعة مبنية' : 'Built plot') : (ar ? 'مساحة غير مقسّمة، قد تضم أكثر من قطعة' : 'Undivided area, may hold several plots')} · ${ar ? 'مساحة تقديرية' : 'estimated'} ${area.a.toLocaleString('en-US')} ${ar ? 'م²' : 'm²'}`}</span>
       </div>
-      <div ref={box} dir="ltr" style={{ height: 'min(78vh, 900px)', minHeight: 420, borderRadius: 12, overflow: 'hidden', background: '#2b2b28' }} />
+      <div ref={box} dir="ltr" style={{ height: 'min(78vh, 100dvh - 200px, 900px)', minHeight: 380, borderRadius: 12, overflow: 'hidden', background: '#2b2b28' }} />
     </>
   );
 }
