@@ -7,7 +7,7 @@ import { useOffers } from '@/app/map/Offers';
 import { posName, type Pos } from '@/lib/landPrices';
 import { areaBand, dealsFrom, nearbyAds, NEAR_DEALS, NEAR_M } from '@/lib/nearby';
 
-type Deal = { ref: string; deal_date: string; area_m2: number; price_sar: number; price_per_m2: number; property_class: string };
+type Deal = { ref: string; deal_date: string; area_m2: number; price_sar: number; price_per_m2: number; property_class: string; property_count: number | null };
 
 /** Price evidence around one plot: the ads and the deeds themselves, one per row, with no figure drawn from them. */
 export default function Nearby({ lng, lat, did, district, area, pos, ar }: { lng: number; lat: number; did: number | null; district: string | null; area: number | null; pos: Pos; ar: boolean }) {
@@ -25,14 +25,16 @@ export default function Nearby({ lng, lat, did, district, area, pos, ar }: { lng
       const end = (last.data?.[0] as { deal_date: string } | undefined)?.deal_date;
       if (!end) { if (live) setSt({ key, deals: [], n: 0, from: '', err: true }); return; }
       const from = dealsFrom(end);
-      const { data, count, error } = await sb().from('deeds').select('ref,deal_date,area_m2,price_sar,price_per_m2,property_class', { count: 'exact' }).eq('district_id', did)
-        .eq('is_valid_for_pricing', true).eq('property_count', 1).gte('area_m2', lo).lte('area_m2', hi).gte('deal_date', from).order('deal_date', { ascending: false }).order('ref').limit(NEAR_DEALS);
+      const { data, count, error } = await sb().from('deeds').select('ref,deal_date,area_m2,price_sar,price_per_m2,property_class,property_count', { count: 'exact' }).eq('district_id', did)
+        .eq('is_valid_for_pricing', true).gte('area_m2', lo).lte('area_m2', hi).gte('deal_date', from).order('deal_date', { ascending: false }).order('ref').limit(NEAR_DEALS);
       if (live) setSt({ key, deals: (data ?? []) as Deal[], n: count ?? 0, from, err: !!error });
     }, 400);
     return () => { live = false; clearTimeout(t); };
   }, [key, did, lo, hi]);
   const now = st?.key === key ? st : null;
   const dist = (d: number) => (d < 1000 ? `${n0(d)} ${T('م', 'm')}` : `${(d / 1000).toFixed(1)} ${T('كم', 'km')}`);
+  // one deed can cover several plots; its area and price are the totals
+  const plots = (n: number | null) => (!n || n < 2 ? '' : ar ? ` · ${n === 2 ? 'قطعتان' : n <= 10 ? `${n} قطع` : `${n} قطعة`} في صك واحد` : ` · ${n} plots in one deed`);
   const cls = (c: string) => (c === 'commercial' ? T('تجاري', 'Commercial') : c === 'agricultural' ? T('زراعي', 'Agricultural') : T('سكني', 'Residential'));
 
   return (
@@ -53,7 +55,7 @@ export default function Nearby({ lng, lat, did, district, area, pos, ar }: { lng
         : !now.deals.length ? <p className="note">{T(`لا توجد صفقة مسجلة بين ${n0(lo)} و${n0(hi)} م² منذ ${now.from}.`, `No recorded deal of ${n0(lo)}–${n0(hi)} m² since ${now.from}.`)}</p>
         : <>
           <table className="t lpt"><thead><tr><th>{T('التاريخ', 'Date')}</th><th className="num">{T('المساحة م²', 'Area m²')}</th><th className="num">{T('سعر الصفقة', 'Deal price')}</th></tr></thead>
-            <tbody>{now.deals.map((d) => <tr key={d.ref}><td><bdi dir="ltr">{d.deal_date}</bdi><small>{cls(d.property_class)}</small></td><td className="num">{n0(d.area_m2)}</td><td className="num"><b>{n0(d.price_per_m2)}</b></td></tr>)}</tbody></table>
+            <tbody>{now.deals.map((d) => <tr key={d.ref}><td><bdi dir="ltr">{d.deal_date}</bdi><small>{cls(d.property_class)}{plots(d.property_count)}</small><small><Link href={`/transactions?ref=${d.ref}&from=${d.deal_date}`}>{T('المرجع', 'Ref.')} <bdi dir="ltr">{d.ref}</bdi></Link></small></td><td className="num">{n0(d.area_m2)}</td><td className="num"><b>{n0(d.price_per_m2)}</b></td></tr>)}</tbody></table>
           {now.n > now.deals.length && <Link className="btn ghost" href={`/transactions?district=${did}&min=${lo}&max=${hi}&from=${now.from}`}>{T('عرض كل هذه الصفقات', 'See all of these deals')}</Link>}
         </>}
       <p className="note">{pos === 'i'
