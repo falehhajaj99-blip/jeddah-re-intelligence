@@ -103,12 +103,12 @@ export default function FilterBar({ districts, init, ar, dataEnd, defaultFrom }:
           </div>
         </div>
 
-        <div className="ffield">
+        <div className="ffield fcls">
           <span className="flab">{T('التصنيف', 'Class')}</span>
           <div className="pills">{clsL.map(([k, l]) => <button key={k} type="button" aria-pressed={classes.includes(k)} onClick={() => togC(k)}>{l}</button>)}</div>
         </div>
 
-        <div className="ffield">
+        <div className="ffield fper">
           <span className="flab">{T('الفترة', 'Period')}</span>
           <div className="pills">{datePresets.map(([l, a, b]) => <button key={l} type="button" aria-pressed={(f.from ?? '') === a && (f.to ?? '') === b} onClick={() => setF((o) => ({ ...o, from: a, to: b }))}>{l}</button>)}</div>
         </div>
@@ -122,7 +122,7 @@ export default function FilterBar({ districts, init, ar, dataEnd, defaultFrom }:
           {types.length > 0 && <span className="note">{T('وزارة العدل سجّلت نوع العقار فقط في صفقات الربع الأول إلى الثالث من 2023، لذا ضُبطت الفترة عليها. التصنيف (سكني/تجاري/زراعي) متاح لكل السنوات.', 'MoJ recorded property type only for deals in Q1–Q3 2023, so the period was set to that. Class (residential/commercial/agricultural) is available for every year.')}</span>}
         </div>
 
-        <div className="ffield">
+        <div className="ffield farea">
           <span className="flab">{T('المساحة م²', 'Area m²')}</span>
           <div className="pair">
             <input inputMode="numeric" placeholder={T('من', 'Min')} value={f.min ?? ''} onChange={(e) => set('min', e.target.value.replace(/[^\d]/g, ''))} />

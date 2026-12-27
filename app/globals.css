@@ -205,7 +205,6 @@ input,select,.btn{font-size:16px}
 .ffield{display:flex;flex-direction:column;gap:6px;min-width:0}
 .fwide{grid-column:auto}
 .ftypes{grid-column:1/-1}
-@media (min-width:1100px){.fgrid.main{grid-template-columns:1.5fr auto 1fr 1fr}}
 .flab{font-size:12.5px;font-weight:500;color:var(--ink)}.flab .muted{font-weight:400;font-size:11.5px}
 .combo{position:relative;display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:5px 8px;min-height:44px;background:var(--pop);cursor:text}
 .combo:focus-within{border-color:var(--teal);box-shadow:0 0 0 3px var(--teal-l)}
@@ -866,7 +865,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
   .mapwrap .maplibregl-ctrl-scale{display:none}
 }
 @media (min-width:900px){
-  .mappage>header{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px}.mappage>header .eyebrow{display:none}.mappage>header h1{font-size:24px}.mappage>header .sub{margin:0;font-size:14px}
+  .mappage>header{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 14px}.mappage>header .eyebrow{display:none}.mappage>header h1{font-size:24px}.mappage>header .sub{margin:0;font-size:14px}
   .mapwrap .ofbar button{padding:0 7px;gap:5px}
 }
 /* landscape phones and very low windows: the page scrolls, the map keeps a usable height */
@@ -919,3 +918,25 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 .mplot{flex:1 1 320px;min-width:0}.mplot p{margin:0;font-size:14px;line-height:1.6}.mplot p.mexp{font-size:12.5px}.mplot button{border:0;border-radius:9px;background:var(--fill);color:var(--teal);font:inherit;font-weight:600;padding:5px 12px;margin-inline-start:8px;cursor:pointer}
 /* phones: leave the plot's outline in sight above its card */
 @media (max-width:899px){.mapstage .ppanel.pchk:not(.mpan){max-height:46dvh}}
+
+/* ---- page rhythm: the same space around every page title ---- */
+@media (min-width:900px){main{padding-top:40px}main:has(.mapstage){padding-top:28px}}
+main>header{margin-bottom:8px}
+@media (max-width:899px){main:not(:has(.mapstage)){padding-top:26px}}
+.eyebrow+h1{margin-top:8px}h1+.sub{margin-top:10px}.eyebrow+h2{margin-top:4px}
+.sech{margin-top:18px}
+/* deals filters: district on its own row, class and period side by side below it, each on one line; one row on wide screens */
+.fbar{gap:18px}.ffield{gap:8px}.fbot{padding-top:16px}
+@media (min-width:900px){
+  .fgrid.main{grid-template-columns:3fr 7fr;gap:18px 28px}.fgrid.main .fwide{grid-column:1/-1}
+  .fgrid.main .pills{flex-wrap:nowrap}.fgrid.main .pills button{flex:1 1 auto;padding:0 10px;white-space:nowrap}
+}
+@media (min-width:1400px){.fgrid.main{grid-template-columns:minmax(0,1fr) auto auto}.fgrid.main .fwide{grid-column:auto}.fgrid.main .pills button{padding:0 14px;height:44px}}
+.grid3 .kpi .v.sm{line-height:34px}@media (max-width:899px){.grid3 .kpi .v.sm{line-height:27px}}
+/* English labels are longer: below 1400px each group takes its own full row */
+@media (min-width:900px) and (max-width:1399px){[dir=ltr] .fgrid.main{grid-template-columns:1fr}}
+/* more filters: size takes a full row with its quick picks beside it, the other four sit two by two */
+@media (min-width:900px){
+  .fgrid.adv{grid-template-columns:1fr 1fr;gap:18px 28px}
+  .farea{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;gap:8px 18px;align-items:center}.farea .flab{flex:1 0 100%}.farea .pair{flex:1 1 220px}
+}
