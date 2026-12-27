@@ -1041,7 +1041,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           <button className="x" onClick={close} aria-label={ar ? 'إغلاق' : 'Close'}>×</button>
           <div className="fchip"><i />{ar ? 'صفقات وزارة العدل المسجلة' : 'Registered MoJ deeds'}</div>
           <h3>{name(s)}</h3>
-          <div className="fprice"><b>{n0(s.med)}</b> <span>{ar ? 'ر.س/م² الوسيط' : 'SAR/m² median'}</span>
+          <div className="fprice"><b>{n0(s.med)}</b> <span>{ar ? 'ر.س/م² الوسيط، كل الأنواع' : 'SAR/m² median, all types'}</span>
             <em className={(s.mom ?? 0) >= 0 ? 'pos' : 'neg'}><bdi dir="ltr">{pc(s.mom)}</bdi></em></div>
           <div className="fsub">{ar ? `${P} · مقابل ${PP}` : `${P} · vs ${PP}`}</div>
           <div className="fstats">
@@ -1082,7 +1082,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
                 </div>
               </div>
               <div className="kgrid">
-                <div className="k"><div className="l">{ar ? `الوسيط، ${P}` : `Median, ${P}`}</div><div className="v">{n0(s.med)}</div><div className="u">{ar ? 'ر.س/م²' : 'SAR/m²'}</div></div>
+                <div className="k"><div className="l">{ar ? `وسيط السكني والتجاري معاً، ${P}` : `Median, homes and commercial together, ${P}`}</div><div className="v">{n0(s.med)}</div><div className="u">{ar ? 'ر.س/م²' : 'SAR/m²'}</div></div>
                 <div className="k"><div className="l">{ar ? `مقابل ${PP}` : `vs ${PP}`}</div><div className={`v ${(s.mom ?? 0) >= 0 ? 'pos' : 'neg'}`}><bdi dir="ltr">{pc(s.mom)}</bdi></div></div>
                 <div className="k"><div className="l">{ar ? `الصفقات، ${P}` : `Deals, ${P}`}</div><div className="v">{n0(s.deals)}</div></div>
                 <div className="k"><div className="l">{ar ? `القيمة، ${P}` : `Value, ${P}`}</div><div className="v">{mn(s.val)}</div><div className="u">{ar ? 'ر.س' : 'SAR'}</div></div>

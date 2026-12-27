@@ -943,3 +943,5 @@ main>header{margin-bottom:8px}
   .fgrid.adv{grid-template-columns:1fr 1fr;gap:18px 28px}
   .farea{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;gap:8px 18px;align-items:center}.farea .flab{flex:1 0 100%}.farea .pair{flex:1 1 220px}
 }
+/* the median of each class under the mixed one; tap to filter by it */
+.kcls{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:14px;color:var(--muted);text-decoration:none;padding-top:8px;margin-top:4px;border-top:1px solid var(--line)}.kcls b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
