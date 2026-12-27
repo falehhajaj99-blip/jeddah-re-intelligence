@@ -1,9 +1,10 @@
-"""Estimate plots from OPEN data only (street lines + building outlines). No imagery is read.
+"""Estimate plots for all of Jeddah from OPEN data only (street lines + building outlines). No imagery is read.
 block = land between streets; plots = straight cuts through the gaps between neighbouring buildings.
-These are ESTIMATES, not official boundaries. Checked 2026-12-27 against 95 built plots in a sample of
-plot records across Jeddah: typical overlap with the real plot is about half; about a third have an area within 10%.
-Run: pip install pyarrow shapely pyproj numpy && python3 scripts/estimate-plots.py   (writes public/geo/plots-sample.json)
-Input: Overture Maps 2026-12-16 (OpenStreetMap + Microsoft outlines, ODbL)."""
+k=1: one plot around a mapped building; k=0: undivided area (open land, or buildings missing from the open data).
+These are ESTIMATES, not official boundaries. See the pull request for how close they are to real plot records.
+Run in an empty folder: pip install pyarrow shapely pyproj numpy tippecanoe && python3 estimate-plots.py
+Then copy jeddah-plots.pmtiles to public/geo/. Input: Overture Maps 2026-12-16 (OpenStreetMap + Microsoft outlines, ODbL)."""
+import warnings; warnings.filterwarnings('ignore')
 import os, pyarrow.dataset as ds, pyarrow.fs as fs, pyarrow.compute as pc
 import pyarrow.parquet as pq, shapely, numpy as np, json, sys
 from shapely import wkb, STRtree
@@ -12,66 +13,100 @@ from shapely.ops import unary_union, transform
 from shapely.affinity import rotate, translate
 from pyproj import Transformer
 F=Transformer.from_crs(4326,32637,always_xy=True).transform; B=Transformer.from_crs(32637,4326,always_xy=True).transform
-HALF=dict(motorway=20,trunk=18,primary=13,secondary=10,tertiary=7,residential=5,unclassified=5,living_street=4,service=2.5,unknown=4)
-SET=3.5  # yard between a building and its plot line, metres
+HALF=dict(motorway=20,trunk=18,primary=13,secondary=10,tertiary=7,residential=4,unclassified=4,living_street=4,service=2.5,unknown=3)
 def load(bfile='building.parquet',sfile='segment.parquet'):
     g=lambda t:[transform(F,wkb.loads(x)) for x in t['geometry'].to_pylist()]
     b=[x.buffer(0) for x in g(pq.read_table(bfile,columns=['geometry']))]; b=[x for x in b if x.area>40]
     t=pq.read_table(sfile,columns=['geometry','class','subtype']); s=[(x,c) for x,c,st in zip(g(t),t['class'].to_pylist(),t['subtype'].to_pylist()) if st=='road' and c in HALF]
     return b,s
-def fetch(w):
+def fetch():
     s3=fs.S3FileSystem(anonymous=True,region='us-west-2',proxy_options=os.environ.get('HTTPS_PROXY')); f=lambda k:pc.field('bbox',k)
-    W=(f('xmin')>w[0])&(f('ymin')>w[1])&(f('xmax')<w[2])&(f('ymax')<w[3])
-    for th,ty in (('buildings','building'),('transportation','segment')):
-        pq.write_table(ds.dataset(f'overturemaps-us-west-2/release/2026-12-16.0/theme={th}/type={ty}/',filesystem=s3,format='parquet').to_table(filter=W),ty+'.parquet')
+    W=(f('xmin')>39.0)&(f('xmax')<39.45)&(f('ymin')>21.2)&(f('ymax')<22.0)
+    for th,ty,c in (('buildings','building',['geometry']),('transportation','segment',['geometry','class','subtype']),('base','land_use',['geometry','class','subtype']),('base','water',['geometry','class','subtype'])):
+        if not os.path.exists(f'city_{ty}.parquet'):
+            pq.write_table(ds.dataset(f'overturemaps-us-west-2/release/2026-12-16.0/theme={th}/type={ty}/',filesystem=s3,format='parquet').to_table(filter=W,columns=c),f'city_{ty}.parquet')
+fetch()
 def angle(p):
     r=p.minimum_rotated_rectangle.exterior.coords; e=max(zip(r[:-1],r[1:]),key=lambda q:np.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1]))
     return np.degrees(np.arctan2(e[1][1]-e[0][1],e[1][0]-e[0][0]))
-def cuts(poly,bl,ax):
-    """gaps between building intervals along axis ax, inside poly: (width,lo,hi)"""
-    iv=sorted((b.bounds[ax],b.bounds[ax+2]) for b in bl); out=[]; end=iv[0][1]
-    for lo,hi in iv[1:]:
-        if lo>end-1.5: out.append((lo-end,min(lo,end),max(lo,end)))   # up to 1.5 m of overlap: outlines are not exact
-        end=max(end,hi)
-    return out
-def split(poly,bl,out,depth=0):
+C=dict(small=90,yard=3.5,rs=0.0,pen=40.,ov=1.5,own=True)
+def split2(poly,bl,out,depth=0):
     if poly.area<60: return
-    if len(bl)<=1 or depth>40:
-        if bl:
-            x=unary_union(bl).bounds; q=poly.intersection(box(x[0]-SET,x[1]-SET,x[2]+SET,x[3]+SET))
-            if q.geom_type=='Polygon' and q.area>60: out.append((q,len(bl)))
-        return
+    if len(bl)<=1 or depth>60: out.append((poly,bl)); return
     x0,y0,x1,y1=poly.bounds; best=None
     for ax in (0,1):
-        for w,lo,hi in cuts(poly,bl,ax):
-            m=(lo+hi)/2; rel=(m-(x0,y0)[ax])/((x1-x0,y1-y0)[ax] or 1)
-            short=(y1-y0) if ax==0 else (x1-x0)              # prefer the cut across the shorter side, wide gap, near the middle
-            sc=min(w,6)-abs(rel-.5)*2-short/40
-            if best is None or sc>best[0]: best=(sc,ax,m)
-    if best is None: out.append((poly,len(bl))); return
+        iv=sorted((b.bounds[ax],b.bounds[ax+2]) for b in bl); end=iv[0][1]
+        L=(x1-x0,y1-y0)[ax] or 1; short=(y1-y0) if ax==0 else (x1-x0)
+        for lo,hi in iv[1:]:
+            if lo>end-C['ov']:
+                m=(lo+end)/2; w=lo-end; rel=(m-(x0,y0)[ax])/L
+                sc=min(w,6)-abs(rel-.5)*2-short/C['pen']
+                if best is None or sc>best[0]: best=(sc,ax,m)
+            end=max(end,hi)
+    if best is None: out.append((poly,bl)); return
     _,ax,m=best
-    A,Bx=(box(x0-1,y0-1,m,y1+1),box(m,y0-1,x1+1,y1+1)) if ax==0 else (box(x0-1,y0-1,x1+1,m),box(x0-1,m,x1+1,y1+1))
-    for h in (A,Bx):
+    A,B_=(box(x0-1,y0-1,m,y1+1),box(m,y0-1,x1+1,y1+1)) if ax==0 else (box(x0-1,y0-1,x1+1,m),box(x0-1,m,x1+1,y1+1))
+    for h in (A,B_):
         q=poly.intersection(h)
         for part in getattr(q,'geoms',[q]):
-            if part.geom_type=='Polygon': split(part,[b for b in bl if part.contains(b.representative_point())],out,depth+1)
-def build(b,s,area):
-    road=unary_union([x.buffer(HALF[c],cap_style=2) for x,c in s if x.intersects(area)])
-    land=area.difference(road); T=STRtree(b); res=[]
-    for blk in getattr(land,'geoms',[land]):
-        if blk.area<300 or blk.area>120000: continue
-        blk=blk.buffer(-1).buffer(1).simplify(.6)
-        if blk.geom_type!='Polygon': continue
-        ids=[i for i in T.query(blk) if blk.contains(b[i].representative_point())]
-        if not ids: continue
-        a=angle(blk); o=blk.centroid; R=lambda g,k:rotate(g,k*a,origin=o)
-        out=[]; split(R(blk,-1),[R(b[i],-1) for i in ids],out)
-        res+=[(R(p,1),n) for p,n in out]
+            if part.geom_type=='Polygon': split2(part,[b for b in bl if part.contains(b.representative_point())],out,depth+1)
+def block(blk,bs):
+    """bs: buildings in the block. Returns (polygon, buildings, kind) with kind 1 = built, 0 = open land"""
+    big=[b for b in bs if b.area>=C['small']]
+    if not big: return [(blk,0)]
+    # direction of the building walls (area-weighted, modulo 90 degrees), steadier than the block's own box
+    if C['own']:
+        a=np.radians([angle(b)*4 for b in big]); w=np.array([b.area for b in big]); a=np.degrees(np.arctan2((w*np.sin(a)).sum(),(w*np.cos(a)).sum()))/4
+    else: a=angle(blk)
+    o=blk.centroid; R=lambda g,k:rotate(g,k*a,origin=o); out=[]; split2(R(blk,-1),[R(b,-1) for b in big],out); res=[]; Y=C['yard']
+    for p,bl in out:
+        if not bl: res.append((R(p,1),0)); continue
+        x=unary_union(bl).bounds; b0=p.bounds
+        # a side further than one yard + 8 m from the building is open land, nearer sides keep the full plot
+        lim=[x[0]-Y if x[0]-b0[0]>Y+C['rs'] else b0[0]-1, x[1]-Y if x[1]-b0[1]>Y+C['rs'] else b0[1]-1, x[2]+Y if b0[2]-x[2]>Y+C['rs'] else b0[2]+1, x[3]+Y if b0[3]-x[3]>Y+C['rs'] else b0[3]+1]
+        q=p.intersection(box(*lim))
+        if q.geom_type!='Polygon' or q.area<60: continue
+        res.append((R(q,1),1))
+        rest=p.difference(q).buffer(-4).buffer(4)
+        for g in getattr(rest,'geoms',[rest]):
+            if g.area>60: res.append((R(g.simplify(.5),1),0))
+    # undivided land in one block is one outline, not several made-up pieces
+    op=[g for g,k in res if not k]
+    if len(op)>1:
+        u=unary_union([g.buffer(.6) for g in op]).buffer(-.6).simplify(.4); res=[r for r in res if r[1]]+[(Polygon(g.exterior,[i for i in g.interiors if Polygon(i).area>150]),0) for g in getattr(u,'geoms',[u]) if g.geom_type=='Polygon']
     return res
+import time,subprocess
+from multiprocessing import Pool
+b,s=load('city_building.parquet','city_segment.parquet'); LB=[x for x,_ in s]; TB=STRtree(b); TS=STRtree(LB)
+# land that is known not to be a building plot: parks, pitches, cemeteries, water
+NO=[]
+for fn,ok in (('city_land_use.parquet',lambda st,c: st in('park','recreation','cemetery','protected') or c in('grass','cemetery','park')),('city_water.parquet',lambda st,c:True)):
+    q=pq.read_table(fn); NO+=[g for g,st,c in zip((transform(F,wkb.loads(x)) for x in q['geometry'].to_pylist()),q['subtype'].to_pylist(),q['class'].to_pylist()) if ok(st,c) and g.geom_type in('Polygon','MultiPolygon')]
+NO=[g.buffer(0) for g in NO]; TN=STRtree(NO)
+def openok(q):
+    if q.area<350 or q.buffer(-6).is_empty: return False   # thinner than 12 m: a median or a verge
+    return sum(NO[i].intersection(q).area for i in TN.query(q))<.3*q.area
+# 1.5 km squares; each block belongs to the square that holds its inner point, blocks are cut from a wider window so they stay whole
+S=1500; pts=np.array([[q.x,q.y] for q in (x.centroid for x in b)]); keys=sorted({(int(x//S),int(y//S)) for x,y in pts})
+def cell(k):
+    core=box(k[0]*S,k[1]*S,k[0]*S+S,k[1]*S+S); w=core.buffer(500,cap_style=3); out=[]
+    sg=[s[i] for i in TS.query(w)]
+    if not sg: return out
+    road=unary_union([x.buffer(HALF[c],cap_style=2) for x,c in sg]); land=w.difference(road); edge=w.exterior
+    for blk in getattr(land,'geoms',[land]):
+        if blk.area<150 or blk.area>250000 or blk.distance(edge)<1: continue
+        blk=blk.buffer(-1).buffer(1).simplify(.6)
+        if blk.geom_type!='Polygon' or not core.contains(blk.representative_point()): continue
+        bs=[b[i] for i in TB.query(blk) if blk.contains(b[i].representative_point())]
+        for q,kind in block(blk,bs):
+            q=q.simplify(.3); g=transform(B,q)
+            if g.is_empty or g.geom_type!='Polygon': continue
+            if kind or openok(q): out.append((kind,round(q.area),json.dumps({'type':'Polygon','coordinates':[[[round(x,6),round(y,6)] for x,y in r.coords] for r in (g.exterior,*g.interiors)]},separators=(',',':'))))
+    return out
 if __name__=='__main__':
-    if not os.path.exists('building.parquet'): fetch((39.09,21.56,39.18,21.64))
-    b,s=load(); r=build(b,s,transform(F,box(39.125,21.598,39.141,21.612))); print(len(r),'plots')
-    fe=[]
-    for i,(p,n) in enumerate(r):
-        q=transform(B,p); fe.append({'type':'Feature','id':i,'properties':{'a':round(p.area),'n':n},'geometry':{'type':'Polygon','coordinates':[[[round(x,6),round(y,6)] for x,y in ring.coords] for ring in (q.exterior,*q.interiors)]}})
-    json.dump({'type':'FeatureCollection','features':fe},open('public/geo/plots-sample.json','w'),separators=(',',':'))
+    t=time.time(); n=[0,0]
+    with Pool(4) as pool, open('city.ndjson','w') as f:
+        for r in pool.imap_unordered(cell,keys,chunksize=4):
+            for k,a,g in r: n[k]+=1; f.write('{"type":"Feature","id":%d,"properties":{"a":%d,"k":%d},"geometry":%s}\n'%(sum(n),a,k,g))
+    print(len(keys),'cells; open',n[0],'built',n[1],round(time.time()-t),'s')
+    subprocess.run(['tippecanoe','-q','-f','-o','jeddah-plots.pmtiles','-l','plots','-Z14','-z15','--no-feature-limit','--no-tile-size-limit','-n','Estimated plots, Jeddah','-A','OpenStreetMap, Overture, Microsoft (ODbL)','city.ndjson'],check=True)
