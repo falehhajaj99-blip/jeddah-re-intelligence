@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import More from '@/components/More';
 import { BANDS, BAND_KEYS, MIN_N, gapOf, type Band, type DealBand, type OfferBand } from '@/lib/bands';
-import { dealBands, offerBandData, periodRows } from '@/lib/bandData';
+import LandPrices from '@/components/LandPrices';
+import { dealBands, landData, offerBandData, periodRows } from '@/lib/bandData';
 import type { DataStatus, DistrictRef } from '@/lib/db';
 import { median, n0, pct, period } from '@/lib/format';
 
@@ -50,7 +51,7 @@ const Head = ({ ar }: { ar: boolean }) => <div style={{ display: 'flex', justify
 
 export async function DealsVsOffers({ ar, ds, districts, id }: Props & { id: number | null }) {
   const T = (a: string, e: string) => (ar ? a : e);
-  const { find, seen } = await load();
+  const [{ find, seen }, land] = await Promise.all([load(), landData()]);
   const one = districts.find((d) => d.id === id);
   const place = one ? nm(one, ar) : T('كل جدة', 'All Jeddah');
   const list = (b: Band) => districts.map((x) => ({ x, ...find(x.id, b) })).map((r) => ({ ...r, g: gapOf(r.d, r.o) })).filter((r) => r.g != null).sort((a, z) => z.g! - a.g!);
@@ -84,6 +85,7 @@ export async function DealsVsOffers({ ar, ds, districts, id }: Props & { id: num
                 <tr><td>{T('وسيط المساحة م²', 'Median area m²')}</td><td className="num">{n0(d?.n ? d.area : null)}</td><td className="num">{n0(o?.area)}</td></tr>
                 <tr><td>{T('العدد', 'Count')}</td><td className="num"><Link href={dealLink(one?.id ?? null, b, ds)}>{n0(d?.n ?? 0)}</Link></td><td className="num"><Link href={offerLink(one?.id ?? null, b)}>{n0(o?.n ?? 0)}</Link></td></tr>
               </tbody></table>
+              {one && b === 'land' && <LandPrices land={land} did={one.id} at={null} ar={ar} open />}
               {!one && <p className="note" style={{ margin: 0 }}>{T('لا نحسب فرقاً بين وسيطي جدة كلها، لأن المعروض يتركز في أحياء غير التي تكثر فيها الصفقات. قارن حياً بحي أدناه.', 'No difference is given between the two city medians, because offers and deals concentrate in different districts. Compare district by district below.')}</p>}
               {!one && rows.length > 0 && (
                 <More id={`a-gap-${b}`} title={T(`الفرق في ${rows.length} حياً، من الأعلى`, `The difference in ${rows.length} districts, highest first`)}>

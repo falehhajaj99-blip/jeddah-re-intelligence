@@ -1,5 +1,5 @@
 import { gzipSync } from 'node:zlib';
-import { buildFeed } from '@/lib/offersFeed';
+import { buildFeed } from '@/lib/buildFeed';
 import { loadOffers } from '@/lib/loadOffers';
 
 // Every offer, checked and without repeats, in one compressed file that is kept at the edge until the data changes.

@@ -10,6 +10,8 @@ assert.equal(bandOf(o({ ptype: 'apartment', area_m2: 200 })), 'apartment');
 assert.equal(bandOf(o({ ptype: 'villa', area_m2: 400 })), null);
 assert.equal(bandOf(o({ status: 'closed' })), null);
 assert.equal(bandOf(o({ price_sar: null })), null);
+assert.equal(bandOf(o({ gp: 's' })), null);
+assert.equal(bandOf(o({ gp: 'i' })), 'land');
 assert.equal(commercialLand(o({ land_use: 'تجاري' })), true);
 assert.equal(commercialLand(o({ title: 'أرض تجارية للبيع في السلامة، جدة' })), true);
 assert.equal(commercialLand(o({ notes: 'لبيع ارض تجارية بحي السلامة' })), true);

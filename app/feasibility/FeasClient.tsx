@@ -2,13 +2,15 @@
 import { useState } from 'react';
 import { appraise, withScenario, type Inputs, type Scenario } from '@/lib/feasibility';
 import Src from '@/components/Src';
+import LandPrices from '@/components/LandPrices';
+import type { LandData } from '@/lib/landPrices';
 import More from '@/components/More';
 
 const pct = (v: number | null) => (v == null ? 'n/a' : `${(v * 100).toFixed(1)}%`);
 const m = (v: number) => (v / 1e6).toFixed(1);
 const n = (v: number) => Math.round(v).toLocaleString('en-US');
 
-export default function FeasClient({ init, ar, district }: { init: Inputs; ar: boolean; district?: string }) {
+export default function FeasClient({ init, ar, district, land, did }: { init: Inputs; ar: boolean; district?: string; land?: LandData | null; did?: number | null }) {
   const [p, setP] = useState<Inputs>(init);
   const [sc, setSc] = useState<Scenario>('base');
   const x = withScenario(p, sc); const o = appraise(x);
@@ -38,9 +40,10 @@ export default function FeasClient({ init, ar, district }: { init: Inputs; ar: b
           <div className="eyebrow">{ar ? 'الافتراضات' : 'Assumptions'}</div>
           <div className="fgrid2">{fields.filter(([k]) => MAIN.includes(k)).map(field)}</div>
           <More id="f-inputs" title={ar ? 'افتراضات أخرى' : 'Other assumptions'} hint={ar ? `${fields.length - MAIN.length} خانات` : `${fields.length - MAIN.length} fields`}><div className="fgrid2">{fields.filter(([k]) => !MAIN.includes(k)).map(field)}</div></More>
+          {land && did ? <>{(land.d[did]?.s || land.d[did]?.m || land.d[did]?.sea) && <p className="note">{ar ? 'سعر الأرض هنا وسيط صفقات أراضي الحي. إن كانت أرضك على البحر أو الكورنيش أو شارع رئيسي فاكتب سعرها بنفسك، واستعن بالإعلانات الحقيقية أدناه.' : 'The land price here is the district\u2019s land-deal median. If your plot is on the sea, the Corniche or a main street, type its own price; the real ads below can help.'}</p>}<LandPrices land={land} did={did} at={null} ar={ar} /></> : null}
           <More id="f-src" title={ar ? 'مصدر هذه الافتراضات' : 'Where these come from'}>
-          <Src k="asm" ar={ar} how={ar ? 'عدا سعر الأرض: وسيط صكوك وزارة العدل في الحي' : 'except land price: district median from Ministry deeds'} />
-          <p className="note">{ar ? 'سعر الأرض الافتراضي من وسيط صفقات الحي في آخر 12 شهراً متاحة (وزارة العدل). معامل البناء والتكاليف وسعر البيع والتمويل افتراضات توضيحية (درجة D) حتى ترخيص بيانات الأنظمة والتكاليف.' : 'Default land price is the district’s median over the latest 12 months available, from MoJ deeds. FAR, costs, sale price and finance are illustrative (Grade D) until zoning and cost data are licensed.'}</p></More>
+          <Src k="asm" ar={ar} how={ar ? 'عدا سعر الأرض: وسيط صفقات الأراضي في الحي من صكوك وزارة العدل' : 'except land price: median of the district\'s land deals, Ministry deeds'} />
+          <p className="note">{ar ? 'سعر الأرض الافتراضي وسيط صفقات أراضي الحي في آخر أربعة أرباع متاحة (وزارة العدل)، أو وسيط كل صفقاته إن قلّت صفقات الأراضي. معامل البناء والتكاليف وسعر البيع والتمويل افتراضات توضيحية (درجة D) حتى ترخيص بيانات الأنظمة والتكاليف.' : 'Default land price is the median of the district’s land deals (all deals where land deals are few) over the latest 12 months available, from MoJ deeds. FAR, costs, sale price and finance are illustrative (Grade D) until zoning and cost data are licensed.'}</p></More>
        </section>
         <section style={{ flex: '999 1 520px', display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
           <div className="grid3">

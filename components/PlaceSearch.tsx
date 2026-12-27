@@ -1,4 +1,5 @@
 'use client';
+import './PlaceSearch.css'; // own file, so page restyling does not collide with it
 import { useEffect, useRef, useState } from 'react';
 import type { LatLng, Place, PlaceAnswer, PlaceError } from '@/lib/place';
 
