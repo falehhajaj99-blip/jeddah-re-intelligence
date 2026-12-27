@@ -908,7 +908,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 .t.lpt{table-layout:fixed;min-width:0}
 .t.lpt th,.t.lpt td,.t.lpt td.num,.lpt small{white-space:normal!important}
 .t.lpt th,.t.lpt td{padding:7px 6px}
-.lpt th:first-child{width:36%}
+.lpt th:first-child{width:54%}
+.lpt tbody th{padding-top:12px;font-size:12px;color:var(--muted);font-weight:500;text-align:start}
 .lpt small{display:block;color:var(--muted);font-size:11.5px;font-weight:400}
 .lpt tr.on td{background:var(--card);font-weight:600}
 .lpt bdi{white-space:nowrap;font-size:.96em}

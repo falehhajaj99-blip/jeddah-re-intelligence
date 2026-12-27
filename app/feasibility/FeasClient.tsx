@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { appraise, withScenario, type Inputs, type Scenario } from '@/lib/feasibility';
 import Src from '@/components/Src';
 import LandPrices from '@/components/LandPrices';
-import type { LandData } from '@/lib/landPrices';
+import { posName, type LandData, type Pos } from '@/lib/landPrices';
 import More from '@/components/More';
 
 const pct = (v: number | null) => (v == null ? 'n/a' : `${(v * 100).toFixed(1)}%`);
@@ -12,6 +12,10 @@ const n = (v: number) => Math.round(v).toLocaleString('en-US');
 
 export default function FeasClient({ init, ar, district, land, did }: { init: Inputs; ar: boolean; district?: string; land?: LandData | null; did?: number | null }) {
   const [p, setP] = useState<Inputs>(init);
+  const [at, setAt] = useState<Pos>('i');
+  // the district median does not price a frontage plot, so its land price starts empty
+  const place = (k: Pos) => { setAt(k); setP((o) => ({ ...o, land: k === 'i' ? init.land : 0 })); };
+  const ready = p.land > 0;
   const [sc, setSc] = useState<Scenario>('base');
   const x = withScenario(p, sc); const o = appraise(x);
   const fields: [keyof Inputs, string, string][] = ar ? [
@@ -28,7 +32,7 @@ export default function FeasClient({ init, ar, district, land, did }: { init: In
   const mx = Math.max(...items.map((i) => i[1]));
   const S: [Scenario, string][] = [['conservative', ar ? 'متحفظ' : 'Conservative'], ['base', ar ? 'أساسي' : 'Base'], ['optimistic', ar ? 'متفائل' : 'Optimistic']];
   const MAIN: (keyof Inputs)[] = ['area', 'land', 'build', 'price'];
-  const field = ([k, l, step]: [keyof Inputs, string, string]) => <label key={k} className="f">{l}<input type="number" step={step} value={p[k]} onChange={(e) => setP({ ...p, [k]: Number(e.target.value) || 0 })} /></label>;
+  const field = ([k, l, step]: [keyof Inputs, string, string]) => <label key={k} className="f">{l}<input type="number" step={step} value={k === 'land' && !p.land ? '' : p[k]} placeholder={k === 'land' ? (ar ? 'سعر موثّق' : 'documented price') : undefined} onChange={(e) => setP({ ...p, [k]: Number(e.target.value) || 0 })} /></label>;
   return (
     <>
       <header style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
@@ -38,13 +42,15 @@ export default function FeasClient({ init, ar, district, land, did }: { init: In
       <div className="row">
         <section className="card" style={{ flex: '1 1 320px' }}>
           <div className="eyebrow">{ar ? 'الافتراضات' : 'Assumptions'}</div>
+          <div className="pf"><span>{ar ? 'موقع الأرض' : 'Plot position'}</span><div className="pills sm">{(['i', 'm', 's'] as Pos[]).map((k) => <button key={k} type="button" aria-pressed={at === k} onClick={() => place(k)}>{posName(k, ar)}</button>)}</div></div>
           <div className="fgrid2">{fields.filter(([k]) => MAIN.includes(k)).map(field)}</div>
           <More id="f-inputs" title={ar ? 'افتراضات أخرى' : 'Other assumptions'} hint={ar ? `${fields.length - MAIN.length} خانات` : `${fields.length - MAIN.length} fields`}><div className="fgrid2">{fields.filter(([k]) => !MAIN.includes(k)).map(field)}</div></More>
-          {land && did ? <>{(land.d[did]?.s || land.d[did]?.m || land.d[did]?.sea) && <p className="note">{ar ? 'سعر الأرض هنا وسيط صفقات أراضي الحي. إن كانت أرضك على البحر أو الكورنيش أو شارع رئيسي فاكتب سعرها بنفسك، واستعن بالإعلانات الحقيقية أدناه.' : 'The land price here is the district\u2019s land-deal median. If your plot is on the sea, the Corniche or a main street, type its own price; the real ads below can help.'}</p>}<LandPrices land={land} did={did} at={null} ar={ar} /></> : null}
+          {land && did ? <LandPrices land={land} did={did} at={at} ar={ar} open={at !== 'i'} /> : null}
           <More id="f-src" title={ar ? 'مصدر هذه الافتراضات' : 'Where these come from'}>
           <Src k="asm" ar={ar} how={ar ? 'عدا سعر الأرض: وسيط صفقات الأراضي في الحي من صكوك وزارة العدل' : 'except land price: median of the district\'s land deals, Ministry deeds'} />
           <p className="note">{ar ? 'سعر الأرض الافتراضي وسيط صفقات أراضي الحي في آخر أربعة أرباع متاحة (وزارة العدل)، أو وسيط كل صفقاته إن قلّت صفقات الأراضي. معامل البناء والتكاليف وسعر البيع والتمويل افتراضات توضيحية (درجة D) حتى ترخيص بيانات الأنظمة والتكاليف.' : 'Default land price is the median of the district’s land deals (all deals where land deals are few) over the latest 12 months available, from MoJ deeds. FAR, costs, sale price and finance are illustrative (Grade D) until zoning and cost data are licensed.'}</p></More>
        </section>
+        {!ready ? <section className="card" style={{ flex: '999 1 520px' }}><strong>{ar ? 'اكتب سعر الأرض لعرض النتائج' : 'Enter the land price to see results'}</strong><p className="note">{ar ? 'لا يوجد سعر صفقات موثّق للأراضي على البحر أو الكورنيش أو الشوارع الرئيسية، ووسيط الحي لا يمثلها. اكتب سعراً من صفقة موثّقة أو تقرير مقيّم معتمد.' : 'There is no documented deal price for plots on the sea, the Corniche or a main street, and the district median does not represent them. Enter a price from a documented deal or a certified valuer\u2019s report.'}</p></section> :
         <section style={{ flex: '999 1 520px', display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
           <div className="grid3">
             <div className="card kpi hero1"><span className="l">{ar ? 'العائد الداخلي على الملكية' : 'Equity IRR'}</span><span className="v">{pct(o.eirr)}</span><span className="l">{ar ? 'للمشروع' : 'Project'} {pct(o.pirr)}</span></div>
@@ -67,7 +73,7 @@ export default function FeasClient({ init, ar, district, land, did }: { init: In
           </More>
           </div>
           <p className="note">{ar ? 'تحليل استثماري أولي للفرز فقط. ليس تقييماً معتمداً ولا استشارة مالية منظمة.' : 'Preliminary investment analysis for screening only. Not a certified valuation and not regulated financial advice.'}</p>
-        </section>
+        </section>}
       </div>
     </>
   );
