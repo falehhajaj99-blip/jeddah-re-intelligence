@@ -5,8 +5,10 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 
 const TILES = 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 
+export type Place = { id: number; name: string; at: [number, number] };
+
 /** Only two things are drawn: the satellite image and the plot lines. No names, prices, roads or colours. */
-export default function SatelliteMap({ ar }: { ar: boolean }) {
+export default function SatelliteMap({ ar, places }: { ar: boolean; places: Place[] }) {
   const box = useRef<HTMLDivElement>(null), map = useRef<MLMap | null>(null);
   const [lines, setLines] = useState(true);
   const [area, setArea] = useState<{ a: number; built: boolean } | null>(null);
@@ -49,7 +51,14 @@ export default function SatelliteMap({ ar }: { ar: boolean }) {
   const toggle = () => { const v = !lines; setLines(v); for (const id of ['pf', 'ps', 'pl']) map.current?.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none'); };
   return (
     <>
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center', minHeight: 36 }}>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', minHeight: 36 }}>
+        {places.length > 0 && (
+          <select aria-label={ar ? 'اختر الحي' : 'Choose a district'} defaultValue="" style={{ font: 'inherit', padding: '9px 12px', borderRadius: 10, border: '1px solid var(--line)', background: 'var(--card)', color: 'var(--ink)', maxWidth: 220 }}
+            onChange={(e) => { const p = places.find((x) => x.id === Number(e.target.value)); if (p) map.current?.jumpTo({ center: p.at, zoom: 16.5 }); }}>
+            <option value="" disabled>{ar ? 'اختر الحي' : 'Choose a district'}</option>
+            {places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        )}
         <button className="btn" aria-pressed={lines} onClick={toggle}>{lines ? (ar ? 'إخفاء حدود القطع' : 'Hide plot lines') : (ar ? 'إظهار حدود القطع' : 'Show plot lines')}</button>
         <span className="sub">{area == null
           ? (ar ? 'قرّب الصورة ثم اضغط على قطعة لمعرفة مساحتها التقديرية' : 'Zoom in, then tap a plot for its estimated area')
