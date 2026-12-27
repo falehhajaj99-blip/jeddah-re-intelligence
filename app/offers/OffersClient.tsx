@@ -1,4 +1,6 @@
 'use client';
+import LandPrices, { useLand } from '@/components/LandPrices';
+import { compareWith, landDistrict, posName } from '@/lib/landPrices';
 import { ProjectList } from '@/app/map/Projects';
 import Link from 'next/link';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
@@ -19,7 +21,7 @@ const num = (s: string) => { const v = Number(s.replace(/[,،\s]/g, '')); return
 
 export default function OffersClient({ ar, districts, per }: { ar: boolean; districts: D[]; per: string }) {
   const T = (a: string, e: string) => (ar ? a : e);
-  const off = useOffers();
+  const off = useOffers(), land = useLand();
   const byId = useMemo(() => new Map(districts.map((d) => [d.id, d])), [districts]);
   const dn = (id: number | null) => { const d = id ? byId.get(id) : null; return d ? (ar ? d.ar : d.en) : T('غير محدد', 'Not set'); };
   const mapMed = (o: Offer) => (o.map_district_id ? byId.get(o.map_district_id)?.med ?? null : null);
@@ -89,11 +91,11 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
     const key: Record<string, (o: Offer) => number> = {
       new: (o) => -Date.parse(o.created_at), pa: (o) => o.price_sar ?? Infinity, pd: (o) => -(o.price_sar ?? -Infinity),
       sa: (o) => ppm(o) ?? Infinity, aa: (o) => (areaDoubt(o) ? Infinity : -(o.area_m2 ?? -Infinity)),
-      vs: (o) => { const m = o.district_id ? byId.get(o.district_id)?.med ?? mapMed(o) : mapMed(o); const p = ppm(o); return p && m ? p / m : Infinity; },
+      vs: (o) => { const m = compareWith(o, (o.district_id ? byId.get(o.district_id)?.med : null) ?? mapMed(o), land).med; const p = ppm(o); return p && m ? p / m : Infinity; },
     };
     const k = key[f.sort]; // one key per ad, not one per comparison
     return { rows: out.map((o) => ({ o, v: k(o) })).sort((a, b) => (a.v < b.v ? -1 : a.v > b.v ? 1 : 0)).map((x) => x.o), inDistrict: dq ? here.length : 0 };
-  }, [off.offers, df, byId, districts, hits, titles]);
+  }, [off.offers, df, byId, districts, hits, titles, land]);
 
   const total = off.offers.length;
   const extra = [f.kind, f.status !== 'open' ? 'x' : '', f.zone, f.pmin || f.pmax, f.amin || f.amax, f.smin || f.smax].filter(Boolean).length;
@@ -193,7 +195,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
             <div>
               <ul className="ocs">{rows.slice(0, shown).map((o) => {
                 const ppm = offerPpm(o);
-                const med = (o.district_id ? byId.get(o.district_id)?.med : null) ?? mapMed(o);
+                const cmp = compareWith(o, (o.district_id ? byId.get(o.district_id)?.med : null) ?? mapMed(o), land), med = cmp.med;
                 const diff = ppm && med ? (ppm / med - 1) * 100 : null;
                 const z = ZONES.find((x) => x.k === o.zone);
                 const pt = PTYPES.find((y) => y.k === o.ptype);
@@ -211,7 +213,8 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                       {ppm ? <span>{n0(ppm)} {T('ر.س/م²', 'SAR/m²')}</span> : null}
                       {o.status === 'closed' && <span>{T('مغلق', 'Closed')}</span>}
                     </div>
-                    {diff != null && <span className={`ocd ${diff <= 0 ? 'good' : 'high'}`}><bdi dir="ltr">{`${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`}</bdi> {T('عن وسيط الحي', 'vs district median')}</span>}
+                    {diff != null && <span className={`ocd ${diff <= 0 ? 'good' : 'high'}`}><bdi dir="ltr">{`${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`}</bdi> {cmp.kind === 'land' ? T('عن وسيط صفقات أراضي الحي', 'vs district land deals') : T('عن وسيط الحي', 'vs district median')}</span>}
+                    {cmp.kind === 'front' && <span className="ocd">{T(`${posName(o.gp!, true)}: لا تُقارن بوسيط الحي`, `${posName(o.gp!, false)}: not compared with the district median`)}</span>}
                     <div className="oca">
                       {o.source_url && <a className="btn" href={o.source_url} target="_blank" rel="noreferrer">{o.source === 'aqar' ? T('فتح الإعلان في عقار ↗', 'Open ad on Aqar ↗') : o.source === 'bayut' ? T('فتح الإعلان في بيوت ↗', 'Open ad on Bayut ↗') : T('فتح الإعلان ↗', 'Open ad ↗')}</a>}
                       {(locKind(o) === 'pin' || locKind(o) === 'manual')
@@ -225,11 +228,12 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                         <div><dt>{T('النطاق', 'Zone')}</dt><dd>{z ? z.code : '–'}{o.street_w ? ` · ${T(`شارع ${o.street_w} م`, `${o.street_w} m st`)}` : ''}</dd></div>
                         <div><dt>{T('المساحة م²', 'Area m²')}</dt><dd>{areaText(o, ar)}</dd></div>
                         <div><dt>{T('ر.س/م²', 'SAR/m²')}</dt><dd>{ppm ? n0(ppm) : '–'}</dd></div>
-                        <div><dt>{T('وسيط الحي ر.س/م²', 'District median SAR/m²')}</dt><dd>{med ? n0(med) : '–'}</dd></div>
+                        <div><dt>{cmp.kind === 'land' ? T('وسيط صفقات أراضي الحي ر.س/م²', 'District land-deal median SAR/m²') : T('وسيط الحي ر.س/م²', 'District median SAR/m²')}</dt><dd>{med ? n0(med) : '–'}</dd></div>
                         {o.contact && <div><dt>{T('التواصل', 'Contact')}</dt><dd>{o.contact}</dd></div>}
                         {o.land_use && <div><dt>{T('الاستخدام', 'Use')}</dt><dd>{o.land_use}</dd></div>}
                         {o.repeats ? <div><dt>{T('التكرار', 'Repeats')}</dt><dd>{T(`نُشر ${o.repeats} مرات`, `posted ${o.repeats} times`)}</dd></div> : null}
                       </dl>
+                      {o.ptype === 'land' && <LandPrices land={land} did={landDistrict(o)} at={o.gp ?? null} ar={ar} />}
                       {notes.map((x) => <p key={x} className="note">{x}</p>)}
                       {fl && <div className="rl">{fl}</div>}
                       {rl && <div className="rl"><i>{T('نظام البناء (تقدير): ', 'Building rules (estimate): ')}</i>{rl}</div>}

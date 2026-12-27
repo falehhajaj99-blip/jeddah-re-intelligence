@@ -43,7 +43,7 @@ const names = (k: AxisKey) => (isCorniche(k) ? ['الكورنيش', 'خالد ا
  *  may be further, up to the commercial depth. */
 export function offerAxis(o: { lng: number | null; lat: number | null; area_m2: number | null; title?: string | null }): AxisKey | null {
   if (o.lng == null || o.lat == null) return null;
-  const lim = Math.min(25 + Math.sqrt(o.area_m2 ?? 600) / 2 + 5, 180);
+  const lim = Math.min(25 + Math.sqrt(o.area_m2 ?? 600) / 2 + 10, 180);
   const own = norm(o.title?.match(/في (?:شارع|طريق) ([^,،]+)/)?.[1] ?? '');
   const n = nearAxes(o.lng, o.lat, (k) => (own && names(k).some((x) => own.includes(x)) ? Math.max(lim, DEPTH[AXIS[k].zone as keyof typeof DEPTH] + 25) : lim));
   const rank = { th1: 0, th2: 1, tr1: 2 } as Record<string, number>;

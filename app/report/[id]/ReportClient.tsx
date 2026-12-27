@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { OfferFacts, areaText, figureNotes, locKind, locNote, offerPpm, type Offer } from '@/app/map/Offers';
 import OfferRules from '@/app/map/OfferRules';
 import SimilarDeals from '@/app/map/SimilarDeals';
+import LandPrices from '@/components/LandPrices';
+import { landDistrict, type LandData } from '@/lib/landPrices';
 import Src from '@/components/Src';
 import { n0, qName } from '@/lib/format';
 import { PTYPES } from '@/lib/listing';
@@ -11,7 +13,7 @@ export type Quarter = { quarter: string; deals: number; median: number | null; p
 const MIN = 5; // a quarter with fewer deals shows no median
 
 /** One-page printable report for an offer: ad facts, similar recorded deals, building rules, district trend, sources. */
-export default function ReportClient({ ar, o, district, cls, trend, today }: { ar: boolean; o: Offer; district: string | null; cls: string; trend: Quarter[]; today: string }) {
+export default function ReportClient({ ar, o, land, district, cls, trend, today }: { ar: boolean; o: Offer; land: LandData | null; district: string | null; cls: string; trend: Quarter[]; today: string }) {
   const T = (a: string, e: string) => (ar ? a : e);
   const pt = PTYPES.find((x) => x.k === o.ptype);
   const ppm = offerPpm(o);
@@ -38,6 +40,7 @@ export default function ReportClient({ ar, o, district, cls, trend, today }: { a
       </div>
       <div className="rcols">
         <div>
+          {o.ptype === 'land' && <LandPrices land={land} did={landDistrict(o)} at={o.gp ?? null} ar={ar} open />}
           <SimilarDeals o={o} ar={ar} />
           {trend.length > 0 && <div className="ofacts">
             <h4>{T(`وسيط سعر المتر في ${district ?? ''} (${cls === 'commercial' ? 'تجاري' : 'سكني'}، كل المساحات)`, `Median SAR/m² in ${district ?? ''} (${cls}, all sizes)`)}</h4>

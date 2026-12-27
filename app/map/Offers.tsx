@@ -7,6 +7,8 @@ import { PTYPES, adFeatures, type PType } from '@/lib/listing';
 import type { HideReason } from '@/lib/cleanOffers';
 import { enrich, readFeed, type Feed } from '@/lib/offersFeed';
 import { refreshOffers } from '@/app/offers/actions';
+import { compareWith, landDistrict, type Pos } from '@/lib/landPrices';
+import LandPrices, { useLand } from '@/components/LandPrices';
 import OfferRules from './OfferRules';
 import SimilarDeals from './SimilarDeals';
 
@@ -20,7 +22,9 @@ export type Offer = {
   /** price or area as typed in the ad, when the ad's own text corrects it or it cannot be right */
   price_ad?: number | null; area_ad?: number | null; area_bad?: boolean | null; price_bad?: boolean; loc_sure?: boolean | null;
   /** facts read from the ad text on the server, so lists do not need the text */
-  feat?: { w: number | null; f: string[]; s: number | null; c: boolean } | null; gz?: string | null; gx?: string | null; lite?: boolean;
+  feat?: { w: number | null; f: string[]; s: number | null; c: boolean } | null; gz?: string | null; gx?: string | null;
+  /** on the sea or Corniche, on a main street, or inside the district; null without a confirmed pin */
+  gp?: Pos | null; lite?: boolean;
 };
 
 /** Advertisers sometimes type the project's land area into a unit ad (e.g. a 9,582 m² "apartment" for SAR 548k).
@@ -56,6 +60,9 @@ let loading: Promise<void> | null = null;
 const subs = new Set<(s: Store) => void>();
 const put = (s: Partial<Store>) => { store = { ...store, ...s }; subs.forEach((f) => f(store)); };
 
+/** The position needs the coast line, so it is loaded only when the team's own pins have to be placed. */
+const placed = async (row: Offer): Promise<Offer> => { const o = enrich(row); return { ...o, gp: (await import('@/lib/position')).positionOf(o) }; };
+
 /** The checked list (/api/offers) plus, read live, whatever the team added, pinned or closed. */
 async function loadOffers() {
   try {
@@ -63,7 +70,7 @@ async function loadOffers() {
     if (!res.ok) throw new Error(String(res.status));
     const feed = (await new Response(res.body!.pipeThrough(new DecompressionStream('gzip'))).json()) as Feed;
     const m = new Map(readFeed(feed).map((o) => [o.id, o]));
-    for (const o of (mine.data ?? []) as Offer[]) m.set(o.id, { ...enrich(o), repeats: m.get(o.id)?.repeats });
+    for (const o of (mine.data ?? []) as Offer[]) m.set(o.id, { ...(await placed(o)), repeats: m.get(o.id)?.repeats });
     put({ offers: [...m.values()], hidden: feed.hidden, loaded: true, err: '' });
   } catch (e) { put({ loaded: true, err: e instanceof Error ? e.message : String(e) }); }
 }
@@ -80,7 +87,7 @@ export function useOffers() {
   const add = async (o: Omit<Offer, 'id' | 'created_at' | 'status'>) => {
     const { data, error } = await sb().from('offers').insert(o).select('*').single();
     if (error) return error.message;
-    put({ offers: [enrich(data as Offer), ...store.offers] }); void refreshOffers(); return '';
+    const row = await placed(data as Offer); put({ offers: [row, ...store.offers] }); void refreshOffers(); return '';
   };
   const setStatus = async (id: string, status: 'open' | 'closed') => {
     const { error } = await sb().from('offers').update({ status }).eq('id', id);
@@ -89,7 +96,8 @@ export function useOffers() {
   /** Pin an offer by hand at the exact spot (kept through later imports). */
   const setLoc = async (id: string, lng: number, lat: number) => {
     const { error } = await sb().from('offers').update({ lng, lat, loc_kind: 'manual', loc_approx: false }).eq('id', id);
-    if (!error) { patch(id, { lng, lat, loc_kind: 'manual', loc_approx: false }); void refreshOffers(); }
+    if (!error) { const was = store.offers.find((o) => o.id === id); const at = { lng, lat, loc_kind: 'manual' as const, loc_approx: false };
+      patch(id, was ? { ...at, gp: (await import('@/lib/position')).positionOf({ ...was, ...at }) } : at); void refreshOffers(); }
     return error?.message ?? '';
   };
   const remove = async (id: string) => {
@@ -168,7 +176,8 @@ export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onChe
   const T = (a: string, e: string) => (ar ? a : e);
   const o = useFull(base);
   const ppm = offerPpm(o);
-  const diff = ppm && med ? (ppm / med - 1) * 100 : null;
+  const land = useLand(); const cmp = compareWith(o, med, land);
+  const diff = ppm && cmp.med ? (ppm / cmp.med - 1) * 100 : null;
   const z = ZONES.find((x) => x.k === o.zone);
   return (
     <div className="ppanel" role="dialog" aria-label={o.title}>
@@ -179,7 +188,8 @@ export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onChe
         <span><b>{o.price_sar ? (o.price_sar / 1e6).toFixed(2) : '–'}</b>{T('مليون ر.س', 'SAR m')}</span>
         <span><b style={areaDoubt(o) ? { fontSize: 13 } : undefined}>{areaText(o, ar)}</b>{areaDoubt(o) ? T('المساحة', 'area') : T('م²', 'm²')}</span>
         <span><b>{ppm ? n0(ppm) : '–'}</b>{T('ر.س/م²', 'SAR/m²')}</span>
-        <span><b dir="ltr">{diff == null ? '–' : `${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`}</b>{T('عن وسيط الحي', 'vs district median')}</span>
+        {cmp.kind === 'front' ? <span><b style={{ fontSize: 13 }}>{o.gp === 's' ? T('بحر أو كورنيش', 'Sea or Corniche') : T('شارع رئيسي', 'Main street')}</b>{T('موقع الأرض', 'position')}</span>
+          : <span><b dir="ltr">{diff == null ? '–' : `${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`}</b>{cmp.kind === 'all' ? T('عن وسيط الحي', 'vs district median') : T('عن صفقات أراضي الحي', 'vs district land deals')}</span>}
       </div>
       <div className="fact">
         {o.source_url && <a className="btn" href={o.source_url} target="_blank" rel="noreferrer">{T('فتح الإعلان ↗', 'Open ad ↗')}</a>}
@@ -187,7 +197,9 @@ export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onChe
       </div>
       {figureNotes(o, ar).map((x) => <p key={x} className="note">{x}</p>)}
       <details className="fdet"><summary>{T('مقارنة السعر بالصفقات', 'Price against recorded deals')}</summary>
-      {diff != null && <p className="note">{T(`وسيط سعر المتر لصفقات الحي المسجلة ${n0(med)} ر.س/م² (كل الأنواع، صكوك وزارة العدل).`, `District median for recorded deals is ${n0(med)} SAR/m² (all types, MoJ deeds).`)}</p>}
+      {o.ptype === 'land' && <LandPrices land={land} did={landDistrict(o)} at={o.gp ?? null} ar={ar} />}
+      {o.ptype !== 'land' && o.gp === 's' && <p className="note">{T('العقار قريب من البحر، ووسيط الحي يخلطه بالعقارات الداخلية، فلا تعتمد على النسبة وحدها.', 'This property is near the sea and the district median mixes it with inland ones, so do not rely on the percentage alone.')}</p>}
+      {diff != null && cmp.kind === 'all' && <p className="note">{T(`وسيط سعر المتر لصفقات الحي المسجلة ${n0(med)} ر.س/م² (كل الأنواع، صكوك وزارة العدل).`, `District median for recorded deals is ${n0(med)} SAR/m² (all types, MoJ deeds).`)}</p>}
       <SimilarDeals o={o} ar={ar} />
       </details>
       <details className="fdet"><summary>{T('مواصفات العقار', 'Property details')}</summary>

@@ -2,9 +2,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AXIS, ZONES, axisLabel, plotRules, type AxisKey, type ZoneKey, type StreetHint } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
+import type { Pos } from '@/lib/landPrices';
+import LandPrices, { useLand } from '@/components/LandPrices';
 import { fmt, type Measured } from './Measure';
 
-export type PlotPick = { lng: number; lat: number; district: string | null; med: number | null; hints?: StreetHint[]; roads?: string[]; axes?: { k: AxisKey; d: number }[] };
+export type PlotPick = { lng: number; lat: number; did?: number | null; district: string | null; med: number | null; hints?: StreetHint[]; roads?: string[]; axes?: { k: AxisKey; d: number }[] };
 const corniche = (k?: AxisKey | null) => !!k && k.startsWith('cor');
 
 const DOC = 'وثيقة أنظمة وضوابط البناء للمخطط المحلي لمحافظة جدة، أمانة محافظة جدة 1447هـ/2025م';
@@ -44,6 +46,13 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
   const [copied, setCopied] = useState(false);
   const a = Number(area.replace(/[,،\s]/g, '')); const w = Number(sw.replace(/[,،\s]/g, ''));
   const r = useMemo(() => (zone && a > 0 ? plotRules(zone, a, w > 0 ? w : null, ax) : null), [zone, a, w, ax]);
+  // position of the plot, for its price: what the person said it faces first, then the measured distance to the sea
+  const land = useLand();
+  const [coast, setCoast] = useState(Infinity);
+  useEffect(() => { let live = true; import('@/lib/position').then(({ seaDistance }) => { if (live) setCoast(seaDistance(pick.lng, pick.lat)); }); return () => { live = false; }; }, [pick.lng, pick.lat]);
+  const at: Pos = corniche(ax) || zone === 'tb' || (!sea && coast <= 100) ? 's' : ax || w >= 40 ? 'm' : 'i';
+  const own = land && pick.did ? land.d[pick.did] : undefined;
+  const med = at === 'i' ? own?.deal?.med ?? null : null; // only plots inside the district have a recorded deal median
   const depth = ax ? (AXIS[ax].zone === 'th1' ? 150 : AXIS[ax].zone === 'th2' ? 100 : 75) : 0;
   const away = ax ? axes.find((x) => x.k === ax)?.d ?? null : null;
   const gmaps = `https://www.google.com/maps?q=${pick.lat.toFixed(6)},${pick.lng.toFixed(6)}`;
@@ -139,12 +148,10 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
           {L(r.parking) && <><div className="ph">{T('مواقف السيارات', 'Parking')}</div><ul className="plist"><li>{L(r.parking)}</li></ul></>}
           {r.notes.length > 0 && <><div className="ph">{T('ملاحظات', 'Notes')}</div><ul className="plist">{r.notes.map((s, i) => <li key={i}>{L(s)}</li>)}</ul></>}
           </details>
-          {pick.med != null && corniche(ax) && <p className="note">{T(`وسيط الحي (${n0(pick.med)} ر.س/م²) محسوب من كل صفقات الحي ومعظمها داخلي، فلا يمثل قيمة أرض على الكورنيش.`, `The district median (${n0(pick.med)} SAR/m²) covers all of the district\u2019s deals, most of them inland, so it is not the value of a Corniche plot.`)}</p>}
-          {pick.med != null && r.gfa != null && !corniche(ax) && (
-            <p className="note">{T(`للمقارنة: وسيط سعر المتر لصفقات الحي (كل الأنواع) ${n0(pick.med)} ر.س/م²، أي نحو ${n0(Math.round(pick.med * a / Math.max(r.gfa, 1)))} ر.س لكل م² مسطحات مسموحة.`, `For comparison: the district's median deal price (all types) is ${n0(pick.med)} SAR/m², about ${n0(Math.round(pick.med * a / Math.max(r.gfa, 1)))} SAR per permitted m² of floor area.`)}</p>
-          )}
+          {med != null && r.gfa != null && r.gfa > 0 && <p className="note">{T(`كلفة الأرض لكل م² مسطحات مسموحة ${n0(Math.round(med * a / r.gfa))} ر.س = وسيط صفقات أراضي الحي ${n0(med)} × المساحة ÷ المسطحات.`, `Land cost per permitted m² of floor area: ${n0(Math.round(med * a / r.gfa))} SAR = district land-deal median ${n0(med)} × area ÷ floor area.`)}</p>}
         </>
       )}
+      <LandPrices land={land} did={pick.did ?? null} at={at} ar={ar} open />
       <a className="src src-moj" href="/data" title={DOC}><i aria-hidden="true" />{T(`المصدر: ${DOC}`, `Source: ${DOC_EN}`)}{r?.refs.length ? ` · ${r.refs.join(' · ')}` : ''}</a>
       <p className="note pz">{T('استرشادي فقط وليس إفادة رسمية. الجداول الخاصة ببعض الشوارع واللوحات التنظيمية وأنظمة المخططات المعتمدة تُقدَّم عليه.', 'Guidance only, not an official statement. Street-specific tables, Atlas panels and approved-plan rules take precedence.')}</p>
       {onOffer && <button className="btn" onClick={() => onOffer({ zone: zone ?? undefined, area: a > 0 ? a : null, streetW: w > 0 ? w : null })}>{T('أضف عرضاً على هذا الموقع', 'Add an offer at this spot')}</button>}

@@ -12,6 +12,7 @@ import { streetLayers, STREET_IDS } from './street';
 import OfferFilters, { NO_FILTER, matchesFilter, projectMatches, type OfferFilter } from './OfferFilters';
 import { useProjects, ProjectCard } from './Projects';
 import { findDistricts } from '@/lib/districtName';
+import LandPrices, { useLand } from '@/components/LandPrices';
 import Measure, { EMPTY, paintShape, type Measured } from './Measure';
 import { nameOnlyHints, type ZoneKey } from '@/lib/zoning';
 import type { Map as MLMap, MapMouseEvent, Marker } from 'maplibre-gl';
@@ -783,6 +784,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     const o = off.offers.find((x) => x.id === id); locRef.current = id; toOffers(); setOffSel(null); setDistOff(null); setTool('locate');
     if (o?.lng != null && o.lat != null) mapRef.current?.flyTo({ center: [o.lng, o.lat], zoom: 15.5, ...(real ? {} : { pitch: 0 }), duration: 1000 });
   };
+  const land = useLand();
   const medOf = (did: number | null) => (did ? byId.get(did)?.properties.med ?? null : null);
 
   const s = sel != null ? byId.get(sel)?.properties : undefined;
@@ -944,7 +946,8 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
             <button className="x" onClick={() => setDistOff(null)} aria-label={ar ? 'إغلاق' : 'Close'}>×</button>
             <div className="fchip off"><i />{ar ? 'عروض البيع' : 'Offers for sale'}</div>
             <h3>{dp ? name(dp) : ''} · {n0(list.length)} {ar ? (spot ? 'عروض في هذا الموقع' : 'عرض') : spot ? 'offers on this spot' : 'offers'}</h3>
-            {dp?.med != null && <p className="note">{ar ? `وسيط صفقات الحي المسجلة ${n0(dp.med)} ر.س/م² (${P})` : `District recorded-deal median ${n0(dp.med)} SAR/m² (${P})`}</p>}
+            {dp?.med != null && <p className="note">{ar ? `وسيط صفقات الحي المسجلة ${n0(dp.med)} ر.س/م² (كل الأنواع والمواقع، ${P})` : `District recorded-deal median ${n0(dp.med)} SAR/m² (all types and positions, ${P})`}</p>}
+            {did && <LandPrices land={land} did={did} at={null} ar={ar} />}
             <ul className="olist-ul">
               {list.slice(0, 60).map((o) => {
                 const ppm = offerPpm(o);
@@ -985,6 +988,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
             <span><b>{mn(s.val)}</b>{ar ? 'ر.س قيمة' : 'SAR value'}</span>
             <span><b>{s.score ?? '–'}</b>{ar ? 'الدرجة' : 'score'}</span>
           </div>
+          <LandPrices land={land} did={s.id} at={null} ar={ar} line />
           <Src k="calc" ar={ar} via={via} />
           <div className="flast">
             <div className="fl">{ar ? 'آخر صفقة مسجلة' : 'Latest recorded deal'}</div>
@@ -1024,6 +1028,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
                 <div className="k"><div className="l">{ar ? 'تغير النشاط' : 'Activity'}</div><div className={`v ${(s.act ?? 0) >= 0 ? 'pos' : 'neg'}`}><bdi dir="ltr">{pc(s.act)}</bdi></div></div>
                 <div className="k"><div className="l">{ar ? 'درجة الفرصة' : 'Score'}</div><div className="v">{s.score ?? '–'}</div><div className="u">/ 100</div></div>
               </div>
+              <LandPrices land={land} did={s.id} at={null} ar={ar} open />
               <Src k="calc" ar={ar} how={ar ? 'الدرجة منهجية المنصة وليست بيانات رسمية' : 'the score is a platform method, not official data'} via={via} />
               <div>
                 <div className="eyebrow" style={{ marginBottom: 6 }}>{ar ? 'الوسيط السنوي ر.س/م²' : 'Median by year, SAR/m²'}</div>
@@ -1056,7 +1061,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
               <div className="mact">
                 <Link className="btn" href={`/transactions?district=${s.id}`}>{ar ? 'الصفقات المقارنة' : 'Comparables'}</Link>
                 <Link className="btn ghost" href={`/opportunities?d=${s.id}`}>{ar ? 'تفاصيل الدرجة' : 'Score detail'}</Link>
-                {s.med != null && <Link className="btn ghost" href={`/feasibility?land=${s.med}&d=${s.id}`}>{ar ? 'دراسة جدوى' : 'Feasibility'}</Link>}
+                {s.med != null && <Link className="btn ghost" href={`/feasibility?land=${s.med}&did=${s.id}`}>{ar ? 'دراسة جدوى' : 'Feasibility'}</Link>}
               </div>
               <p className="note">{s.score == null
                 ? (ar ? 'الحي خارج أعلى 60 حياً قيمة، لذا لا تُحسب له درجة.' : 'Outside the top 60 districts by value, so no score is computed.')

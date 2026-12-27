@@ -74,7 +74,7 @@ export default function OppClient({ data, ar, initial, cur: P, prev: PP, grade }
               </div>
             ); })}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <Link className="btn" href={`/feasibility?land=${Math.round(cur.d.med_cur)}&d=${encodeURIComponent(name(cur.d))}`}>{ar ? 'تشغيل الجدوى' : 'Run feasibility'}</Link>
+              <Link className="btn" href={`/feasibility?land=${Math.round(cur.d.med_cur)}&did=${cur.d.id}`}>{ar ? 'تشغيل الجدوى' : 'Run feasibility'}</Link>
               <Link className="btn ghost" href={`/transactions?district=${cur.d.id}`}>{ar ? 'الصفقات' : 'Comparables'}</Link>
             </div>
             <details className="fdet"><summary>{ar ? 'عوامل لم تُحتسب بعد' : 'Not yet scored · data pending'}</summary>
