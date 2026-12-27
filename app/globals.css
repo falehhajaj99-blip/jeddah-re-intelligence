@@ -475,7 +475,7 @@ select option{background:var(--card);color:var(--ink)}
 .warnbox a {color: var(--gold);font-weight: 600; }
 
 /* v1.1 plot check (building rules) and internal offers on the map */
-.mbtn.tool{width:auto;padding:0 12px;gap:6px;font-size:13px;font-weight:600;white-space:nowrap}
+.mbtn.tool{font-family:inherit;width:auto;padding:0 12px;gap:6px;font-size:13px;font-weight:600;white-space:nowrap}
 .mbtn.tool.on{background:var(--lime);color:#fff;border-color:var(--lime)}
 .mhint{position:absolute;z-index:7;left:50%;transform:translateX(-50%);bottom:84px;display:flex;align-items:center;gap:10px;padding:10px 12px 10px 16px;border-radius:999px;background:var(--card);border:1px solid var(--gb);color:var(--gt);font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,0.12);max-width:calc(100% - 24px)}
 .mhint button{border:none;border-radius:999px;padding:6px 12px;background:var(--fill);color:var(--gt);cursor:pointer;font:inherit}

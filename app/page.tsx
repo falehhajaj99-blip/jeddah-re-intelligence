@@ -57,7 +57,7 @@ export default async function Dashboard() {
     ['/map', 'map', T('الخريطة', 'Map'), T('أسعار كل حي على خريطة جدة', 'Prices of every district')],
     ['/offers', 'offers', T('العروض', 'Offers'), T('أرض أو شقة أو فيلا للبيع', 'Land, flats and villas for sale')],
     ['/transactions', 'deals', T('الصفقات', 'Deals'), T('بكم بيع عقار مشابه؟', 'What did a similar one sell for?')],
-    ['/analyst?q=two', 'ask', T('قارن حيين', 'Compare two districts'), T('السعر والنشاط جنباً إلى جنب', 'Price and activity side by side')],
+    ['/analyst?q=two', 'ask', T('قارن بين الأحياء', 'Compare districts'), T('السعر والنشاط جنباً إلى جنب', 'Price and activity side by side')],
   ];
   const tools: [string, string, string, string, string][] = [
     ['/map?tool=plot', 'plot', T('فحص قطعة أرض', 'Plot check'), T('كم طابقاً يُسمح به؟ مع قياس الأرض على الصورة', 'How many floors are allowed, with measuring on the image'), 'P02'],
