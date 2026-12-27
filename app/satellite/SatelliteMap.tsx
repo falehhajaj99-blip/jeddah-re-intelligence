@@ -1,4 +1,5 @@
 'use client';
+import { plotTiles } from '@/lib/plotTiles';
 import { useEffect, useRef, useState } from 'react';
 import type { Map as MLMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -25,7 +26,7 @@ export default function SatelliteMap({ ar, places }: { ar: boolean; places: Plac
           version: 8,
           sources: {
             sat: { type: 'raster', tiles: [TILES], tileSize: 256, maxzoom: 19, attribution: 'Imagery © Esri, Vantor, Earthstar Geographics · Outlines © OpenStreetMap, Overture, Microsoft (ODbL)' },
-            plots: { type: 'vector', url: `pmtiles://${location.origin}/geo/jeddah-plots.pmtiles` },
+            plots: { type: 'vector', url: plotTiles() },
           },
           layers: [
             { id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-fade-duration': 0 } },

@@ -67,7 +67,7 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
   const gmaps = `https://www.google.com/maps?q=${pick.lat.toFixed(6)},${pick.lng.toFixed(6)}`;
 
   return (
-    <div className="ppanel" role="dialog" aria-label={T('فحص قطعة أرض', 'Plot check')}>
+    <div className="ppanel pchk" role="dialog" aria-label={T('فحص قطعة أرض', 'Plot check')}>
       <button className="x" onClick={onClose} aria-label={T('إغلاق', 'Close')}>×</button>
       <div className="fchip"><i />{T('نظام البناء المصرح به', 'Permitted building system')}</div>
       <h3>{pick.district ?? T('موقع مختار', 'Selected spot')}</h3>

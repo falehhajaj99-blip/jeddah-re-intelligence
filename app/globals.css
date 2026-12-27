@@ -915,3 +915,5 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 .lpt bdi{white-space:nowrap;font-size:.96em}
 /* tapped plot, under the map */
 .mplot{flex:1 1 320px;min-width:0}.mplot p{margin:0;font-size:14px;line-height:1.6}.mplot p.mexp{font-size:12.5px}.mplot button{border:0;border-radius:9px;background:var(--fill);color:var(--teal);font:inherit;font-weight:600;padding:5px 12px;margin-inline-start:8px;cursor:pointer}
+/* phones: leave the plot's outline in sight above its card */
+@media (max-width:899px){.mapstage .ppanel.pchk:not(.mpan){max-height:46dvh}}

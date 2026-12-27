@@ -14,6 +14,7 @@ import { useProjects, ProjectCard } from './Projects';
 import { findDistricts } from '@/lib/districtName';
 import LandPrices, { useLand } from '@/components/LandPrices';
 import Measure, { EMPTY, measureOf, paintShape, type Measured } from './Measure';
+import { plotTiles } from '@/lib/plotTiles';
 import { corners, type LL } from '@/lib/measure';
 import { nameOnlyHints, type ZoneKey } from '@/lib/zoning';
 import type { Map as MLMap, MapMouseEvent, Marker } from 'maplibre-gl';
@@ -317,7 +318,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           sources: {
             omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors' },
             sat: { type: 'raster', tiles: [`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19, attribution: 'Imagery © Esri, Vantor, Earthstar Geographics' },
-            plots: { type: 'vector', url: `pmtiles://${location.origin}/geo/jeddah-plots.pmtiles`, attribution: 'Plots © OSM, Overture, Microsoft (ODbL)' },
+            plots: { type: 'vector', url: plotTiles(), attribution: 'Plots © OSM, Overture, Microsoft (ODbL)' },
             lbl: { type: 'raster', tiles: [`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19 },
             roads: { type: 'raster', tiles: [`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19 },
             d: { type: 'geojson', data: fc as unknown as GeoJSON.FeatureCollection, promoteId: 'id' },
@@ -401,9 +402,11 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
             if (best) setMeasured({ ...best, est: true }); else setNoLine(true);
           };
           setNoLine(false);
-          const side = window.innerWidth >= 900 && e.point.x < 460; // keep the plot clear of the card that opens on the left
-          if (map.getZoom() < 16) { map.easeTo({ center: at, zoom: 17.5, offset: window.innerWidth >= 900 ? [190, 0] : [0, -140], duration: 900 }); map.once('idle', outline); }
-          else { outline(); if (side) map.panBy([e.point.x - 560, 0], { duration: 500 }); }
+          // keep the plot clear of the card: it opens on the left, or over the lower part of a phone's screen (46% of it, above the tab bar)
+          const big = window.innerWidth >= 900, r0 = map.getContainer().getBoundingClientRect(), free = Math.max(80, window.innerHeight * 0.54 - 56 - r0.top);
+          const offset: [number, number] = big ? [190, 0] : [0, free / 2 - r0.height / 2];
+          if (map.getZoom() < 16) { map.easeTo({ center: at, zoom: 17.5, offset, duration: 900 }); map.once('idle', outline); }
+          else { outline(); if (big ? e.point.x < 460 : e.point.y > free - 40) map.easeTo({ center: at, offset, duration: 500 }); }
           // the axes' centre lines (about 15 KB) load with the first plot check
           import('@/lib/axes').then(({ plotAxes }) => setPick({ ...at, did, district: p ? (ar ? p.ar : p.en) : null, med: p?.med ?? null, roads, hints: nameOnlyHints(roads), axes: plotAxes(at.lng, at.lat) }));
         }
