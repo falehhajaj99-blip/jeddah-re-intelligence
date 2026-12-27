@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AXIS, ZONES, axisLabel, plotRules, type AxisKey, type ZoneKey, type StreetHint } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
-import type { Pos } from '@/lib/landPrices';
+import { POS, posName, type Pos } from '@/lib/landPrices';
 import LandPrices, { useLand } from '@/components/LandPrices';
 import Nearby from '@/components/Nearby';
 import { fmt, type Measured } from './Measure';
@@ -28,7 +28,7 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
   const first = sea ?? axes.find((x) => x.d <= 60) ?? null;
   const [ax, setAx] = useState<AxisKey | null>(first && (!init?.zone || init.zone === AXIS[first.k].zone) ? first.k : null);
   const [zone, setZone] = useState<ZoneKey | null>(init?.zone ?? (first ? AXIS[first.k].zone : null));
-  const choose = (z: ZoneKey | null, k: AxisKey | null = null) => { setZone(z); setAx(k); };
+  const choose = (z: ZoneKey | null, k: AxisKey | null = null) => { setZone(z); setAx(k); setLike(null); };
   const [area, setArea] = useState(init?.area ? String(init.area) : '');
   const [sw, setSw] = useState(init?.streetW ? String(init.streetW) : '');
   useEffect(() => { if (measured?.area) setArea(String(Math.round(measured.area))); }, [measured]);
@@ -51,7 +51,13 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
   const land = useLand();
   const [coast, setCoast] = useState(Infinity);
   useEffect(() => { let live = true; import('@/lib/position').then(({ seaDistance }) => { if (live) setCoast(seaDistance(pick.lng, pick.lat)); }); return () => { live = false; }; }, [pick.lng, pick.lat]);
-  const at: Pos = corniche(ax) || zone === 'tb' || (!sea && coast <= 100) ? 's' : ax || w >= 40 ? 'm' : 'i';
+  const near = axes[0]?.k ?? null; // the closest main road in reach; not facing it means standing behind it
+  const auto: Pos = corniche(ax) || zone === 'tb' || (!sea && coast <= 100) ? 's' : ax || w >= 40 || zone === 'th1' || zone === 'th2' || zone === 'tr1' ? 'm'
+    : zone === 'tr_sa' || zone === 'tr_sf' ? 'c' : near ? 'b' : 'i';
+  const [like, setLike] = useState<Pos | null>(null); // the person's own choice, when the spot reads it wrongly
+  const at = like ?? auto;
+  const kinds = POS.filter((k) => k === at || k === 'm' || k === 'c' || k === 'i' || (k === 'b' ? !!near : !!sea || coast <= 400));
+  const road = at === 'm' ? ax ?? (like === 'm' && !corniche(near) ? near : null) : at === 'b' ? near : null;
   const own = land && pick.did ? land.d[pick.did] : undefined;
   const med = at === 'i' ? own?.deal?.med ?? null : null; // only plots inside the district have a recorded deal median
   const depth = ax ? (AXIS[ax].zone === 'th1' ? 150 : AXIS[ax].zone === 'th2' ? 100 : 75) : 0;
@@ -152,7 +158,9 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
           {med != null && r.gfa != null && r.gfa > 0 && <p className="note">{T(`كلفة الأرض لكل م² مسطحات مسموحة ${n0(Math.round(med * a / r.gfa))} ر.س = وسيط صفقات أراضي الحي ${n0(med)} × المساحة ÷ المسطحات.`, `Land cost per permitted m² of floor area: ${n0(Math.round(med * a / r.gfa))} SAR = district land-deal median ${n0(med)} × area ÷ floor area.`)}</p>}
         </>
       )}
-      <Nearby lng={pick.lng} lat={pick.lat} did={pick.did ?? null} district={pick.district} area={a > 0 ? a : null} pos={at} ar={ar} />
+      <label className="pf"><span>{T('تُقارن هذه الأرض كأنها', 'Compare this plot as')}</span>
+        <select value={at} onChange={(e) => setLike(e.target.value as Pos)}>{kinds.map((k) => <option key={k} value={k}>{posName(k, ar)}</option>)}</select></label>
+      <Nearby lng={pick.lng} lat={pick.lat} did={pick.did ?? null} district={pick.district} area={a > 0 ? a : null} pos={at} ax={road} ar={ar} />
       <LandPrices land={land} did={pick.did ?? null} at={at} ar={ar} />
       <a className="src src-moj" href="/data" title={DOC}><i aria-hidden="true" />{T(`المصدر: ${DOC}`, `Source: ${DOC_EN}`)}{r?.refs.length ? ` · ${r.refs.join(' · ')}` : ''}</a>
       <p className="note pz">{T('استرشادي فقط وليس إفادة رسمية. الجداول الخاصة ببعض الشوارع واللوحات التنظيمية وأنظمة المخططات المعتمدة تُقدَّم عليه.', 'Guidance only, not an official statement. Street-specific tables, Atlas panels and approved-plan rules take precedence.')}</p>

@@ -7,7 +7,7 @@ import { PTYPES, adFeatures, type PType } from '@/lib/listing';
 import type { HideReason } from '@/lib/cleanOffers';
 import { enrich, readFeed, type Feed } from '@/lib/offersFeed';
 import { refreshOffers } from '@/app/offers/actions';
-import { compareWith, landDistrict, type Pos } from '@/lib/landPrices';
+import { compareWith, landDistrict, posName, type Pos } from '@/lib/landPrices';
 import LandPrices, { useLand } from '@/components/LandPrices';
 import OfferRules from './OfferRules';
 import SimilarDeals from './SimilarDeals';
@@ -23,7 +23,7 @@ export type Offer = {
   price_ad?: number | null; area_ad?: number | null; area_bad?: boolean | null; price_bad?: boolean; loc_sure?: boolean | null;
   /** facts read from the ad text on the server, so lists do not need the text */
   feat?: { w: number | null; f: string[]; s: number | null; c: boolean } | null; gz?: string | null; gx?: string | null;
-  /** on the sea or Corniche, on a main street, or inside the district; null without a confirmed pin */
+  /** on the sea or Corniche, on a main street, behind one, or inside the district (commercial or residential); null without a confirmed pin */
   gp?: Pos | null; lite?: boolean;
 };
 
@@ -96,7 +96,7 @@ export function useOffers() {
   /** Pin an offer by hand at the exact spot (kept through later imports). */
   const setLoc = async (id: string, lng: number, lat: number) => {
     const { error } = await sb().from('offers').update({ lng, lat, loc_kind: 'manual', loc_approx: false }).eq('id', id);
-    if (!error) { const was = store.offers.find((o) => o.id === id); const at = { lng, lat, loc_kind: 'manual' as const, loc_approx: false };
+    if (!error) { const was = store.offers.find((o) => o.id === id); const at = { lng, lat, loc_kind: 'manual' as const, loc_approx: false, ...(was?.ptype === 'land' ? { gx: (await import('@/lib/axes')).offerAxis({ ...was, lng, lat }) } : {}) };
       patch(id, was ? { ...at, gp: (await import('@/lib/position')).positionOf({ ...was, ...at }) } : at); void refreshOffers(); }
     return error?.message ?? '';
   };
@@ -188,7 +188,7 @@ export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onChe
         <span><b>{o.price_sar ? (o.price_sar / 1e6).toFixed(2) : '–'}</b>{T('مليون ر.س', 'SAR m')}</span>
         <span><b style={areaDoubt(o) ? { fontSize: 13 } : undefined}>{areaText(o, ar)}</b>{areaDoubt(o) ? T('المساحة', 'area') : T('م²', 'm²')}</span>
         <span><b>{ppm ? n0(ppm) : '–'}</b>{T('ر.س/م²', 'SAR/m²')}</span>
-        {cmp.kind === 'front' ? <span><b style={{ fontSize: 13 }}>{o.gp === 's' ? T('بحر أو كورنيش', 'Sea or Corniche') : T('شارع رئيسي', 'Main street')}</b>{T('موقع الأرض', 'position')}</span>
+        {cmp.kind === 'front' ? <span><b style={{ fontSize: 13 }}>{posName(o.gp!, ar)}</b>{T('موقع الأرض', 'position')}</span>
           : <span><b dir="ltr">{diff == null ? '–' : `${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`}</b>{cmp.kind === 'all' ? T('عن وسيط الحي', 'vs district median') : T('عن صفقات أراضي الحي', 'vs district land deals')}</span>}
       </div>
       <div className="fact">

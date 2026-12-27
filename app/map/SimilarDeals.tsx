@@ -17,7 +17,8 @@ export default function SimilarDeals({ o, ar }: { o: Offer; ar: boolean }) {
   const T = (a: string, e: string) => (ar ? a : e);
   const [st, setSt] = useState<{ id: string; deals: Deal[]; from: string; err?: boolean } | null>(null);
   const area = o.area_m2 && !areaDoubt(o) ? Number(o.area_m2) : null;
-  const cls = o.ptype === 'commercial' ? 'commercial' : 'residential';
+  // a plot on a main street or sold as commercial is read against commercial deeds only
+  const cls = o.ptype === 'commercial' || (o.ptype === 'land' && (o.gp === 'm' || o.gp === 'c' || o.land_use === 'تجاري')) ? 'commercial' : 'residential';
   const lo = area ? Math.round(area * (1 - BAND)) : 0, hi = area ? Math.round(area * (1 + BAND)) : 0;
   useEffect(() => {
     if (!area || !o.district_id) return;
@@ -54,7 +55,7 @@ export default function SimilarDeals({ o, ar }: { o: Offer; ar: boolean }) {
   const ppms = deals.map((d) => Number(d.price_per_m2));
   const med = median(ppms)!, q1 = quantile(ppms, 0.25)!, q3 = quantile(ppms, 0.75)!;
   // deeds do not say where a plot stands, so they give no price for one on the sea or a main street
-  const front = o.ptype === 'land' && (o.gp === 's' || o.gp === 'm');
+  const front = o.ptype === 'land' && !!o.gp && o.gp !== 'i';
   const priced = (o.ptype === 'land' && !front) || o.ptype === 'apartment' || o.ptype === 'floor';
   const ask = offerPpm(o); const gap = priced && ask ? (ask / med - 1) * 100 : null;
   const m = (v: number) => (v / 1e6).toFixed(2);
@@ -65,7 +66,7 @@ export default function SimilarDeals({ o, ar }: { o: Offer; ar: boolean }) {
       {priced && <div><dt>{T('السعر الاسترشادي', 'Indicative price')}</dt><dd>{T(`${m(med * area)} مليون ر.س`, `SAR ${m(med * area)}m`)}</dd></div>}
       {priced && <div><dt>{T('المدى المعتاد', 'Usual range')}</dt><dd>{T(`${m(q1 * area)} إلى ${m(q3 * area)} مليون`, `${m(q1 * area)} to ${m(q3 * area)}m`)}</dd></div>}
     </dl>
-    {front && <p className="note">{T('هذه صفقات الحي كله ومعظمها داخلي، فلا نبني عليها سعراً لأرض على واجهة رئيسية. راجع جدول أسعار الأراضي حسب الموقع.', 'These deals cover the whole district and are mostly inland, so no price is drawn from them for a frontage plot. See the table of land prices by position.')}</p>}
+    {front && <p className="note">{T('هذه صفقات من الحي كله ولا يُعرف شارع كل منها، فلا نبني عليها سعراً لهذه الأرض. راجع جدول أسعار الأراضي حسب الموقع.', 'These deals come from the whole district and their streets are unknown, so no price is drawn from them for this plot. See the table of land prices by position.')}</p>}
     {o.ptype === 'apartment' && o.gp === 's' && <p className="note">{T('الشقة قريبة من البحر، والصفقات المشابهة قد تكون داخلية، فالسعر الاسترشادي أقل دقة هنا.', 'This flat is near the sea while similar deals may be inland, so the indicative price is less exact here.')}</p>}
     {gap != null && <p className={`note ${gap <= 0 ? 'up' : 'down'}`}>{Math.abs(gap) < 1 ? T('السعر المطلوب يساوي وسيط الصفقات المشابهة تقريباً.', 'The asking price is about the median of similar deals.')
       : T(`السعر المطلوب ${gap > 0 ? 'أعلى' : 'أقل'} من وسيط الصفقات المشابهة بنسبة ${Math.abs(gap).toFixed(0)}%.`, `Asking price is ${Math.abs(gap).toFixed(0)}% ${gap > 0 ? 'above' : 'below'} the median of similar deals.`)}</p>}
