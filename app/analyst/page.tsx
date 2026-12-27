@@ -35,7 +35,7 @@ export default async function Analyst({ searchParams }: { searchParams: Promise<
         <p className="sub">{T('كل إجابة هنا ناتجة عن استعلام مباشر لقاعدة البيانات. الأسئلة الحرة بالذكاء الاصطناعي تُفعَّل عند ربط مفتاح نموذج اللغة.', 'Every answer here comes from a live database query. Free-text questions switch on when a language-model API key is connected.')}</p></header>
       <div className="seg" role="group">
         <Link href="/analyst?q=offers" aria-current={mode === 'offers'}>{T('الصفقات مقابل العروض', 'Deals against offers')}</Link>
-        <Link href="/analyst?q=two" aria-current={mode === 'two'}>{T('قارن بين حيين', 'Compare two districts')}</Link>
+        <Link href="/analyst?q=two" aria-current={mode === 'two'}>{T('قارن بين الأحياء', 'Compare districts')}</Link>
         <Link href="/analyst?q=compare" aria-current={mode === 'compare'}>{T('قارن بين ثلاثة أحياء', 'Compare three districts')}</Link>
         <Link href="/analyst?q=rising" aria-current={mode === 'rising'}>{T('أين يرتفع النشاط؟', 'Where is activity rising?')}</Link>
         <Link href="/analyst?q=district" aria-current={mode === 'district'}>{T('تاريخ حي', 'District history')}</Link>
