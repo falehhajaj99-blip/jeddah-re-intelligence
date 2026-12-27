@@ -464,8 +464,11 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
 
   // follow ?d= in the address (deep links, quick search)
   useEffect(() => { const d = Number(params.get('d')); if (d && byId.has(d)) setSel(d); }, [params, byId]);
-  useEffect(() => { if (params.get('tool') === 'plot') setTool('plot'); if (params.get('mode') === 'offers') toOffers(); // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params]);
+  // read once per value: opening a district also changes the address, and must not switch the map back to offers
+  const urlTool = params.get('tool'), urlMode = params.get('mode');
+  useEffect(() => { if (urlTool === 'plot') setTool('plot'); }, [urlTool]);
+  useEffect(() => { if (urlMode === 'offers') toOffers(); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlMode]);
   useEffect(() => {
     const id = params.get('locate'); if (!id || !ready || !off.loaded) return;
     if (off.offers.some((x) => x.id === id) && locRef.current !== id) startLocate(id);
