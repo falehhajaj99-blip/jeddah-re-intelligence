@@ -13,7 +13,8 @@ import OfferFilters, { NO_FILTER, matchesFilter, projectMatches, type OfferFilte
 import { useProjects, ProjectCard } from './Projects';
 import { findDistricts } from '@/lib/districtName';
 import LandPrices, { useLand } from '@/components/LandPrices';
-import Measure, { EMPTY, paintShape, type Measured } from './Measure';
+import Measure, { EMPTY, measureOf, paintShape, type Measured } from './Measure';
+import { corners, type LL } from '@/lib/measure';
 import { nameOnlyHints, type ZoneKey } from '@/lib/zoning';
 import type { Map as MLMap, MapMouseEvent, Marker } from 'maplibre-gl';
 
@@ -37,7 +38,7 @@ const DIV_BREAKS = [-0.1, -0.03, 0.03, 0.1];
 const LIME = '#D4AF61';
 const MIXC: Record<string, string> = { residential: '#1E7D46', commercial: '#D39A2C', agricultural: '#8E8E93', other: '#C7C7CC' };
 
-const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
+const ESRI = 'https://services.arcgisonline.com/ArcGIS/rest/services';
 const SUPA = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
@@ -177,11 +178,12 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const [ready, setReady] = useState(false);
   const [metric, setMetric] = useState<Metric>('med');
   const [view, setView] = useState<View>('districts');
-  const [base, setBase] = useState<Base>('satl');
-  const baseSet = useRef(false); // the team picked a base map by hand: never switch it for them
-  const [opacity, setOpacity] = useState(0.55);
+  const [base, setBase] = useState<Base>('sat');
+  const [opacity, setOpacity] = useState(0.4);
   const [threeD, setThreeD] = useState(false);
-  const [bld, setBld] = useState(true);
+  const [bldPick, setBld] = useState<boolean | null>(null); // null: not chosen, so buildings stay off the satellite image
+  const [plots, setPlots] = useState(true); // estimated plot lines over the imagery
+  const [plotSel, setPlotSel] = useState<{ id: number; area: number; one: boolean; did: number } | null>(null);
   const [showPins, setShowPins] = useState(true);
   const [tilt, setTilt] = useState(false);
   const [far, setFar] = useState(true); // too far out for 3D buildings
@@ -224,6 +226,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const drawingRef = useRef(false);
   useEffect(() => { drawingRef.current = drawing; }, [drawing]);
   const [measured, setMeasured] = useState<Measured | null>(null);
+  const checkNo = useRef(0); const [noLine, setNoLine] = useState(false); // the tapped spot has no plot outline of its own
   const baseBefore = useRef<Base | null>(null); // the plain map to return to after measuring on imagery
   const [trend, setTrend] = useState<{ yr: number; deals: number; median_ppsm: number }[] | null>(null);
 
@@ -235,19 +238,23 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const hidePrices = () => { setShowPins(false); setView('clean'); setWid(false); setSel(null); };
   // two clear modes, like deal/listing maps: recorded deals (district prices) or offers for sale (ads only)
   const mode: 'deals' | 'offers' | 'mixed' = showOffers ? (pricesOn ? 'mixed' : 'offers') : 'deals';
-  const toDeals = () => { if (!baseSet.current) setBase('satl'); setShowOffers(false); setShowPins(true); setView('districts'); setOffSel(null); setDistOff(null); setProjSel(null); };
+  const toDeals = () => { setShowOffers(false); setShowPins(true); setView('districts'); setOffSel(null); setDistOff(null); setProjSel(null); };
   useEffect(() => { offModeRef.current = showOffers && !pricesOn; }, [showOffers, pricesOn]);
   const toOffers = () => {
-    // price tags read best on the plain street map seen from above; satellite and 3D stay one tap away
-    if (!showOffers) { if (!baseSet.current) setBase('light'); if (base !== 'real') setTilt(false); }
+    // the same clear satellite image and plot lines as the deals (user, 2026-12-27); street map and 3D stay one tap away
+    if (!showOffers && base !== 'real') setTilt(false);
     setShowOffers(true); setShowPins(false); setView('clean'); setWid(false); setSel(null); setSheet(false); };
 
+  // a district's own card, or its ads when the map shows offers
+  const openDistrict = (id: number) => { setPlotSel(null); if (offModeRef.current) { setDistOff(id); setOffSel(null); } else setSel(id); };
   // plain white map from above, or the real city: satellite imagery, tilted camera and 3D buildings
   const real = base === 'real';
+  const bld = bldPick ?? (real || base === 'light');
+  const plotsOn = plots && base !== 'light';
   const pickBase = (k: Base) => {
-    baseSet.current = true; setBase(k);
+    setBase(k); setBld(null);
     const m = mapRef.current;
-    if (k === 'real') { setBld(true); setTilt(true); m?.easeTo({ pitch: 55, bearing: -18, duration: 900 }); }
+    if (k === 'real') { setTilt(true); m?.easeTo({ pitch: 55, bearing: -18, duration: 900 }); }
     else if (real && showOffers) { setTilt(false); m?.easeTo({ pitch: 0, bearing: 0, duration: 900 }); }
   };
   // buildings only exist from close up: go to the tag nearest the middle of the screen
@@ -283,7 +290,8 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const maplibregl = await import('maplibre-gl');
+      const [maplibregl, { Protocol }] = await Promise.all([import('maplibre-gl'), import('pmtiles')]);
+      maplibregl.addProtocol('pmtiles', new Protocol().tile);
       maplibregl.setWorkerUrl('/maplibre/maplibre-gl-worker.mjs');
       if (cancelled || !box.current) return;
       libRef.current = maplibregl;
@@ -308,7 +316,8 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           light: { anchor: 'viewport', color: '#FFFFFF', intensity: 0.4, position: [1.4, 210, 35] },
           sources: {
             omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors' },
-            sat: { type: 'raster', tiles: [`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' },
+            sat: { type: 'raster', tiles: [`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19, attribution: 'Imagery © Esri, Vantor, Earthstar Geographics' },
+            plots: { type: 'vector', url: `pmtiles://${location.origin}/geo/jeddah-plots.pmtiles`, attribution: 'Plot outlines © OpenStreetMap, Overture, Microsoft (ODbL)' },
             lbl: { type: 'raster', tiles: [`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19 },
             roads: { type: 'raster', tiles: [`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19 },
             d: { type: 'geojson', data: fc as unknown as GeoJSON.FeatureCollection, promoteId: 'id' },
@@ -316,11 +325,15 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
             draw: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
           },
           layers: [
-            { id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-saturation': 0.12, 'raster-contrast': 0.1 } },
+            { id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-fade-duration': 0 } },
             ...streetLayers(ar),
             { id: 'fill', type: 'fill', source: 'd', paint: { 'fill-color': '#8C8676', 'fill-opacity': 0.55 } },
             { id: 'ext', type: 'fill-extrusion', source: 'd', layout: { visibility: 'none' }, paint: { 'fill-extrusion-color': '#8C8676', 'fill-extrusion-opacity': 0.85, 'fill-extrusion-height': ['*', ['coalesce', ['get', 'deals'], 0], 6] } },
             { id: 'line', type: 'line', source: 'd', paint: { 'line-color': '#FFFFFF', 'line-opacity': 0.55, 'line-width': 0.8 } },
+            // estimated plot lines, as on /satellite: thin white with a soft dark edge, only from close up
+            { id: 'pf', type: 'fill', source: 'plots', 'source-layer': 'plots', minzoom: 15, paint: { 'fill-color': '#FFFFFF', 'fill-opacity': ['case', ['boolean', ['feature-state', 'on'], false], 0.28, 0] } },
+            { id: 'ps', type: 'line', source: 'plots', 'source-layer': 'plots', minzoom: 15, paint: { 'line-color': '#000000', 'line-opacity': 0.35, 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 0.8, 18, 2.6, 20, 4.5] } },
+            { id: 'pl', type: 'line', source: 'plots', 'source-layer': 'plots', minzoom: 15, paint: { 'line-color': '#FFFFFF', 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 0.4, 18, 1.3, 20, 2.4] } },
             { id: 'roads', type: 'raster', source: 'roads', paint: { 'raster-opacity': 0.7 } },
             // real building footprints and heights from OpenStreetMap; towers glow lime the taller they are
             { id: 'bld', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 13.5, paint: {
@@ -354,7 +367,11 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       map.on('mousemove', 'ext', (e: MapMouseEvent & { features?: { id?: string | number; properties: unknown }[] }) => onMove(e));
       const leave = () => { if (hoverId.current != null) map.setFeatureState({ source: 'd', id: hoverId.current }, { hover: false }); hoverId.current = null; setTip(null); map.getCanvas().style.cursor = ''; };
       map.on('mouseleave', 'fill', leave); map.on('mouseleave', 'ext', leave);
-      const click = (e: MapMouseEvent & { features?: { id?: string | number }[] }) => { if (toolRef.current !== 'none' || drawingRef.current) return; if (map.getLayer('dt') && map.queryRenderedFeatures(e.point, { layers: ['dt'] }).length) return; if (map.getLayer('offt') && map.queryRenderedFeatures(e.point, { layers: ['offt', 'offd', ...(map.getLayer('projp') ? ['projp', 'projl'] : [])] }).length) return; const id = Number(e.features?.[0]?.id); if (!id) return; if (offModeRef.current) { setDistOff(id); setOffSel(null); } else setSel(id); };
+      const click = (e: MapMouseEvent & { features?: { id?: string | number }[] }) => { if (toolRef.current !== 'none' || drawingRef.current) return; if (map.getLayer('dt') && map.queryRenderedFeatures(e.point, { layers: ['dt'] }).length) return; if (map.getLayer('offt') && map.queryRenderedFeatures(e.point, { layers: ['offt', 'offd', ...(map.getLayer('projp') ? ['projp', 'projl'] : [])] }).length) return; const id = Number(e.features?.[0]?.id); if (!id) return;
+        // close up, a tap is about the plot under the finger: name it under the map and leave the view where it is
+        const pf = map.getZoom() >= 15 && map.getLayoutProperty('pl', 'visibility') !== 'none' ? map.queryRenderedFeatures(e.point, { layers: ['pf'] })[0] : undefined;
+        if (pf?.id != null) { setPlotSel({ id: Number(pf.id), area: Number(pf.properties.a), one: pf.properties.k === 1, did: id }); return; }
+        openDistrict(id); };
       map.on('click', 'fill', click); map.on('click', 'ext', click);
       // plot check / add offer: any spot on the map, inside a district polygon or not
       map.on('click', (e: MapMouseEvent) => {
@@ -370,7 +387,23 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           const r = Math.max(8, Math.min(60 / mpp, 40));
           const near = map.getLayer('rdn') ? map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers: ['rdn'] }) : [];
           const roads = [...new Set(near.map((x) => String((x.properties as Record<string, unknown>)['name:ar'] ?? (x.properties as Record<string, unknown>).name ?? '')).filter(Boolean))];
-          setMeasured(null);
+          setMeasured(null); setPlotSel(null); const turn = ++checkNo.current;
+          // the plot under the finger gives its outline and area; its corners can then be moved onto the wall
+          const outline = () => {
+            if (checkNo.current !== turn || !map.getLayer('pf')) return;
+            const q = map.project(at), hit = map.queryRenderedFeatures(q, { layers: ['pf'] })[0];
+            if (!hit || hit.properties.k !== 1) { setNoLine(true); return; } // undivided land: its area would be a whole block, not a plot
+            // a plot on a tile's edge comes in pieces: take the piece that matches its full area
+            const full = Number(hit.properties.a), rings = map.querySourceFeatures('plots', { sourceLayer: 'plots', filter: ['==', ['id'], hit.id!] })
+              .flatMap((f) => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates[0]] : f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates.map((x) => x[0]) : []));
+            const best = rings.map((x) => measureOf({ pts: corners(x.slice(0, -1) as LL[]), kind: 'area' })).filter((m) => m.area && Math.abs(m.area - full) < full * 0.05)
+              .sort((x, y) => Math.abs(x.area! - full) - Math.abs(y.area! - full))[0];
+            if (best) setMeasured({ ...best, est: true }); else setNoLine(true);
+          };
+          setNoLine(false);
+          const side = window.innerWidth >= 900 && e.point.x < 460; // keep the plot clear of the card that opens on the left
+          if (map.getZoom() < 16) { map.easeTo({ center: at, zoom: 17.5, offset: window.innerWidth >= 900 ? [190, 0] : [0, -140], duration: 900 }); map.once('idle', outline); }
+          else { outline(); if (side) map.panBy([e.point.x - 560, 0], { duration: 500 }); }
           // the axes' centre lines (about 15 KB) load with the first plot check
           import('@/lib/axes').then(({ plotAxes }) => setPick({ ...at, did, district: p ? (ar ? p.ar : p.en) : null, med: p?.med ?? null, roads, hints: nameOnlyHints(roads), axes: plotAxes(at.lng, at.lat) }));
         }
@@ -525,7 +558,10 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     map.setPaintProperty('fill', 'fill-color', colorExpr as never);
     map.setPaintProperty('ext', 'fill-extrusion-color', colorExpr as never);
     // normal view: no colours and no borders; the fill stays invisible so districts remain clickable
-    map.setPaintProperty('fill', 'fill-opacity', clean || drawing ? 0 : opacity); // plain imagery while measuring
+    // plain imagery while measuring; over the satellite image the colours fade as you move in, so the ground shows clearly
+    map.setPaintProperty('fill', 'fill-opacity', (clean || drawing ? 0 : base === 'light' ? opacity : ['interpolate', ['linear'], ['zoom'], 12.5, opacity, 14.5, 0]) as never);
+    for (const id of ['ps', 'pl']) map.setLayoutProperty(id, 'visibility', plotsOn && !drawing ? 'visible' : 'none');
+    map.setLayoutProperty('pf', 'visibility', drawing ? 'none' : 'visible'); // unseen, it still gives the plot check its outline
     map.setLayoutProperty('fill', 'visibility', threeD && !clean ? 'none' : 'visible');
     map.setLayoutProperty('ext', 'visibility', threeD && !clean && !drawing ? 'visible' : 'none');
     map.setLayoutProperty('line', 'visibility', clean && !showOffers ? 'none' : 'visible');
@@ -544,7 +580,14 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     map.setFilter('bld', onSat ? ['>', ['coalesce', ['get', 'render_height'], 5], 6] : null);
     map.setLayoutProperty('bldu', 'visibility', bld && onSat ? 'visible' : 'none');
     if (map.getLayer('bld')) map.setLayoutProperty('bld', 'visibility', bld ? 'visible' : 'none');
-  }, [ready, colorExpr, opacity, threeD, base, bld, clean, showOffers, drawing]);
+  }, [ready, colorExpr, opacity, threeD, base, bld, plotsOn, clean, showOffers, drawing]);
+
+  // light up the tapped plot
+  useEffect(() => {
+    const map = mapRef.current; if (!map || !ready || !plotSel) return;
+    const at = { source: 'plots', sourceLayer: 'plots', id: plotSel.id };
+    map.setFeatureState(at, { on: true }); return () => { if (mapRef.current === map) map.setFeatureState(at, { on: false }); };
+  }, [plotSel, ready]);
 
   useEffect(() => {
     const map = mapRef.current; if (!map || !ready) return;
@@ -625,7 +668,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   useEffect(() => { const map = mapRef.current; if (map && ready && !drawing) paintShape(map, measured ?? EMPTY); }, [measured, drawing, ready]);
   const startDraw = () => {
     const map = mapRef.current; if (drawing || !map) return;
-    if (base === 'light') { baseBefore.current = base; setBase('satl'); }
+    if (base === 'light') { baseBefore.current = base; setBase('sat'); }
     setOrbit(false); setTip(null); setDrawing(true);
     const near = map.getZoom() < 17;
     map.easeTo({ ...(pick && near ? { center: [pick.lng, pick.lat] as [number, number], zoom: 18 } : {}), pitch: 0, duration: 900 });
@@ -797,7 +840,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const latest = deals?.find((d) => d.is_valid_for_pricing) ?? deals?.[0];
 
   const close = () => { setSel(null); if (mobile) setSheet(false); };
-  const baseOpts: [Base, string][] = [['real', ar ? 'واقعية ثلاثية الأبعاد' : 'Realistic 3D'], ['satl', ar ? 'قمر صناعي + أسماء' : 'Satellite + labels'], ['sat', ar ? 'قمر صناعي' : 'Satellite'], ['light', ar ? 'خريطة الشوارع' : 'Street map']];
+  const baseOpts: [Base, string][] = [['sat', ar ? 'قمر صناعي' : 'Satellite'], ['satl', ar ? 'قمر صناعي + أسماء' : 'Satellite + labels'], ['real', ar ? 'واقعية ثلاثية الأبعاد' : 'Realistic 3D'], ['light', ar ? 'خريطة الشوارع' : 'Street map']];
   const showCard = !!(s && !mobile && !sheet);
   const averages = wide && shownN > FEW; // the offers map is still showing averages
   const zoomBy = (d: number) => { const m = mapRef.current; if (m) { setOrbit(false); m.easeTo({ zoom: m.getZoom() + d, duration: 300 }); } };
@@ -893,6 +936,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
                 <input type="range" min={0.15} max={0.9} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} />
               </label>
             )}
+            {base !== 'light' && <label className="opt chk"><input type="checkbox" checked={plots} onChange={(e) => setPlots(e.target.checked)} />{ar ? 'حدود القطع التقديرية (قرّب لتظهر)' : 'Estimated plot lines (zoom in to see)'}</label>}
             <label className="opt chk"><input type="checkbox" checked={showPins} onChange={(e) => setShowPins(e.target.checked)} />{ar ? 'دبابيس الأسعار' : 'Price pins'}</label>
             {<label className="opt chk"><input type="checkbox" checked={showOffers} onChange={(e) => setShowOffers(e.target.checked)} />{ar ? `عروض البيع (${n0(openN)})` : `Offers for sale (${n0(openN)})`}</label>}
             <label className="opt chk"><input type="checkbox" checked={tilt} onChange={(e) => setTilt(e.target.checked)} />{ar ? 'منظور مائل ثلاثي الأبعاد' : 'Tilted 3D camera'}</label>
@@ -927,7 +971,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       {pick && !draft && (
         <div className={drawing ? 'pwrap hide' : 'pwrap'}>
         <PlotPanel key={`${pick.lng},${pick.lat}`} pick={pick} ar={ar} onClose={() => { setPick(null); endDraw(); setMeasured(null); }}
-          measured={measured} onDraw={startDraw}
+          measured={measured} onDraw={startDraw} noLine={noLine}
           onOffer={(z) => { setDraft({ lng: pick.lng, lat: pick.lat, did: pick.did, init: z }); setPick(null); setMeasured(null); }}
           init={offer ? { zone: (offer.zone ?? undefined) as ZoneKey | undefined, area: areaDoubt(offer) ? null : offer.area_m2, streetW: offer.street_w } : undefined} />
         </div>
@@ -1087,14 +1131,19 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
             </>
           )}
           <details className="fdet"><summary>{ar ? 'المصادر' : 'Sources'}</summary><p className="note msrc">{ar
-            ? 'المصادر: صفقات وزارة العدل (أ)؛ حدود الأحياء من نسخة غير رسمية لبيانات العنوان الوطني (ج)، وليست حدوداً رسمية؛ الصور وأسماء الشوارع من Esri؛ المباني من OpenStreetMap.'
-            : 'Sources: MoJ deeds (A); district boundaries from an unofficial copy of National Address data (C), not official borders; imagery and street names by Esri; buildings from OpenStreetMap.'}</p></details>
+            ? 'المصادر: صفقات وزارة العدل (أ)؛ حدود الأحياء من نسخة غير رسمية لبيانات العنوان الوطني (ج)، وليست حدوداً رسمية؛ الصور وأسماء الشوارع من Esri؛ المباني من OpenStreetMap؛ حدود القطع تقدير المنصة من بيانات OpenStreetMap وOverture وMicrosoft المفتوحة.'
+            : 'Sources: MoJ deeds (A); district boundaries from an unofficial copy of National Address data (C), not official borders; imagery and street names by Esri; buildings from OpenStreetMap; plot lines are estimated by the platform from open OpenStreetMap, Overture and Microsoft data.'}</p></details>
         </aside>
       )}
       </div>
 
       {/* what the map is showing, under it */}
       <div className="mfoot">
+        {plotsOn && !far && <div className="mplot" role="status">
+          {plotSel && <p><b>{plotSel.one ? (ar ? 'قطعة مبنية' : 'Built plot') : ar ? 'مساحة غير مقسّمة، قد تضم أكثر من قطعة' : 'Undivided area, may hold several plots'}</b> · {ar ? `مساحة تقديرية ${n0(plotSel.area)} م²` : `estimated area ${n0(plotSel.area)} m²`}
+            {byId.get(plotSel.did) && <button type="button" onClick={() => openDistrict(plotSel.did)}>{mode === 'offers' ? (ar ? `عروض ${name(byId.get(plotSel.did)!.properties)}` : `Offers in ${name(byId.get(plotSel.did)!.properties)}`) : ar ? `بيانات ${name(byId.get(plotSel.did)!.properties)}` : `${name(byId.get(plotSel.did)!.properties)} figures`}</button>}</p>}
+          <p className="mexp">{ar ? 'حدود القطع تقديرية من الشوارع والمباني، وليست حدود الصك. اضغط على قطعة لترى مساحتها.' : 'Plot lines are estimated from streets and buildings, not deed borders. Tap a plot to see its area.'}</p>
+        </div>}
         {!clean && (
         <div className="mlegend">
           <div className="lt">{cur.l}<span>{cur.div ? (ar ? `${P} مقابل ${PP}` : `${P} vs ${PP}`) : P}</span></div>
@@ -1115,6 +1164,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         {mode === 'offers' && <div className="mreal" role="group" aria-label={ar ? 'شكل الخريطة' : 'Map look'}>
           {real && far && <button type="button" className="go" onClick={toBuildings}>{ar ? 'اقترب لترى المباني' : 'Move in to see buildings'}</button>}
           <span>
+            <button type="button" aria-pressed={base === 'sat' || base === 'satl'} onClick={() => pickBase('sat')}>{ar ? 'قمر صناعي' : 'Satellite'}</button>
             <button type="button" aria-pressed={base === 'light'} onClick={() => pickBase('light')}>{ar ? 'بيضاء' : 'Plain'}</button>
             <button type="button" aria-pressed={real} onClick={() => pickBase('real')}>{ar ? 'واقعية 3D' : 'Real 3D'}</button>
           </span>

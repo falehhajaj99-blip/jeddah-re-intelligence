@@ -15,10 +15,10 @@ const DOC_EN = 'Jeddah Local Plan Building Regulations, Jeddah Municipality, 144
 
 /** Plot check: the person picks the zone code (from the Local Plan Atlas) and enters area and street width;
  *  the panel shows what the general rules allow, each line with its article. */
-export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, onDraw }: {
+export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, onDraw, noLine }: {
   pick: PlotPick; ar: boolean; onClose: () => void; onOffer?: (z: { zone: ZoneKey | undefined; area: number | null; streetW: number | null }) => void;
   init?: { zone?: ZoneKey; area?: number | null; streetW?: number | null };
-  measured?: Measured | null; onDraw?: () => void;
+  measured?: Measured | null; onDraw?: () => void; noLine?: boolean;
 }) {
   const T = (a: string, e: string) => (ar ? a : e);
   const L = (x: { ar: string; en: string }) => (ar ? x.ar : x.en);
@@ -31,7 +31,9 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
   const choose = (z: ZoneKey | null, k: AxisKey | null = null) => { setZone(z); setAx(k); setLike(null); };
   const [area, setArea] = useState(init?.area ? String(init.area) : '');
   const [sw, setSw] = useState(init?.streetW ? String(init.streetW) : '');
-  useEffect(() => { if (measured?.area) setArea(String(Math.round(measured.area))); }, [measured]);
+  // an area stated in an ad is never replaced by our own estimate
+  const stated = !!init?.area;
+  useEffect(() => { if (measured?.area && !(measured.est && stated)) setArea(String(Math.round(measured.area))); }, [measured, stated]);
   // distance from the measured outline to the axis, so the person sees whether the plot reaches the road
   const [edge, setEdge] = useState<number | null>(null);
   useEffect(() => {
@@ -113,16 +115,17 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
 
       {onDraw && (
         <button type="button" className="btn ghost pdraw" onClick={onDraw}>
-          {measured ? T('عدّل القياس أو قِس من جديد', 'Edit the measurement or measure again') : T('قِس الأرض على صورة القمر الصناعي', 'Measure the plot on the satellite image')}
+          {measured?.est ? T('حرّك الأركان على سور القطعة لضبط المساحة', 'Move the corners onto the plot\u2019s wall to correct the area') : measured ? T('عدّل القياس أو قِس من جديد', 'Edit the measurement or measure again') : T('قِس الأرض على صورة القمر الصناعي', 'Measure the plot on the satellite image')}
         </button>
       )}
+      {noLine && !measured && <p className="note pz">{T('لا يوجد خط قطعة منفصل في هذا الموقع. قِس الأرض على الصورة أو أدخل مساحة الصك.', 'There is no separate plot line at this spot. Measure the plot on the image, or enter the deed area.')}</p>}
       {measured && (
         <div className="phint">
-          {measured.area != null && <span className="mres"><b>{T('المساحة المقاسة', 'Measured area')}</b> <bdi dir="ltr">{fmt(measured.area)}</bdi> {T('م²', 'm²')}</span>}
-          <span className="mres"><b>{measured.kind === 'area' ? T('المحيط', 'Perimeter') : T('الطول', 'Length')}</b> <bdi dir="ltr">{fmt(measured.length)}</bdi> {T('م', 'm')}</span>
-          {measured.sides.length > 1 && <span className="mres"><b>{T('الأضلاع', 'Sides')}</b> <bdi dir="ltr">{measured.sides.map(fmt).join(' · ')}</bdi> {T('م', 'm')}</span>}
+          {measured.area != null && <span className="mres"><b>{measured.est ? T('المساحة من خط القطعة (تقديرية)', 'Area from the plot line (estimated)') : T('المساحة المقاسة', 'Measured area')}</b> <bdi dir="ltr">{measured.est ? n0(measured.area) : fmt(measured.area)}</bdi> {T('م²', 'm²')}</span>}
+          <span className="mres"><b>{measured.kind === 'area' ? T('المحيط', 'Perimeter') : T('الطول', 'Length')}</b> <bdi dir="ltr">{measured.est ? n0(measured.length) : fmt(measured.length)}</bdi> {T('م', 'm')}</span>
+          {measured.sides.length > 1 && <span className="mres"><b>{T('الأضلاع', 'Sides')}</b> <bdi dir="ltr">{measured.sides.map(measured.est ? (v) => v.toFixed(1) : fmt).join(' · ')}</bdi> {T('م', 'm')}</span>}
           {measured.kind === 'line' && measured.sides.length === 1 && <button type="button" onClick={() => setSw(String(Math.round(measured.length * 10) / 10))}>{T('استخدمه عرضاً للشارع', 'Use it as the street width')}</button>}
-          <span>{T('تقديري من صورة القمر الصناعي. المساحة الرسمية في الصك أو الكروكي.', 'An estimate from the satellite image. The official area is on the deed or survey sketch.')}</span>
+          <span>{measured.est ? T('الخط مقدّر من الشوارع والمباني وقد يبعد أمتاراً عن السور. اضبطه على الصورة أو أدخل مساحة الصك.', 'The line is estimated from streets and buildings and can be metres off the wall. Correct it on the image, or enter the deed area.') : T('تقديري من صورة القمر الصناعي. المساحة الرسمية في الصك أو الكروكي.', 'An estimate from the satellite image. The official area is on the deed or survey sketch.')}</span>
         </div>
       )}
       {!r ? (!zone && a > 0 ? (
@@ -164,7 +167,7 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
       <LandPrices land={land} did={pick.did ?? null} at={at} ar={ar} />
       <a className="src src-moj" href="/data" title={DOC}><i aria-hidden="true" />{T(`المصدر: ${DOC}`, `Source: ${DOC_EN}`)}{r?.refs.length ? ` · ${r.refs.join(' · ')}` : ''}</a>
       <p className="note pz">{T('استرشادي فقط وليس إفادة رسمية. الجداول الخاصة ببعض الشوارع واللوحات التنظيمية وأنظمة المخططات المعتمدة تُقدَّم عليه.', 'Guidance only, not an official statement. Street-specific tables, Atlas panels and approved-plan rules take precedence.')}</p>
-      {onOffer && <button className="btn" onClick={() => onOffer({ zone: zone ?? undefined, area: a > 0 ? a : null, streetW: w > 0 ? w : null })}>{T('أضف عرضاً على هذا الموقع', 'Add an offer at this spot')}</button>}
+      {onOffer && <button className="btn" onClick={() => onOffer({ zone: zone ?? undefined, area: a > 0 && !(measured?.est && a === Math.round(measured.area ?? 0)) ? a : null, streetW: w > 0 ? w : null })}>{T('أضف عرضاً على هذا الموقع', 'Add an offer at this spot')}</button>}
     </div>
   );
 }
