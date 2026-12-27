@@ -28,3 +28,30 @@ assert.deepEqual(streetHints(['طريق الملك عبدالعزيز']).map((h)
 assert.deepEqual(streetHints(['شارع التحلية']).map((h) => h.zone), ['th2']);
 assert.equal(streetHints(['شارع الأمل']).length, 0);
 console.log('streets: all checks passed');
+import { guessZone } from './zoning';
+import { axisDistance, offerAxis, plotAxes } from './axes';
+// The person's plot on the Corniche (Al Shati): main axis, Table 1, not the apartment zone
+const spot = plotAxes(39.11025, 21.60967); assert.equal(spot[0].k, 'cor_t1');
+r = plotRules('th1', 20000, 52, 'cor_t1'); assert.deepEqual([r.floors, r.floorsMax, r.coverage, r.far, r.gfa], [10, null, 60, 6, 120000]); assert.ok(r.refs[0].includes('ص 37'));
+// Table 2/1: other stretches of the North Corniche
+assert.equal(offerAxis({ lng: 39.1046, lat: 21.6575, area_m2: 1000 }), 'cor_2f');
+r = plotRules('th1', 20000, null, 'cor_2f'); assert.deepEqual([r.floors, r.far, r.gfa], [2, 1.2, 24000]);
+r = plotRules('th1', 300, null, 'cor_2f'); assert.deepEqual([r.floors, r.coverage], [2, 60]); // all plot sizes
+r = plotRules('th1', 500, null, 'cor_z'); assert.deepEqual([r.floors, r.far, r.floorsMax], [5, 3, 8]);
+r = plotRules('th1', 5000, null, 'cor_z'); assert.deepEqual([r.floors, r.far, r.floorsMax], [6, 3.6, 10]);
+// Table 2/9: King Abdulaziz Road stops at 7 floors south of Marine Science Sq
+r = plotRules('th1', 6000, null, 'ka_7'); assert.deepEqual([r.floors, r.far, r.floorsMax], [7, 4.2, 7]);
+r = plotRules('th1', 500, null, 'ka_7'); assert.deepEqual([r.floors, r.far, r.floorsMax], [5, 3, 7]);
+assert.equal(plotRules('th1', 900, null, 'cor_gap').ok, false); assert.equal(plotRules('th1', 900, null, 'ka_mid').ok, false);
+// the axis counts only with its own zone
+assert.equal(plotRules('sa', 900, null, 'cor_t1').floors, 4);
+// an ad that says "close to the Corniche" is not on the Corniche
+assert.equal(guessZone({ title: 'أرض للبيع', notes: 'قريب من طريق الكورنيش', gx: null }).zone, 'sa');
+assert.equal(guessZone({ title: 'أرض للبيع', notes: '', gx: 'cor_t1' }).zone, 'th1');
+assert.equal(guessZone({ title: 'أرض للبيع على البحر مباشرة', gx: null }).zone, 'tb');
+assert.equal(guessZone({ title: 'أرض للبيع في شارع طريق الكورنيش' }).zone, 'th1'); // no pin: the name is all there is
+assert.ok(axisDistance('cor_t1', 39.11025, 21.60967) > 190 && axisDistance('cor_t1', 39.11025, 21.60967) < 240);
+assert.equal(plotAxes(39.19, 21.60).some((x) => x.k.startsWith('cor')), false);
+assert.equal(offerAxis({ lng: 39.10126, lat: 21.67363, area_m2: 1600 }), null);
+assert.equal(offerAxis({ lng: 39.10126, lat: 21.67363, area_m2: 1600, title: 'أرض للبيع في شارع طريق الكورنيش, حي المرجان' }), 'cor_gap');
+console.log('axes: all checks passed');

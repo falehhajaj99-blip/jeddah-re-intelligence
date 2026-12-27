@@ -13,7 +13,7 @@ import OfferFilters, { NO_FILTER, matchesFilter, projectMatches, type OfferFilte
 import { useProjects, ProjectCard } from './Projects';
 import { findDistricts } from '@/lib/districtName';
 import Measure, { EMPTY, paintShape, type Measured } from './Measure';
-import { streetHints, type ZoneKey } from '@/lib/zoning';
+import { nameOnlyHints, type ZoneKey } from '@/lib/zoning';
 import type { Map as MLMap, MapMouseEvent, Marker } from 'maplibre-gl';
 
 export type DistrictProps = {
@@ -370,7 +370,8 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           const near = map.getLayer('rdn') ? map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers: ['rdn'] }) : [];
           const roads = [...new Set(near.map((x) => String((x.properties as Record<string, unknown>)['name:ar'] ?? (x.properties as Record<string, unknown>).name ?? '')).filter(Boolean))];
           setMeasured(null);
-          setPick({ ...at, did, district: p ? (ar ? p.ar : p.en) : null, med: p?.med ?? null, roads, hints: streetHints(roads) });
+          // the axes' centre lines (about 15 KB) load with the first plot check
+          import('@/lib/axes').then(({ plotAxes }) => setPick({ ...at, did, district: p ? (ar ? p.ar : p.en) : null, med: p?.med ?? null, roads, hints: nameOnlyHints(roads), axes: plotAxes(at.lng, at.lat) }));
         }
         else if (t === 'locate') {
           const id = locRef.current; locRef.current = null;
@@ -967,7 +968,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       {offer && !pick && !draft && (
         <OfferCard o={offer} ar={ar} med={medOf(offer.district_id) ?? medOf(offer.map_district_id ?? null)} onClose={() => setOffSel(null)}
           onStatus={(st) => off.setStatus(offer.id, st)} onLocate={() => startLocate(offer.id)} onRemove={() => { off.remove(offer.id); setOffSel(null); }}
-          onCheck={() => { const p = offer.district_id ? byId.get(offer.district_id)?.properties : undefined; if (offer.lng == null || offer.lat == null) return; setPick({ lng: offer.lng, lat: offer.lat, did: offer.district_id, district: p ? name(p) : null, med: p?.med ?? null }); }} />
+          onCheck={() => { const p = offer.district_id ? byId.get(offer.district_id)?.properties : undefined; if (offer.lng == null || offer.lat == null) return; const at = { lng: offer.lng, lat: offer.lat, did: offer.district_id, district: p ? name(p) : null, med: p?.med ?? null }; import('@/lib/axes').then(({ plotAxes }) => setPick({ ...at, axes: plotAxes(at.lng, at.lat) })); }} />
       )}
 
       {/* card of the selected district (desktop) */}

@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { ZONES, plotRules, type ZoneKey, type StreetHint } from '@/lib/zoning';
+import { AXIS, ZONES, axisLabel, plotRules, type AxisKey, type ZoneKey, type StreetHint } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
 import { fmt, type Measured } from './Measure';
 
-export type PlotPick = { lng: number; lat: number; district: string | null; med: number | null; hints?: StreetHint[]; roads?: string[] };
+export type PlotPick = { lng: number; lat: number; district: string | null; med: number | null; hints?: StreetHint[]; roads?: string[]; axes?: { k: AxisKey; d: number }[] };
+const corniche = (k?: AxisKey | null) => !!k && k.startsWith('cor');
 
 const DOC = 'وثيقة أنظمة وضوابط البناء للمخطط المحلي لمحافظة جدة، أمانة محافظة جدة 1447هـ/2025م';
 const DOC_EN = 'Jeddah Local Plan Building Regulations, Jeddah Municipality, 1447H/2025';
@@ -12,20 +13,39 @@ const DOC_EN = 'Jeddah Local Plan Building Regulations, Jeddah Municipality, 144
 /** Plot check: the person picks the zone code (from the Local Plan Atlas) and enters area and street width;
  *  the panel shows what the general rules allow, each line with its article. */
 export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, onDraw }: {
-  pick: PlotPick; ar: boolean; onClose: () => void; onOffer?: (z: { zone: ZoneKey; area: number | null; streetW: number | null }) => void;
+  pick: PlotPick; ar: boolean; onClose: () => void; onOffer?: (z: { zone: ZoneKey | undefined; area: number | null; streetW: number | null }) => void;
   init?: { zone?: ZoneKey; area?: number | null; streetW?: number | null };
   measured?: Measured | null; onDraw?: () => void;
 }) {
   const T = (a: string, e: string) => (ar ? a : e);
   const L = (x: { ar: string; en: string }) => (ar ? x.ar : x.en);
-  const hint = pick.hints?.[0];
-  const [zone, setZone] = useState<ZoneKey>(init?.zone ?? hint?.zone ?? 'sa');
+  const axes = pick.axes ?? [];
+  const sea = axes.find((x) => corniche(x.k)) ?? null;
+  // only an axis the spot really faces is chosen for the person; a zone that is not known stays empty, never "apartments"
+  const first = sea ?? axes.find((x) => x.d <= 60) ?? null;
+  const [ax, setAx] = useState<AxisKey | null>(first && (!init?.zone || init.zone === AXIS[first.k].zone) ? first.k : null);
+  const [zone, setZone] = useState<ZoneKey | null>(init?.zone ?? (first ? AXIS[first.k].zone : null));
+  const choose = (z: ZoneKey | null, k: AxisKey | null = null) => { setZone(z); setAx(k); };
   const [area, setArea] = useState(init?.area ? String(init.area) : '');
   const [sw, setSw] = useState(init?.streetW ? String(init.streetW) : '');
   useEffect(() => { if (measured?.area) setArea(String(Math.round(measured.area))); }, [measured]);
+  // distance from the measured outline to the axis, so the person sees whether the plot reaches the road
+  const [edge, setEdge] = useState<number | null>(null);
+  useEffect(() => {
+    if (!ax || !measured?.area) { setEdge(null); return; }
+    let live = true;
+    import('@/lib/axes').then(({ axisDistance }) => {
+      const p = measured.pts; let m = Infinity;
+      p.forEach((a0, i) => { const b0 = p[(i + 1) % p.length]; for (let j = 0; j <= 10; j++) m = Math.min(m, axisDistance(ax, a0[0] + (b0[0] - a0[0]) * j / 10, a0[1] + (b0[1] - a0[1]) * j / 10)); });
+      if (live) setEdge(Math.round(m));
+    });
+    return () => { live = false; };
+  }, [measured, ax]);
   const [copied, setCopied] = useState(false);
   const a = Number(area.replace(/[,،\s]/g, '')); const w = Number(sw.replace(/[,،\s]/g, ''));
-  const r = useMemo(() => (a > 0 ? plotRules(zone, a, w > 0 ? w : null) : null), [zone, a, w]);
+  const r = useMemo(() => (zone && a > 0 ? plotRules(zone, a, w > 0 ? w : null, ax) : null), [zone, a, w, ax]);
+  const depth = ax ? (AXIS[ax].zone === 'th1' ? 150 : AXIS[ax].zone === 'th2' ? 100 : 75) : 0;
+  const away = ax ? axes.find((x) => x.k === ax)?.d ?? null : null;
   const gmaps = `https://www.google.com/maps?q=${pick.lat.toFixed(6)},${pick.lng.toFixed(6)}`;
 
   return (
@@ -36,7 +56,8 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
       <div className="pcoord" dir="ltr">{pick.lat.toFixed(5)}, {pick.lng.toFixed(5)} · <a href={gmaps} target="_blank" rel="noreferrer">Google Maps ↗</a></div>
 
       <label className="pf"><span>{T('نطاق الاستعمال في أطلس المخطط المحلي', 'Land-use zone in the Local Plan Atlas')}</span>
-        <select value={zone} onChange={(e) => setZone(e.target.value as ZoneKey)}>
+        <select value={zone ?? ''} onChange={(e) => { const z = (e.target.value || null) as ZoneKey | null; choose(z, axes.find((x) => AXIS[x.k].zone === z)?.k ?? null); }}>
+          <option value="">{T('غير معروف: اختر النطاق', 'Unknown: choose the zone')}</option>
           {ZONES.map((z) => <option key={z.k} value={z.k}>{z.code} · {ar ? z.ar : z.en}</option>)}
         </select>
       </label>
@@ -48,18 +69,26 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
         {T('افتح مستكشف جدة وانسخ إحداثيات القطعة ↗', 'Open Jeddah Explorer and copy the plot\u2019s coordinates ↗')}</a>
       <p className="note pz" role="status">{copied ? T('نُسخت الإحداثيات. ', 'Coordinates copied. ') : ''}{T('المستكشف خريطة أمانة جدة الرسمية ويتطلب الدخول بالنفاذ الموحد. ابحث عن القطعة فيه، ثم اختر النطاق وأدخل المساحة هنا.', 'The Explorer is Jeddah Municipality\u2019s official map and needs a Nafath sign-in. Find the plot there, then choose its zone and enter its area here.')}</p>
       </details>
-      {pick.hints && pick.hints.length > 0 && (
+      {(axes.length > 0 || (pick.hints?.length ?? 0) > 0) && (
         <div className="phint">
-          <b>{T('اقتراح من اسم الشارع:', 'Suggested from the street name:')}</b>
-          {pick.hints.map((h, i) => {
-            const z = ZONES.find((x) => x.k === h.zone)!;
-            return <button key={i} type="button" aria-pressed={zone === h.zone} onClick={() => setZone(h.zone)}>{h.road} → {z.code} · {ar ? z.ar : z.en}{h.seg ? (ar ? ` · ${h.seg}` : ' · segment only') : ''}</button>;
+          <b>{sea ? T('هل تطل القطعة على الكورنيش؟', 'Does the plot face the Corniche?') : T('على أي طريق تطل القطعة؟', 'Which road does the plot face?')}</b>
+          {axes.map((x) => {
+            const z = ZONES.find((q) => q.k === AXIS[x.k].zone)!;
+            return <button key={x.k} type="button" aria-pressed={ax === x.k} onClick={() => choose(AXIS[x.k].zone, x.k)}>{T('نعم، تطل على ', 'Yes, it faces ')}{axisLabel(x.k, ar)} → {z.code} · {ar ? z.ar : z.en}</button>;
           })}
-          <span>{T('ينطبق فقط إذا كانت القطعة في البلوك الأول المطل على الشارع. الشارع من OpenStreetMap والتصنيف من المادتين 5 و6.', 'Applies only if the plot is in the first block facing the street. Street from OpenStreetMap; classification from Articles 5 and 6.')}</span>
+          {pick.hints?.map((h, i) => {
+            const z = ZONES.find((x) => x.k === h.zone)!;
+            return <button key={`h${i}`} type="button" aria-pressed={!ax && zone === h.zone} onClick={() => choose(h.zone)}>{h.road} → {z.code} · {ar ? z.ar : z.en}{h.seg ? (ar ? ` · ${h.seg}` : ' · segment only') : ''}</button>;
+          })}
+          {sea && <button type="button" aria-pressed={zone === 'tb'} onClick={() => choose('tb')}>{T('على البحر مباشرة بلا طريق يفصلها → ت ب · المناطق البحرية', 'Directly on the sea with no road in between → Seafront zone')}</button>}
+          <button type="button" aria-pressed={!ax && zone !== 'tb'} onClick={() => choose(null)}>{T('لا، على شارع آخر', 'No, on another street')}</button>
+          {away != null && <span>{T(`نقطتك على بعد نحو ${away} م من وسط الطريق. نظام المحور يشمل البلوك الأول المطل عليه بعمق ${depth} م ولا يتجاوز الشارع الموازي (${depth === 75 ? '6/1' : '5/1'}).`, `Your spot is about ${away} m from the middle of the road. The axis rule covers the first block facing it, ${depth} m deep and no further than the parallel street (${depth === 75 ? '6/1' : '5/1'}).`)}{away > depth + 25 ? T(' إن كانت القطعة تمتد حتى الطريق فالجزء الأبعد من هذا العمق يحدده الأطلس.', ' If the plot runs through to the road, the Atlas decides for the part beyond that depth.') : ''}</span>}
+          {edge != null && <span>{edge <= 45 ? T(`القياس الذي رسمته يصل إلى الطريق (${edge} م من وسطه).`, `The outline you drew reaches the road (${edge} m from its middle).`) : T(`أقرب ضلع في القياس الذي رسمته يبعد ${edge} م عن وسط الطريق، فتأكد أن القطعة تطل عليه.`, `The nearest side you drew is ${edge} m from the middle of the road, so check that the plot really faces it.`)}</span>}
+          <span>{T('الشوارع من OpenStreetMap والتصنيف من المادتين 5 و6.', 'Streets from OpenStreetMap; classification from Articles 5 and 6.')}</span>
         </div>
       )}
-      {pick.hints && pick.hints.length === 0 && pick.roads && pick.roads.length > 0 && (
-        <p className="note pz">{T(`الشوارع القريبة (${pick.roads.slice(0, 3).join('، ')}) ليست ضمن المحاور والشوارع التجارية المسماة في الوثيقة، فالأرجح أن القطعة في منطقة سكنية. تحقق من النطاق في الأطلس.`, `Nearby streets (${pick.roads.slice(0, 3).join(', ')}) are not among the commercial axes and streets named in the document, so the plot is most likely residential. Check the zone in the Atlas.`)}</p>
+      {!axes.length && !pick.hints?.length && pick.roads && pick.roads.length > 0 && (
+        <p className="note pz">{T(`الشوارع القريبة (${pick.roads.slice(0, 3).join('، ')}) ليست ضمن المحاور والشوارع التجارية المسماة في الوثيقة. اختر نطاق القطعة من الأطلس.`, `Nearby streets (${pick.roads.slice(0, 3).join(', ')}) are not among the commercial axes and streets named in the document. Choose the plot\u2019s zone from the Atlas.`)}</p>
       )}
       <div className="prow">
         <label className="pf"><span>{T('مساحة الأرض م²', 'Plot area m²')}</span><input inputMode="decimal" value={area} onChange={(e) => setArea(e.target.value)} placeholder="1,000" dir="ltr" /></label>
@@ -80,16 +109,24 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
           <span>{T('تقديري من صورة القمر الصناعي. المساحة الرسمية في الصك أو الكروكي.', 'An estimate from the satellite image. The official area is on the deed or survey sketch.')}</span>
         </div>
       )}
-      {!r ? <p className="note">{T('أدخل مساحة الأرض لعرض النظام.', 'Enter the plot area to see the rules.')}</p> : (
+      {!r ? (!zone && a > 0 ? (
+        <div className="phint">
+          <b>{T('النطاق غير معروف. هذا ما تسمح به الوثيقة في كل حالة:', 'The zone is unknown. This is what the document allows in each case:')}</b>
+          {(['sa', 'sf', 'sfa', 'tr_sa', 'tr_sf'] as ZoneKey[]).map((k) => { const q = plotRules(k, a, w > 0 ? w : null); const z = ZONES.find((x) => x.k === k)!;
+            return <button key={k} type="button" onClick={() => choose(k)}>{z.code} · {ar ? z.ar : z.en}{q.ok ? T(`: ${q.floors} طوابق · ${q.coverage}% · ${n0(q.gfa)} م²`, `: ${q.floors} floors · ${q.coverage}% · ${n0(q.gfa)} m²`) : ''}</button>; })}
+        </div>
+      ) : <p className="note">{T('أدخل مساحة الأرض لعرض النظام.', 'Enter the plot area to see the rules.')}</p>) : (
         <>
           {r.floors != null && (
             <div className="pgrid">
-              <span><b>{r.floors}</b>{T('طوابق', 'floors')}</span>
+              <span><b>{r.floors}{r.floorsMax === null ? '+' : r.floorsMax && r.floorsMax !== r.floors ? `–${r.floorsMax}` : ''}</b>{T('طوابق', 'floors')}</span>
               <span><b>{r.coverage}%</b>{T('نسبة البناء', 'coverage')}</span>
               <span><b>{r.far ?? '–'}</b>{T('معامل مسطح البناء', 'FAR')}</span>
               <span><b>{r.gfa != null ? n0(r.gfa) : '–'}</b>{T('م² مسطحات', 'm² built')}</span>
             </div>
           )}
+          {r.floors == null && r.notes[0] && <p className="note">{L(r.notes[0])}</p>}
+          {r.floors != null && ax && <p className="note">{axisLabel(ax, ar)}{r.floorsText ? `: ${L(r.floorsText)}` : ''}.</p>}
           <details className="fdet"><summary>{T('تفاصيل النظام: الارتدادات والمواقف والملاحظات', 'Rule details: setbacks, parking, notes')}</summary>
           <ul className="plist">
             {r.floorsText && <li>{L(r.floorsText)}</li>}
@@ -102,14 +139,15 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
           {L(r.parking) && <><div className="ph">{T('مواقف السيارات', 'Parking')}</div><ul className="plist"><li>{L(r.parking)}</li></ul></>}
           {r.notes.length > 0 && <><div className="ph">{T('ملاحظات', 'Notes')}</div><ul className="plist">{r.notes.map((s, i) => <li key={i}>{L(s)}</li>)}</ul></>}
           </details>
-          {pick.med != null && r.gfa != null && (
+          {pick.med != null && corniche(ax) && <p className="note">{T(`وسيط الحي (${n0(pick.med)} ر.س/م²) محسوب من كل صفقات الحي ومعظمها داخلي، فلا يمثل قيمة أرض على الكورنيش.`, `The district median (${n0(pick.med)} SAR/m²) covers all of the district\u2019s deals, most of them inland, so it is not the value of a Corniche plot.`)}</p>}
+          {pick.med != null && r.gfa != null && !corniche(ax) && (
             <p className="note">{T(`للمقارنة: وسيط سعر المتر لصفقات الحي (كل الأنواع) ${n0(pick.med)} ر.س/م²، أي نحو ${n0(Math.round(pick.med * a / Math.max(r.gfa, 1)))} ر.س لكل م² مسطحات مسموحة.`, `For comparison: the district's median deal price (all types) is ${n0(pick.med)} SAR/m², about ${n0(Math.round(pick.med * a / Math.max(r.gfa, 1)))} SAR per permitted m² of floor area.`)}</p>
           )}
         </>
       )}
       <a className="src src-moj" href="/data" title={DOC}><i aria-hidden="true" />{T(`المصدر: ${DOC}`, `Source: ${DOC_EN}`)}{r?.refs.length ? ` · ${r.refs.join(' · ')}` : ''}</a>
       <p className="note pz">{T('استرشادي فقط وليس إفادة رسمية. الجداول الخاصة ببعض الشوارع واللوحات التنظيمية وأنظمة المخططات المعتمدة تُقدَّم عليه.', 'Guidance only, not an official statement. Street-specific tables, Atlas panels and approved-plan rules take precedence.')}</p>
-      {onOffer && <button className="btn" onClick={() => onOffer({ zone, area: a > 0 ? a : null, streetW: w > 0 ? w : null })}>{T('أضف عرضاً على هذا الموقع', 'Add an offer at this spot')}</button>}
+      {onOffer && <button className="btn" onClick={() => onOffer({ zone: zone ?? undefined, area: a > 0 ? a : null, streetW: w > 0 ? w : null })}>{T('أضف عرضاً على هذا الموقع', 'Add an offer at this spot')}</button>}
     </div>
   );
 }

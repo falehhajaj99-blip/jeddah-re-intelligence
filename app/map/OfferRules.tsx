@@ -1,5 +1,5 @@
 'use client';
-import { guessZone, plotRules, ZONES, type ZoneKey } from '@/lib/zoning';
+import { axisLabel, guessZone, plotRules, ZONES, type AxisKey, type ZoneKey } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
 import type { Offer } from './Offers';
 
@@ -9,7 +9,7 @@ const zname = (k: ZoneKey, ar: boolean) => { const z = ZONES.find((x) => x.k ===
 export function rulesLine(o: Offer, ar: boolean): string | null {
   if (o.ptype !== 'land' || !o.area_m2) return null;
   const zone = (o.zone as ZoneKey | null) ?? (o.gz as ZoneKey | null | undefined) ?? guessZone(o).zone;
-  const r = plotRules(zone, o.area_m2, o.street_w);
+  const r = plotRules(zone, o.area_m2, o.street_w, o.gx as AxisKey | null | undefined);
   if (!r.ok) return null;
   const fl = r.floorsMax && r.floorsMax !== r.floors ? `${r.floors}–${r.floorsMax}` : `${r.floors ?? '–'}`;
   return ar ? `${fl} طوابق · بناء ${r.coverage ?? '–'}% · معامل ${r.far ?? '–'}${r.gfa ? ` · ${n0(r.gfa)} م²` : ''}`
@@ -24,11 +24,12 @@ export default function OfferRules({ o, ar }: { o: Offer; ar: boolean }) {
   const set = o.zone as ZoneKey | null;
   const g = set ? null : guessZone(o);
   const zone = set ?? g!.zone;
-  const r = plotRules(zone, o.area_m2, o.street_w);
+  const ax = o.gx as AxisKey | null | undefined;
+  const r = plotRules(zone, o.area_m2, o.street_w, ax);
   const alt = g?.alt ? plotRules(g.alt, o.area_m2, o.street_w) : null;
   return (
     <div className="orules">
-      <h4>{T('نظام البناء المصرح به', 'Permitted building rules')} <span className="muted">· {zname(zone, ar)}{g ? T(' (تقدير)', ' (estimate)') : ''}</span></h4>
+      <h4>{T('نظام البناء المصرح به', 'Permitted building rules')} <span className="muted">· {ax && g?.ax ? axisLabel(ax, ar) : zname(zone, ar)}{g ? T(' (تقدير)', ' (estimate)') : ''}</span></h4>
       {r.ok ? (
         <div className="pgrid">
           <span><b>{r.floorsMax && r.floorsMax !== r.floors ? `${r.floors}–${r.floorsMax}` : r.floors}</b>{T('طوابق', 'floors')}</span>

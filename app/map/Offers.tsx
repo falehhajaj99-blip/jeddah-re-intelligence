@@ -20,7 +20,7 @@ export type Offer = {
   /** price or area as typed in the ad, when the ad's own text corrects it or it cannot be right */
   price_ad?: number | null; area_ad?: number | null; area_bad?: boolean | null; price_bad?: boolean; loc_sure?: boolean | null;
   /** facts read from the ad text on the server, so lists do not need the text */
-  feat?: { w: number | null; f: string[]; s: number | null; c: boolean } | null; gz?: string | null; lite?: boolean;
+  feat?: { w: number | null; f: string[]; s: number | null; c: boolean } | null; gz?: string | null; gx?: string | null; lite?: boolean;
 };
 
 /** Advertisers sometimes type the project's land area into a unit ad (e.g. a 9,582 m² "apartment" for SAR 548k).
