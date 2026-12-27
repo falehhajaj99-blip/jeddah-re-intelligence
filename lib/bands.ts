@@ -20,7 +20,7 @@ export const gapOf = (d?: { n: number; med: number | null }, o?: { n: number; me
 type Row = { ptype?: string | null; title: string; notes: string | null; land_use?: string | null; kind?: string; status?: string; price_sar: number | null; area_m2: number | null; area_bad?: boolean | null; district_id: number | null; map_district_id?: number | null; gp?: string | null };
 
 /** A plot sold as commercial. "Backs onto commercial land" or "near a commercial street" is not. */
-export function commercialLand(o: Row): boolean {
+export function commercialLand(o: Pick<Row, 'title' | 'notes' | 'land_use'>): boolean {
   if (o.land_use === 'تجاري') return true;
   const s = `${o.title}\n${o.notes ?? ''}`;
   for (const m of s.matchAll(/(?:أرض|ارض|الأرض|الارض|للأرض|أراضي|اراضي|قطعة)\s+(?:ال)?تجاري/gu)) {
@@ -34,7 +34,7 @@ export function bandOf(o: Row): Band | null {
   const b = o.ptype === 'apartment' || o.ptype === 'land' ? o.ptype : null;
   if (!b || o.area_m2 < BANDS[b].min || o.area_m2 > BANDS[b].max) return null;
   // plots on the sea, the Corniche or a main street are a market of their own (lib/landPrices.ts)
-  return b === 'land' && (commercialLand(o) || o.gp === 's' || o.gp === 'm') ? null : b;
+  return b === 'land' && (commercialLand(o) || o.gp === 's' || o.gp === 'm' || o.gp === 'c') ? null : b;
 }
 
 /** Asking price per m² by district and type (district_id null = all Jeddah). Give it the cleaned list, never raw rows. */

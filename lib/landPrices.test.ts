@@ -8,17 +8,20 @@ const pin = (x: object) => ({ ptype: 'land', title: 'أرض للبيع', lng: 39
 assert.equal(positionOf(pin({ lng: 39.10822, lat: 21.58932, area_m2: 5492 })), 's');
 // 3,648 m² plot 63 m from the road's middle faces it; a 2,607 m² plot 94 m away, "behind the Corniche", does not
 assert.equal(positionOf(pin({ lng: 39.1075, lat: 21.625, area_m2: 3648 })), 's');
-assert.equal(positionOf(pin({ lng: 39.11096, lat: 21.57425, area_m2: 2607 })), 'i');
+assert.equal(positionOf(pin({ lng: 39.11096, lat: 21.57425, area_m2: 2607 })), 'b');
 // a storm channel mapped as sea water is not the seafront (Al Falah, 4 km inland)
 assert.equal(positionOf(pin({ lng: 39.17498, lat: 21.77587 })), 'i');
 assert.equal(positionOf(pin({})), 'i');
 assert.equal(positionOf(pin({ street_w: 52 })), 'm');
 assert.equal(positionOf(pin({ street_w: 36 })), 'i');
 assert.equal(positionOf(pin({ street_w: null, feat: { w: 60 } })), 'm');
+assert.equal(positionOf(pin({ land_use: 'تجاري' })), 'c');
 assert.equal(positionOf(pin({ loc_kind: 'district' })), null);
 assert.equal(positionOf(pin({ ptype: 'apartment', street_w: 60 })), null);
 assert.equal(seaDistance(39.13, 21.6), Infinity);
 assert.equal(offerAxis(pin({})), null);
+
+assert.deepEqual(compareWith({ ptype: 'land', gp: 'b', district_id: 1 }, 6870, null), { kind: 'front', med: null });
 
 const o = (gp: Pos | null, ppm: number, x: object = {}) => ({ ptype: 'land', kind: 'sale', status: 'open', price_sar: ppm * 1000, area_m2: 1000, district_id: 1, map_district_id: 1, gp, ...x });
 const inland = [7000, 7500, 7600, 7700, 8000].map((v) => o('i', v));

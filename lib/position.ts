@@ -1,8 +1,10 @@
-/** Where a pinned ad stands: on the sea or the Corniche, on a main street, or inside the district.
+/** Where a pinned ad stands: on the sea or the Corniche, on a main street, behind one, or inside the district (commercial
+ *  plots apart from the rest).
  *  Loaded on the server and, on demand, in the browser: it carries the coast line (Overture Maps / OpenStreetMap). */
 import COAST from './coast.json';
 import { AXIS, type AxisKey } from './zoning';
-import { axisDistance, isCorniche, offerAxis } from './axes';
+import { axisDistance, behindAxis, isCorniche, offerAxis } from './axes';
+import { commercialLand } from './bands';
 import { MAIN_STREET, type Pos } from './landPrices';
 
 const KX = Math.cos(21.6 * Math.PI / 180) * 111320, KY = 110720;
@@ -28,7 +30,7 @@ export function seaDistance(lng: number, lat: number, limit = 400): number {
   return best <= limit ? best : Infinity;
 }
 
-type Row = { ptype?: string | null; title?: string | null; lng: number | null; lat: number | null; loc_kind?: string | null; area_m2: number | null; street_w?: number | null; feat?: { w: number | null } | null };
+type Row = { ptype?: string | null; title?: string | null; notes?: string | null; land_use?: string | null; lng: number | null; lat: number | null; loc_kind?: string | null; area_m2: number | null; street_w?: number | null; feat?: { w: number | null } | null };
 
 /** Null when there is no confirmed pin. For flats and buildings only the sea matters: asking prices of flats up to
  *  400 m from it stand clearly above their district, while main streets make no difference to them. */
@@ -38,7 +40,9 @@ export function positionOf(o: Row): Pos | null {
   if (o.ptype !== 'land') return sea <= (o.ptype === 'apartment' ? 400 : 100) ? 's' : null;
   const ax = offerAxis(o);
   if (isCorniche(ax) || sea <= Math.max(100, Math.sqrt(o.area_m2 ?? 600) / 2 + 60)) return 's';
-  return ax || (o.street_w ?? o.feat?.w ?? 0) >= MAIN_STREET ? 'm' : 'i';
+  if (ax || (o.street_w ?? o.feat?.w ?? 0) >= MAIN_STREET) return 'm';
+  if (commercialLand({ title: o.title ?? '', notes: o.notes ?? null, land_use: o.land_use })) return 'c';
+  return behindAxis(o) ? 'b' : 'i';
 }
 
 /** Nearest Corniche stretch or coast, for a tapped spot. */

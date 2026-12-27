@@ -38,6 +38,19 @@ export const plotAxes = (lng: number, lat: number) => nearAxes(lng, lat, (k) => 
 const norm = (x: string) => x.replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/عبد ال/g, 'عبدال').replace(/\s+/g, ' ').trim();
 const names = (k: AxisKey) => (isCorniche(k) ? ['الكورنيش', 'خالد الفيصل'] : AXIS[k].ar.split(/[/()]/).map((x) => x.trim().replace(/^(شارع|طريق) /, '')).filter(Boolean)).map(norm);
 
+/** The road's own name, the same for all its segments. */
+export const roadOf = (k: AxisKey, ar: boolean) => AXIS[k][ar ? 'ar' : 'en'].split('/')[0].replace(/\(.*/, '').trim();
+
+const BACK = /(?:ظهير|ضهير|خلف)\S*\s+(?:على\s+|من\s+)?(?:شارع|طريق)?\s*([^,،.\n]{3,40})/gu;
+/** The axis a spot stands behind (ظهير): within that axis' depth in the document without facing it, or up to 400 m when
+ *  the ad itself says it is behind that road. Ask only for a plot that faces no axis. */
+export function behindAxis(o: { lng: number | null; lat: number | null; title?: string | null; notes?: string | null }): AxisKey | null {
+  if (o.lng == null || o.lat == null) return null;
+  const said = [...`${o.title ?? ''}\n${o.notes ?? ''}`.matchAll(BACK)].map((m) => norm(m[1]));
+  const named = said.length ? nearAxes(o.lng, o.lat, () => 400).find((x) => names(x.k).some((n) => said.some((s) => s.includes(n)))) : undefined;
+  return (named ?? plotAxes(o.lng, o.lat)[0])?.k ?? null;
+}
+
 /** A land ad with a confirmed pin: the axis its plot faces, or null. The pin is taken as the middle of the plot, so the
  *  road may be half a plot plus half the road away. A title that names the axis as the plot's own street ("في شارع …")
  *  may be further, up to the commercial depth. */

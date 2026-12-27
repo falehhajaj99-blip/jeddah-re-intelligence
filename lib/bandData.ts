@@ -14,13 +14,13 @@ export const offerBandData = unstable_cache(async (): Promise<{ bands: OfferBand
   const seen: Record<string, string> = {};
   for (const o of shown) if (o.source && o.seen_at && !(seen[o.source] >= o.seen_at)) seen[o.source] = o.seen_at;
   return { bands: offerBands(shown), seen };
-}, ['offer-bands-v2'], { revalidate: OFFERS_TTL, tags: ['db', 'offers'] });
+}, ['offer-bands-v3'], { revalidate: OFFERS_TTL, tags: ['db', 'offers'] });
 
 /** Land prices by position (sea, main street, inside) in every district. */
 export const landData = unstable_cache(async (): Promise<LandData> => {
   const [offers, deals] = await Promise.all([loadOffers(), dealBands()]);
   return buildLand(cleanOffers(offers.map(enrichFull)).shown, deals);
-}, ['land-prices-v2'], { revalidate: OFFERS_TTL, tags: ['db', 'offers'] });
+}, ['land-prices-v3'], { revalidate: OFFERS_TTL, tags: ['db', 'offers'] });
 
 export type PeriodRow = { district_id: number; deals_cur: number | null; val_cur: number | null; deals_prev: number | null; nq_cur: number | null; nq_prev: number | null };
 export const periodRows = (ids: number[]) => q<PeriodRow[]>(`district_period_stats?select=district_id,deals_cur,val_cur,deals_prev,nq_cur,nq_prev&district_id=in.(${ids.join(',')})`);
