@@ -4,6 +4,7 @@ import { AXIS, ZONES, axisLabel, plotRules, type AxisKey, type ZoneKey, type Str
 import { n0 } from '@/lib/format';
 import type { Pos } from '@/lib/landPrices';
 import LandPrices, { useLand } from '@/components/LandPrices';
+import Nearby from '@/components/Nearby';
 import { fmt, type Measured } from './Measure';
 
 export type PlotPick = { lng: number; lat: number; did?: number | null; district: string | null; med: number | null; hints?: StreetHint[]; roads?: string[]; axes?: { k: AxisKey; d: number }[] };
@@ -151,7 +152,8 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
           {med != null && r.gfa != null && r.gfa > 0 && <p className="note">{T(`كلفة الأرض لكل م² مسطحات مسموحة ${n0(Math.round(med * a / r.gfa))} ر.س = وسيط صفقات أراضي الحي ${n0(med)} × المساحة ÷ المسطحات.`, `Land cost per permitted m² of floor area: ${n0(Math.round(med * a / r.gfa))} SAR = district land-deal median ${n0(med)} × area ÷ floor area.`)}</p>}
         </>
       )}
-      <LandPrices land={land} did={pick.did ?? null} at={at} ar={ar} open />
+      <Nearby lng={pick.lng} lat={pick.lat} did={pick.did ?? null} district={pick.district} area={a > 0 ? a : null} pos={at} ar={ar} />
+      <LandPrices land={land} did={pick.did ?? null} at={at} ar={ar} />
       <a className="src src-moj" href="/data" title={DOC}><i aria-hidden="true" />{T(`المصدر: ${DOC}`, `Source: ${DOC_EN}`)}{r?.refs.length ? ` · ${r.refs.join(' · ')}` : ''}</a>
       <p className="note pz">{T('استرشادي فقط وليس إفادة رسمية. الجداول الخاصة ببعض الشوارع واللوحات التنظيمية وأنظمة المخططات المعتمدة تُقدَّم عليه.', 'Guidance only, not an official statement. Street-specific tables, Atlas panels and approved-plan rules take precedence.')}</p>
       {onOffer && <button className="btn" onClick={() => onOffer({ zone: zone ?? undefined, area: a > 0 ? a : null, streetW: w > 0 ? w : null })}>{T('أضف عرضاً على هذا الموقع', 'Add an offer at this spot')}</button>}
