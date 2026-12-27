@@ -174,7 +174,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   // what each area tag stands for, per zoom
   const areas = useRef<{ ids: number[]; lv: TagLevels; ads: boolean } | null>(null);
   const hoverId = useRef<number | null>(null);
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(false), [failed, setFailed] = useState(false);
   const [metric, setMetric] = useState<Metric>('med');
   const [view, setView] = useState<View>('districts');
   const [base, setBase] = useState<Base>('satl');
@@ -405,14 +405,15 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         const t = k === 'proj' ? { c: '#14241A', f: '#F3DFA9' } : OTYPES.find((x) => x.k === k) ?? OTYPES[OTYPES.length - 1];
         map.addImage(id, drawTag({ text, bg: t.c, fg: t.f, more: Number(n), sel: on === '1' }, /[\u0600-\u06FF]/.test(text)), { pixelRatio: TAG_RATIO });
       });
-      map.on('load', async () => {
+      // the layout is enough to start: 'load' also waits for every tile, so one slow map server kept the whole map hidden
+      map.once('style.load', async () => {
         await Promise.race([document.fonts.load("600 13px 'IBM Plex Sans Arabic'", 'مليون 12'), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
         if (cancelled) return;
         setReady(true);
       });
       mapRef.current = map;
       if (process.env.NODE_ENV !== 'production') (window as unknown as { __jmap: MLMap }).__jmap = map;
-    })();
+    })().catch((e) => { console.error(e); if (!cancelled) setFailed(true); });
     return () => { cancelled = true; mapRef.current?.remove(); mapRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -913,7 +914,14 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           <span className="muted">{ar ? `صفقات ${P}` : `Deals, ${P}`}: {n0(tip.deals)}</span>
         </div>
       )}
-      {!ready && <div className="maploading"><span className="spin" />{ar ? 'جارٍ تحميل الخريطة…' : 'Loading the map…'}</div>}
+      {!ready && (
+        <div className="maploading">
+          {failed ? <span role="alert">{ar ? 'تعذّر فتح الخريطة على هذا المتصفح.' : 'The map could not open in this browser.'}</span>
+            : <span><span className="spin" /> {ar ? 'جارٍ تحميل الخريطة…' : 'Loading the map…'}</span>}
+          {/* a plain link shown late by CSS alone, so it also works when the page's scripts never arrive */}
+          <a className={`btn ghost${failed ? '' : ' late'}`} href="/map">{ar ? 'أعد فتح الخريطة' : 'Reopen the map'}</a>
+        </div>
+      )}
 
       {tool !== 'none' && (
         <div className="mhint" role="status">
