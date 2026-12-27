@@ -11,7 +11,7 @@ export type Place = { id: number; name: string; at: [number, number] };
 export default function SatelliteMap({ ar, places }: { ar: boolean; places: Place[] }) {
   const box = useRef<HTMLDivElement>(null), map = useRef<MLMap | null>(null);
   const [lines, setLines] = useState(true);
-  const [area, setArea] = useState<{ a: number; built: boolean } | null>(null);
+  const [area, setArea] = useState<{ a: number; k: number } | null>(null);
   useEffect(() => {
     let off = false;
     (async () => {
@@ -41,7 +41,7 @@ export default function SatelliteMap({ ar, places }: { ar: boolean; places: Plac
         const f = m.queryRenderedFeatures(e.point, { layers: ['pf'] })[0];
         if (sel != null) m.setFeatureState({ source: 'plots', sourceLayer: 'plots', id: sel }, { on: false });
         sel = f?.id; if (sel != null) m.setFeatureState({ source: 'plots', sourceLayer: 'plots', id: sel }, { on: true });
-        setArea(f ? { a: Number(f.properties.a), built: f.properties.k === 1 } : null);
+        setArea(f ? { a: Number(f.properties.a), k: Number(f.properties.k) } : null);
       });
       map.current = m;
       if (process.env.NODE_ENV !== 'production') (window as unknown as { __smap: MLMap }).__smap = m;
@@ -62,7 +62,7 @@ export default function SatelliteMap({ ar, places }: { ar: boolean; places: Plac
         <button className="btn" aria-pressed={lines} onClick={toggle}>{lines ? (ar ? 'إخفاء حدود القطع' : 'Hide plot lines') : (ar ? 'إظهار حدود القطع' : 'Show plot lines')}</button>
         <span className="sub">{area == null
           ? (ar ? 'قرّب الصورة ثم اضغط على قطعة لمعرفة مساحتها التقديرية' : 'Zoom in, then tap a plot for its estimated area')
-          : `${area.built ? (ar ? 'قطعة مبنية' : 'Built plot') : (ar ? 'مساحة غير مقسّمة، قد تضم أكثر من قطعة' : 'Undivided area, may hold several plots')} · ${ar ? 'مساحة تقديرية' : 'estimated'} ${area.a.toLocaleString('en-US')} ${ar ? 'م²' : 'm²'}`}</span>
+          : `${area.k === 1 ? (ar ? 'قطعة مبنية' : 'Built plot') : area.k === 2 ? (ar ? 'قطعة مقدّرة من قياس القطع المجاورة' : 'Plot estimated from its neighbours\u2019 size') : (ar ? 'مساحة غير مقسّمة، قد تضم أكثر من قطعة' : 'Undivided area, may hold several plots')} · ${ar ? 'مساحة تقديرية' : 'estimated'} ${area.a.toLocaleString('en-US')} ${ar ? 'م²' : 'm²'}`}</span>
       </div>
       <div ref={box} dir="ltr" style={{ height: 'min(78vh, 100dvh - 200px, 900px)', minHeight: 380, borderRadius: 12, overflow: 'hidden', background: '#2b2b28' }} />
     </>

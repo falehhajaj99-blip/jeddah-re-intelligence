@@ -183,7 +183,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const [threeD, setThreeD] = useState(false);
   const [bldPick, setBld] = useState<boolean | null>(null); // null: not chosen, so buildings stay off the satellite image
   const [plots, setPlots] = useState(true); // estimated plot lines over the imagery
-  const [plotSel, setPlotSel] = useState<{ id: number; area: number; one: boolean; did: number } | null>(null);
+  const [plotSel, setPlotSel] = useState<{ id: number; area: number; k: number; did: number } | null>(null);
   const [showPins, setShowPins] = useState(true);
   const [tilt, setTilt] = useState(false);
   const [far, setFar] = useState(true); // too far out for 3D buildings
@@ -317,7 +317,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           sources: {
             omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors' },
             sat: { type: 'raster', tiles: [`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19, attribution: 'Imagery © Esri, Vantor, Earthstar Geographics' },
-            plots: { type: 'vector', url: `pmtiles://${location.origin}/geo/jeddah-plots.pmtiles`, attribution: 'Plot outlines © OpenStreetMap, Overture, Microsoft (ODbL)' },
+            plots: { type: 'vector', url: `pmtiles://${location.origin}/geo/jeddah-plots.pmtiles`, attribution: 'Plots © OSM, Overture, Microsoft (ODbL)' },
             lbl: { type: 'raster', tiles: [`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19 },
             roads: { type: 'raster', tiles: [`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19 },
             d: { type: 'geojson', data: fc as unknown as GeoJSON.FeatureCollection, promoteId: 'id' },
@@ -370,7 +370,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       const click = (e: MapMouseEvent & { features?: { id?: string | number }[] }) => { if (toolRef.current !== 'none' || drawingRef.current) return; if (map.getLayer('dt') && map.queryRenderedFeatures(e.point, { layers: ['dt'] }).length) return; if (map.getLayer('offt') && map.queryRenderedFeatures(e.point, { layers: ['offt', 'offd', ...(map.getLayer('projp') ? ['projp', 'projl'] : [])] }).length) return; const id = Number(e.features?.[0]?.id); if (!id) return;
         // close up, a tap is about the plot under the finger: name it under the map and leave the view where it is
         const pf = map.getZoom() >= 15 && map.getLayoutProperty('pl', 'visibility') !== 'none' ? map.queryRenderedFeatures(e.point, { layers: ['pf'] })[0] : undefined;
-        if (pf?.id != null) { setPlotSel({ id: Number(pf.id), area: Number(pf.properties.a), one: pf.properties.k === 1, did: id }); return; }
+        if (pf?.id != null) { setPlotSel({ id: Number(pf.id), area: Number(pf.properties.a), k: Number(pf.properties.k), did: id }); return; }
         openDistrict(id); };
       map.on('click', 'fill', click); map.on('click', 'ext', click);
       // plot check / add offer: any spot on the map, inside a district polygon or not
@@ -392,7 +392,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           const outline = () => {
             if (checkNo.current !== turn || !map.getLayer('pf')) return;
             const q = map.project(at), hit = map.queryRenderedFeatures(q, { layers: ['pf'] })[0];
-            if (!hit || hit.properties.k !== 1) { setNoLine(true); return; } // undivided land: its area would be a whole block, not a plot
+            if (!hit || !hit.properties.k) { setNoLine(true); return; } // undivided land: its area would be a whole block, not a plot
             // a plot on a tile's edge comes in pieces: take the piece that matches its full area
             const full = Number(hit.properties.a), rings = map.querySourceFeatures('plots', { sourceLayer: 'plots', filter: ['==', ['id'], hit.id!] })
               .flatMap((f) => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates[0]] : f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates.map((x) => x[0]) : []));
@@ -1140,7 +1140,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       {/* what the map is showing, under it */}
       <div className="mfoot">
         {plotsOn && !far && <div className="mplot" role="status">
-          {plotSel && <p><b>{plotSel.one ? (ar ? 'قطعة مبنية' : 'Built plot') : ar ? 'مساحة غير مقسّمة، قد تضم أكثر من قطعة' : 'Undivided area, may hold several plots'}</b> · {ar ? `مساحة تقديرية ${n0(plotSel.area)} م²` : `estimated area ${n0(plotSel.area)} m²`}
+          {plotSel && <p><b>{plotSel.k === 1 ? (ar ? 'قطعة مبنية' : 'Built plot') : plotSel.k === 2 ? (ar ? 'قطعة مقدّرة من قياس القطع المجاورة' : 'Plot estimated from its neighbours\u2019 size') : ar ? 'مساحة غير مقسّمة، قد تضم أكثر من قطعة' : 'Undivided area, may hold several plots'}</b> · {ar ? `مساحة تقديرية ${n0(plotSel.area)} م²` : `estimated area ${n0(plotSel.area)} m²`}
             {byId.get(plotSel.did) && <button type="button" onClick={() => openDistrict(plotSel.did)}>{mode === 'offers' ? (ar ? `عروض ${name(byId.get(plotSel.did)!.properties)}` : `Offers in ${name(byId.get(plotSel.did)!.properties)}`) : ar ? `بيانات ${name(byId.get(plotSel.did)!.properties)}` : `${name(byId.get(plotSel.did)!.properties)} figures`}</button>}</p>}
           <p className="mexp">{ar ? 'حدود القطع تقديرية من الشوارع والمباني، وليست حدود الصك. اضغط على قطعة لترى مساحتها.' : 'Plot lines are estimated from streets and buildings, not deed borders. Tap a plot to see its area.'}</p>
         </div>}
