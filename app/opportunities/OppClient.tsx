@@ -52,7 +52,7 @@ export default function OppClient({ data, ar, initial, cur: P, prev: PP, grade }
         </div>
       </div></More></div>
       <div className="row">
-        <section className="card" style={{ flex: '999 1 520px' }}>
+        <section className="card" style={{ flex: '999 1 460px' }}>
           <div className="scroll">
             <table className="t"><thead><tr><th>#</th><th>{ar ? 'الحي' : 'District'}</th><th style={{ width: '40%' }}>{ar ? 'الدرجة' : 'Score'}</th><th className="num">{ar ? 'من 100' : 'Of 100'}</th><th className="num" title={ar ? 'عدد العوامل المتوفرة لهذا الحي' : 'Factors available for this district'}>{ar ? 'العوامل' : 'Factors'}</th></tr></thead>
               <tbody>{ranked.map((r, i) => (
@@ -63,7 +63,7 @@ export default function OppClient({ data, ar, initial, cur: P, prev: PP, grade }
           </div>
         </section>
         {cur && (
-          <aside className="card" style={{ flex: '1 1 320px' }}>
+          <aside className="card" style={{ flex: '1 1 300px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}><div><div className="eyebrow">{ar ? 'تفصيل الدرجة' : 'Score breakdown'}</div><h2 style={{ fontSize: 20 }}>{name(cur.d)}</h2></div><span style={{ fontSize: 34, fontWeight: 600, color: 'var(--teal)' }}>{cur.s}</span></div>
             {dims.map(([k, l, src]) => { const p = pv(k, cur.d); return (
               <div key={k} style={{ display: 'flex', flexDirection: 'column', gap: 4, opacity: w[k] ? 1 : 0.45 }}>

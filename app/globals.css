@@ -928,13 +928,16 @@ main>header{margin-bottom:8px}
 /* deals filters: district on its own row, class and period side by side below it, each on one line; one row on wide screens */
 .fbar{gap:18px}.ffield{gap:8px}.fbot{padding-top:16px}
 @media (min-width:900px){
-  .fgrid.main{grid-template-columns:3fr 7fr;gap:18px 28px}.fgrid.main .fwide{grid-column:1/-1}
-  .fgrid.main .pills{flex-wrap:nowrap}.fgrid.main .pills button{flex:1 1 auto;padding:0 10px;white-space:nowrap}
+  .fgrid.deals{grid-template-columns:3fr 7fr;gap:18px 28px}.fgrid.deals .fwide{grid-column:1/-1}
+  .fgrid.deals .pills{flex-wrap:nowrap}.fgrid.deals .pills button{flex:1 1 auto;padding:0 10px;white-space:nowrap}
 }
-@media (min-width:1400px){.fgrid.main{grid-template-columns:minmax(0,1fr) auto auto}.fgrid.main .fwide{grid-column:auto}.fgrid.main .pills button{padding:0 14px;height:44px}}
+@media (min-width:1400px){.fgrid.deals{grid-template-columns:minmax(0,1fr) auto auto}.fgrid.deals .fwide{grid-column:auto}.fgrid.deals .pills button{padding:0 14px;height:44px}}
 .grid3 .kpi .v.sm{line-height:34px}@media (max-width:899px){.grid3 .kpi .v.sm{line-height:27px}}
+/* offers filters: search on its own row, then district, type and order in three equal boxes; one row on wide screens */
+@media (min-width:900px){.fgrid.main:not(.deals){grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}.fgrid.main:not(.deals) .fwide{grid-column:1/-1}}
+@media (min-width:1400px){.fgrid.main:not(.deals){grid-template-columns:1.6fr 1fr 1fr 1fr}.fgrid.main:not(.deals) .fwide{grid-column:auto}}
 /* English labels are longer: below 1400px each group takes its own full row */
-@media (min-width:900px) and (max-width:1399px){[dir=ltr] .fgrid.main{grid-template-columns:1fr}}
+@media (min-width:900px) and (max-width:1399px){[dir=ltr] .fgrid.deals{grid-template-columns:1fr}}
 /* more filters: size takes a full row with its quick picks beside it, the other four sit two by two */
 @media (min-width:900px){
   .fgrid.adv{grid-template-columns:1fr 1fr;gap:18px 28px}

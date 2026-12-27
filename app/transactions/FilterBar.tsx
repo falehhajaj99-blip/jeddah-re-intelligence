@@ -75,7 +75,7 @@ export default function FilterBar({ districts, init, ar, dataEnd, defaultFrom }:
 
   return (
     <section className="card fbar" aria-busy={pending}>
-      <div className="fgrid main">
+      <div className="fgrid main deals">
         <div className="ffield fwide">
           <span className="flab">{T('الحي', 'District')} <span className="muted">{T('(اكتب اسم حي أو أكثر)', '(type one or more)')}</span></span>
           <div className="combo" onClick={() => document.getElementById('dq')?.focus()}>
