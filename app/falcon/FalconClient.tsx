@@ -82,7 +82,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
   useEffect(() => {
     setPick(null); setLine(null); setNoLine(false); const f = fly.current; if (!f) return; let live = true;
     if (!at) { f.setInset(0, 0); f.setOutline(null); return; }
-    const big = window.innerWidth > 700, h = stage.current?.clientHeight ?? 700; f.setInset(big ? -190 : 0, big ? 0 : Math.round(h * 0.29));
+    const big = window.innerWidth > 700, h = stage.current?.clientHeight ?? 700; f.setInset(big ? -190 : 0, big ? 0 : Math.round(h * 0.15));
     if (at.kind === 'deals') return;
     (async () => {
       const [{ plotAt }, { plotAxes }] = await Promise.all([import('./engine/plot.js'), import('@/lib/axes')]);
@@ -123,7 +123,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
   const count = targets[mode].length;
 
   return (
-    <div className="mapstage glass fstage" ref={stage}>
+    <div className={`mapstage glass fstage${at ? ' landed' : ''}`} ref={stage}>
       <div className="fview" ref={host} role="application" aria-label={T('تحليق فوق جدة: اسحب للتوجيه', 'Flight over Jeddah: drag to steer')} />
       <div className="ftags" ref={tags} />
       <div className="fstick" ref={stick} hidden><i /></div>

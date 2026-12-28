@@ -83,7 +83,7 @@ export async function createFlight({ host, tags, assets, start, on, units = { km
   const inset = { x: 0, y: 0 }, ins = { x: 0, y: 0 };
   function chase(dt) {
     const land = W > H, D = (land ? 8.6 : 7.8) + speed * 0.055;
-    if (mode === 'hold') { orbit += dt * 0.10; const r = land ? 17 : 21; tmp.set(pos.x + Math.sin(orbit) * r, pos.y + 7.5, pos.z + Math.cos(orbit) * r); tm2.set(pos.x, pos.y - 3.5, pos.z); camU.lerp(FU, ease(3, dt)); }
+    if (mode === 'hold') { orbit += dt * 0.10; const r = land ? 17 : 23; tmp.set(pos.x + Math.sin(orbit) * r, pos.y + (land ? 7.5 : 9), pos.z + Math.cos(orbit) * r); tm2.set(pos.x, pos.y - 3.5, pos.z); camU.lerp(FU, ease(3, dt)); }
     else { tmp.set(0, 0, 1).applyQuaternion(q); tmp.y = tmp.y * 0.75; tmp.normalize().multiplyScalar(D).add(pos); tmp.y += land ? 3.3 : 3.9; tm2.copy(FWD).applyQuaternion(q).multiplyScalar(16).add(pos); tm2.y += 1.0; tmp3.set(0, 1, 0).applyAxisAngle(V(0, 0, 1).applyAxisAngle(FU, yaw), roll * 0.30); camU.lerp(tmp3, ease(4, dt)).normalize(); }
     const e = snap ? 1 : ease(mode === 'hold' ? 1.6 : 7.5, dt); camP.lerp(tmp, e); camL.lerp(tm2, snap ? 1 : ease(mode === 'hold' ? 3 : 9, dt)); snap = false; camP.y = Math.max(camP.y, city.heightAt(camP.x, camP.z) + 2.5, 3);
     camera.position.copy(camP); camera.up.copy(camU); camera.lookAt(camL); const f = (land ? 50 : 60) + clamp((speed - 36) * 0.22, -3, 13); if (Math.abs(camera.fov - f) > 0.02) camera.fov = mix(camera.fov, f, ease(3, dt));
