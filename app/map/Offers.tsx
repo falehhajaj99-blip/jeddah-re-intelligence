@@ -6,6 +6,7 @@ import { ZONES, type ZoneKey } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
 import { PTYPES, adFeatures, type PType } from '@/lib/listing';
 import type { HideReason } from '@/lib/cleanOffers';
+import type { AreaSrc } from '@/lib/adFacts';
 import { enrich, readFeed, type Feed } from '@/lib/offersFeed';
 import { refreshOffers } from '@/app/offers/actions';
 import { compareWith, landDistrict, posName, type Pos } from '@/lib/landPrices';
@@ -21,7 +22,9 @@ export type Offer = {
   /** set when matching ads (same type, price, area and spot) were folded into this one */
   repeats?: number; alt?: [string, string | null] | null;
   /** price or area as typed in the ad, when the ad's own text corrects it or it cannot be right */
-  price_ad?: number | null; area_ad?: number | null; area_bad?: boolean | null; price_bad?: boolean; loc_sure?: boolean | null;
+  price_ad?: number | null; area_ad?: number | null; area_bad?: boolean | null; price_bad?: boolean; loc_sure?: boolean | null; area_src?: AreaSrc | null;
+  /** the plot's number, when the licence data in the ad names it and the pin was moved onto it */
+  fix?: string | null;
   /** facts read from the ad text on the server, so lists do not need the text */
   feat?: { w: number | null; f: string[]; s: number | null; c: boolean } | null; gz?: string | null; gx?: string | null;
   /** what the Local Plan Atlas shows at the pin (lib/atlasZones.ts) */
@@ -50,7 +53,9 @@ export const areaText = (o: Offer, ar: boolean) => (!o.area_m2 ? '–' : areaDou
 /** Says when a figure comes from the ad's text, or why the typed one is not used. */
 export function figureNotes(o: Offer, ar: boolean): string[] {
   const out: string[] = [];
-  if (o.area_ad && areaDoubt(o)) out.push(ar ? `كتب المعلن المساحة ${n0(o.area_ad)} م²، ولا تناسب السعر ونوع العقار (غالباً مساحة أرض المشروع)، فلا نستخدمها.` : `The advertiser typed ${n0(o.area_ad)} m², which does not fit the price and type (usually the project's land), so it is not used.`);
+  if (o.area_ad && areaDoubt(o)) out.push(ar ? `كتب المعلن المساحة ${n0(o.area_ad)} م²، ولا تناسب السعر ونوع العقار (غالباً مساحة أرض المشروع)، فلا نستخدمها.${o.source === 'bayut' ? ' قد يذكر وصف الإعلان مساحة الوحدة نفسها، فافتح الإعلان للتأكد.' : ''}` : `The advertiser typed ${n0(o.area_ad)} m², which does not fit the price and type (usually the project's land), so it is not used.${o.source === 'bayut' ? ' The description may give the unit\'s own area: open the ad to check.' : ''}`);
+  else if (o.area_ad && o.area_src === 'twin') out.push(ar ? `المساحة ${n0(o.area_m2)} م² من إعلان في عقار بالسعر نفسه وفي المكان نفسه، والأرجح أنه للشقة نفسها. خانة المساحة هنا تذكر ${n0(o.area_ad)} م²، وغالباً هي مساحة الأرض.` : `Area ${n0(o.area_m2)} m² is from an Aqar ad with the same price at the same spot, most likely the same flat. The area field here says ${n0(o.area_ad)} m², usually the land.`);
+  else if (o.area_ad && (o.area_src === 'read' || o.area_src === 'list')) out.push(ar ? `المساحة ${n0(o.area_m2)} م² من ${o.area_src === 'read' ? 'وصف الإعلان في بيوت' : 'قائمة وحدات المشروع في إعلان آخر له'}. خانة المساحة تذكر ${n0(o.area_ad)} م²، وهي مساحة الأرض.` : `Area ${n0(o.area_m2)} m² is from ${o.area_src === 'read' ? 'the ad\'s description on Bayut' : 'the project\'s unit list in another of its ads'}. The area field says ${n0(o.area_ad)} m², which is the land.`);
   else if (o.area_ad) out.push(ar ? `المساحة ${n0(o.area_m2)} م² من نص الإعلان؛ خانة المساحة فيه تذكر ${n0(o.area_ad)} م².` : `Area ${n0(o.area_m2)} m² is from the ad's text; its area field says ${n0(o.area_ad)} m².`);
   if (o.price_ad) out.push(ar ? `السعر ${n0(o.price_sar)} من نص الإعلان؛ خانة السعر فيه تذكر ${n0(o.price_ad)}.` : `Price ${n0(o.price_sar)} is from the ad's text; its price field says ${n0(o.price_ad)}.`);
   return out;
@@ -279,6 +284,7 @@ export function locKind(o: Offer): 'pin' | 'street' | 'district' | 'manual' {
 }
 export function locNote(o: Offer, ar: boolean): string {
   const k = locKind(o);
+  if (o.fix) return ar ? `الموقع: القطعة رقم ${o.fix} المذكورة في بيانات ترخيص المشروع، حددناها بأبعادها وشارعها (الخط تقديري). دبوس المعلن كان بعيداً عنها أو على طرفها.` : `Location: plot ${o.fix}, named in the project's licence data and found by its size and street (the line is an estimate). The advertiser's pin was off it or at its edge.`;
   if (k === 'pin' && o.loc_sure) return ar ? 'الموقع: أكده المعلن في الإعلان (علامة "موقع دقيق" في عقار)' : 'Location: confirmed by the advertiser (Aqar\'s "exact location" mark)';
   if (k === 'pin') return ar ? 'الموقع: النقطة التي حددها المعلن في الإعلان' : 'Location: the pin the advertiser set in the ad';
   if (k === 'street') return ar ? 'الموقع: على الشارع المذكور في الإعلان داخل الحي (موقع القطعة على الشارع غير معلن)' : 'Location: on the street the ad names, inside the district (plot position on the street not given)';

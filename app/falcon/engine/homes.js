@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, hash, toWorld } from './geo.js';
+import { clamp, hash, toLngLat, toWorld } from './geo.js';
 import { K, shape } from './shape.js';
 
 /** Buildings for the ads whose plot is empty in the map's own building list. The ones in SEEN follow the front shown in
@@ -55,7 +55,8 @@ const SEEN = [
 ];
 
 /** plots whose plain block is replaced */
-const CLEAR = [...SEEN.filter((s) => s[3]).map((s) => s[3]), [[39.120053, 21.59735], [39.120319, 21.597348], [39.120319, 21.597163], [39.120053, 21.597163]]].map((r) => r.map(([a, b]) => toWorld(a, b)));
+const CLEAR = [...SEEN.filter((s) => s[3]).map((s) => s[3]), [[39.120053, 21.59735], [39.120319, 21.597348], [39.120319, 21.597163], [39.120053, 21.597163]],
+  [[39.15118, 21.586626], [39.151247, 21.586424], [39.150995, 21.586354], [39.150928, 21.586556]]].map((r) => r.map(([a, b]) => toWorld(a, b)));
 
 /** A building W wide and D deep, its front to the south, on a plot that reaches further by the margins in m */
 function build(st, W, D, m, seed) {
@@ -193,12 +194,19 @@ export function createHomes({ scene, mat, plotAt }) {
   const seen = SEEN.map(([id, lng, lat, own]) => { const [x, z] = toWorld(lng, lat); return { id, lng, lat, x, z, own }; });
   const inside = (x, z, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > z) !== (r[j][1] > z) && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
   const drop = (h) => { if (h.mesh) { scene.remove(h.mesh); h.mesh.geometry.dispose(); h.mesh = null; } };
+  /** a pin in the street goes onto the plot beside it: a small plot's middle, or just inside a large one */
+  function settle(t, ring) {
+    if (inside(t.x, t.z, ring) || tall(t.x, t.z) > 1) return null; // a pin on a building stays there
+     let a = 0, cx = 0, cz = 0; ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length], k = p[0] * q[1] - q[0] * p[1]; a += k; cx += (p[0] + q[0]) * k; cz += (p[1] + q[1]) * k; }); if (Math.abs(a) < 2) return null; cx /= 3 * a; cz /= 3 * a;
+    let x = cx, z = cz; if (Math.abs(a) / 2 > 2600) { const l = Math.hypot(cx - t.x, cz - t.z) || 1; for (let s = 2; s < l; s += 2) if (inside(t.x + (cx - t.x) * s / l, t.z + (cz - t.z) * s / l, ring)) { s = Math.min(l, s + 10); x = t.x + (cx - t.x) * s / l; z = t.z + (cz - t.z) * s / l; break; } }
+    if (!inside(x, z, ring)) return null; t.x = x; t.z = z; [t.lng, t.lat] = toLngLat(x, z); t.moved = true; return { x, z, lng: t.lng, lat: t.lat, moved: true };
+  }
   async function make(t) {
     const rec = { x: t.x, z: t.z, mesh: null, ring: null, dead: false }; made.set(t.id, rec); busy++;
     try {
-      const own = seen.find((s) => s.own && Math.hypot(s.x - t.x, s.z - t.z) < 14), ll = own?.own ?? await plotAt(t.lng, t.lat); if (!ll) return; const ring = ll.map(([a, b]) => toWorld(a, b)), { c, f, fill, area } = lie(ring, tall, own && [t.x, t.z]); if (area < 90) return;
+      const own = seen.find((s) => s.own && Math.hypot(s.x - t.x, s.z - t.z) < 14), ll = own?.own ?? await plotAt(t.lng, t.lat, t.lot); if (!ll) return; const ring = ll.map(([a, b]) => toWorld(a, b)); const px = t.x, pz = t.z; if (!own) rec.to = settle(t, ring); if (t.type === 'land') return; const { c, f, fill, area } = lie(ring, tall, own && [t.x, t.z]); if (area < 90) return;
       for (const o of made.values()) if (o !== rec && o.ring && inside(c[0], c[1], o.ring)) { if (area > 2600 && Math.hypot(o.c[0] - t.x, o.c[1] - t.z) > 45) continue; rec.same = o; return; }
-      const at = seen.find((s) => (area <= 2600 && inside(s.x, s.z, ring)) || Math.hypot(s.x - t.x, s.z - t.z) < 14); // on a large plot only the ad's own building
+      const at = seen.find((s) => (area <= 2600 && inside(s.x, s.z, ring)) || Math.hypot(s.x - px, s.z - pz) < 14); // on a large plot only the ad's own building
       // something already stands on it: leave that alone, unless the ad shows what is really there
       if (!at && area <= 2600 && fill >= 0.7) { let n = 0; for (const u of [-0.3, 0, 0.3]) for (const v of [-0.3, 0, 0.3]) if (tall(c[0] + f.d[0] * u * f.dep - f.d[1] * v * f.wid, c[1] + f.d[1] * u * f.dep + f.d[0] * v * f.wid) > 1) n++; if (n > 1) return; }
       const type = t.type, h = hash(c[0], c[1]), st = STYLES[at ? at.id : type === 'villa' ? (h > 0.5 ? 'villaA' : 'villaB') : type === 'resthouse' ? 'rest' : type === 'commercial' ? 'shop' : ['flatA', 'flatB', 'flatC'][Math.floor(h * 3)]];
@@ -214,10 +222,10 @@ export function createHomes({ scene, mat, plotAt }) {
     } catch { rec.failed = true; } finally { busy--; rec.none = !rec.mesh; }
   }
   return {
-    made, seen,
+    made, seen, ready: (t) => (t.type && !made.has(t.id) && sure?.(t.x, t.z) ? make(t) : null),
     /** the plain block that stood for a house whose real front is known */
     covers(x, z) { return CLEAR.some((r) => inside(x, z, r)); },
-    set(targets, heightOf, ready) { tall = heightOf; sure = ready; cells.clear(); for (const t of targets) if (t.type && t.type !== 'land') { const k = key(t.x, t.z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); } },
+    set(targets, heightOf, ready) { tall = heightOf; sure = ready; cells.clear(); for (const t of targets) if (t.type) { const m = made.get(t.id)?.to; if (m) Object.assign(t, m); const k = key(t.x, t.z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); } },
     update(x, z, reach) {
       for (const [k, h] of made) if (Math.hypot(h.x - x, h.z - z) > reach * 1.35) { h.dead = true; drop(h); made.delete(k); }
       if (busy > 1 || !sure) return; const L = [], n = Math.ceil(reach / S), cx = Math.floor(x / S), cz = Math.floor(z / S);

@@ -23,7 +23,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   renderer.info.autoReset = false; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; const soft = softShadows(renderer); renderer.shadowMap.autoUpdate = false; host.appendChild(renderer.domElement);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, 1.2, 26000), sky = createSky(renderer, scene), U = sky.U; U.fine = hi; U.uPbr = { value: createSurfaces(renderer, hi) };
   const post = createPost(renderer);
-  const marks = createLandmarks({ scene, U }), homes = createHomes({ scene, mat: marks.mat, plotAt: (lng, lat) => import('./plot.js').then((m) => m.plotAt(assets.plots, lng, lat, 16)) });
+  const marks = createLandmarks({ scene, U }), homes = createHomes({ scene, mat: marks.mat, plotAt: (lng, lat, lot) => import('./plot.js').then((m) => m.plotAt(assets.plots, lng, lat, 16, lot || 0)) });
   const city = createCity({ renderer, scene, U, hi, marks: { ...marks, covers: (x, z) => marks.covers(x, z) || homes.covers(x, z) }, fileUrl: assets.buildings, onError: (e) => on.error?.(e) });
   const heightAt = (x, z) => Math.max(city.heightAt(x, z), homes.heightAt(x, z)), roofAt = (x, z) => Math.max(city.roofAt(x, z), homes.heightAt(x, z, 0));
   const ways = createWays({ tags, ar, phone, roofAt, toLngLat }), roads = createRoads({ scene, U, hi, heightAt, ways, url: assets.roads }), bird = await createBird({ U, glb: assets.falcon, png: assets.feathers }); scene.add(bird.root); light_(sky);
@@ -67,7 +67,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   const find = (id) => all.find((t) => t.id === id);
   /** Fly to a target. One far across the city is first brought near, so no one waits out minutes of travel. */
   function go(id) {
-    const t = typeof id === 'object' ? id : find(id); if (!t) return; if (t.x == null) [t.x, t.z] = toWorld(t.lng, t.lat);
+    const t = typeof id === 'object' ? (id.type && find(id.id)) || id : find(id); if (!t) return; if (t.x == null) [t.x, t.z] = toWorld(t.lng, t.lat);
     const d = Math.hypot(t.x - pos.x, t.z - pos.z), near_ = t.quick ? 560 : 1300; goal = aim = t; last = null; setOutline(null); on.aim?.(t); on.goal?.(t); resumeFrom();
     if (d > (t.quick ? 1500 : 2300)) { on.jump?.(); setTimeout(() => { if (goal !== t) return; const a = t.look ? Math.atan2(t.look.f[0], t.look.f[1]) : Math.atan2(pos.x - t.x, pos.z - t.z); marks.update(t.x, t.z); place(t.x + Math.sin(a) * near_, t.z + Math.cos(a) * near_, Math.max(110, t.alt ?? 0), a); mode = 'auto'; }, 260); }
     mode = 'auto';
@@ -99,7 +99,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     }
     return best;
   }
-  function arrive(t) { face = null; faceT = spin = lift = 0; mode = 'hold'; goal = aim = t; holdT = 0; arrivedAt = t.kind === 'stop' ? t.alt - 12 : perch(t); orbit = Math.atan2(camera.position.x - t.x, camera.position.z - t.z); on.arrive?.(t); }
+  function arrive(t) { homes.ready(t); face = null; faceT = spin = lift = 0; mode = 'hold'; goal = aim = t; holdT = 0; arrivedAt = t.kind === 'stop' ? t.alt - 12 : perch(t); orbit = Math.atan2(camera.position.x - t.x, camera.position.z - t.z); on.arrive?.(t); }
 
   const STOP = 4; let slow_ = 0; // how hard the brake holds, and how far the wings are thrown open for it
   function steer(dt) {
@@ -117,7 +117,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     if (mode === 'auto') {
       const dx = goal.x - pos.x, dz = goal.z - pos.z, d = Math.hypot(dx, dz), dir = Math.atan2(-dx, -dz); let dy = dir - yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); tx = clamp(-dy * 1.9, -1, 1);
       const alt = Math.max(clamp(d * 0.17 + 16, 20, 150), goal.alt ?? 0); ty = clamp((alt - pos.y) / 45, -0.75, 0.7); want = d > 900 ? 92 : goal.quick ? clamp(d * 0.28 + 14, 16, 92) : clamp(d * 0.17 + 14, 16, 84); if (Math.abs(dy) > 0.9) want = Math.min(want, 34);
-      if (d < 30) { arrive(goal); return; }
+      if (d < 600) homes.ready(goal); if (d < 30) { arrive(goal); return; }
     } else { tx = input.x; ty = input.y; want = input.boost ? 92 : 8 + 84 * input.gas; want -= pitch * Math.min(30, want * 0.8); }
     // beside a tall tower, not through it
     if (!(goal && Math.hypot(goal.x - pos.x, goal.z - pos.z) < (goal.look ? 60 : 260))) { const l = Math.hypot(vel.x, vel.z) || 1, a = marks.around(pos.x, pos.z, pos.y, vel.x / l, vel.z / l); if (a) tx = clamp(tx - a * 1.3, -1, 1); }

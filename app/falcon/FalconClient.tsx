@@ -3,7 +3,7 @@ import { mapsUrl, type PlaceAnswer } from '@/lib/place';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Src from '@/components/Src';
-import { OfferCard, locKind, offerPpm, useOffers, type Offer } from '@/app/map/Offers';
+import { OfferCard, areaDoubt, locKind, offerPpm, useOffers, type Offer } from '@/app/map/Offers';
 import PlotPanel, { type PlotPick } from '@/app/map/PlotPanel';
 import { measureOf, type Measured } from '@/app/map/Measure';
 import { findDistricts } from '@/lib/districtName';
@@ -50,7 +50,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
   // only ads whose place is confirmed: a pin the advertiser set, or one the team placed
   const targets = useMemo<Record<Mode, Target[]>>(() => {
     const pins = off.offers.filter((o) => o.status === 'open' && o.lng != null && o.lat != null && (locKind(o) === 'pin' || locKind(o) === 'manual'));
-    const t = (o: Offer): Target => { const k = typeOf(o), p = money(o.price_sar, ar), ppm = offerPpm(o); return { id: `o:${o.id}`, kind: 'offer', type: o.ptype, lng: o.lng!, lat: o.lat!, color: k[0], label: p || (ar ? k[1] : k[2]), sub: [ar ? k[1] : k[2], ppm && o.ptype === 'land' ? `${n0(ppm)} ${ar ? 'ر.س/م²' : 'SAR/m²'}` : o.area_m2 ? `${n0(o.area_m2)} ${ar ? 'م²' : 'm²'}` : ''].filter(Boolean).join(' · ') }; };
+    const t = (o: Offer): Target => { const k = typeOf(o), p = money(o.price_sar, ar), ppm = offerPpm(o); return { id: `o:${o.id}`, kind: 'offer', type: o.ptype, lot: o.ptype === 'apartment' || o.ptype === 'floor' ? o.area_ad : o.area_m2, lng: o.lng!, lat: o.lat!, color: k[0], label: p || (ar ? k[1] : k[2]), sub: [ar ? k[1] : k[2], ppm && o.ptype === 'land' ? `${n0(ppm)} ${ar ? 'ر.س/م²' : 'SAR/m²'}` : o.area_m2 && !areaDoubt(o) ? `${n0(o.area_m2)} ${ar ? 'م²' : 'm²'}` : ''].filter(Boolean).join(' · ') }; };
     return {
       offers: pins.filter((o) => o.ptype !== 'land').map(t), land: pins.filter((o) => o.ptype === 'land').map(t),
       deals: ds.filter((d) => d.deals).map((d) => ({ id: `d:${d.id}`, kind: 'deals', lng: d.lng, lat: d.lat, color: '#7FD6A0', label: name(d), sub: `${n0(d.deals)} ${ar ? 'صفقة' : 'deals'} · ${n0(d.med)} ${ar ? 'ر.س/م²' : 'SAR/m²'}` })),
@@ -202,7 +202,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
       )}
       {msg && <div className="fmsg" role="status">{msg}<button onClick={() => setMsg('')} aria-label={T('إغلاق', 'Close')}>×</button></div>}
 
-      {at && home && <div className="fhome" role="note">{home === 'photo' ? T('واجهة المبنى على صورة الإعلان. مقاساته تقديرية.', 'The front follows the photo in the ad. Its size is an estimate.') : T('شكل المبنى تقديري: خريطة المباني لا تحوي مبنى هنا.', 'The building is an estimate: the building map has none here.')}</div>}
+      {at && (home || at.moved) && <div className="fhome" role="note">{at.moved && T('دبوس الإعلان يقع في الشارع، فوضعناه على القطعة المجاورة تقديراً. ', 'The ad\'s pin lies in the street, so it is shown on the plot beside it, an estimate. ')}{home && (home === 'photo' ? T('واجهة المبنى على صورة الإعلان. مقاساته تقديرية.', 'The front follows the photo in the ad. Its size is an estimate.') : T('شكل المبنى تقديري: خريطة المباني لا تحوي مبنى هنا.', 'The building is an estimate: the building map has none here.'))}</div>}
 
       {hint && !info && !msg && state === 'on' && !at && <div className="fhint high">{T('اكتب المكان في البحث ليطير إليه الصقر ويقف عنده، أو اسحب لتوجيهه. زر «قف» أو نقرتان سريعتان توقفه فوراً', 'Type a place and the falcon flies there and stops, or drag to steer. The Stop button or two quick taps stop it at once')}</div>}
       {state === 'on' && !at && (
@@ -228,7 +228,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
       )}
 
       {o && !pick && <OfferCard key={o.id} o={o} ar={ar} readOnly med={byId.get(o.district_id ?? -1)?.med ?? byId.get(o.map_district_id ?? -1)?.med ?? null} onClose={shut} onStatus={() => {}} onRemove={() => {}}
-        onCheck={() => { void import('@/lib/axes').then(({ plotAxes }) => setPick(spot(o.lng!, o.lat!, plotAxes(o.lng!, o.lat!)))); }} />}
+        onCheck={() => { void import('@/lib/axes').then(({ plotAxes }) => setPick(spot(at?.lng ?? o.lng!, at?.lat ?? o.lat!, plotAxes(at?.lng ?? o.lng!, at?.lat ?? o.lat!)))); }} />}
       {pick && <PlotPanel key={`${pick.lng},${pick.lat}`} pick={pick} ar={ar} onClose={() => (o ? setPick(null) : shut())} measured={line} noLine={noLine} />}
       {dd && <DealsCard d={dd} ar={ar} cur={cur} prev={prev} onClose={shut} />}
 

@@ -1,0 +1,18 @@
+import { placeByDeed, readArea, twinAreas, type FactRow } from './adFacts';
+let bad = 0, n = 0;
+const eq = (name: string, a: unknown, b: unknown) => { n++; if (JSON.stringify(a) !== JSON.stringify(b)) { bad++; console.log('FAIL', name, a, '!=', b); } };
+const ad = (source: string, no: number, price: number, area: number, lng: number, lat: number, x: Partial<FactRow> = {}): FactRow => ({ id: String(no), source, source_url: `https://x/${no}${source === 'bayut' ? '.html' : ''}`, ptype: 'apartment', price_sar: price, area_m2: area, lng, lat, loc_kind: 'pin', ...x });
+const street = ad('bayut', 88032085, 465000, 660, 39.15153, 21.5863), a = placeByDeed(street);
+eq('moved to its plot', [a.lng, a.lat, a.fix], [39.151088, 21.58649, '610/أ']);
+eq('area read in the ad', readArea(a, street), { area: 116, src: 'read' });
+const other = ad('bayut', 1234567, 565009, 660, 39.151279, 21.586444);
+eq('area from the price list', readArea(placeByDeed(other), other), { area: 143, src: 'list' });
+const south = ad('bayut', 1234568, 565000, 660, 39.152672, 21.58517);
+eq('another seller, no list', [placeByDeed(south).fix, readArea(placeByDeed(south), south)], ['610/أ', null]);
+eq('another project stays', placeByDeed(ad('aqar', 7018827, 450000, 107, 39.152595, 21.586037)).fix, undefined);
+eq('same area elsewhere stays', placeByDeed(ad('bayut', 9, 465000, 660, 39.17, 21.6)).fix, undefined);
+const q = [ad('bayut', 1, 500000, 900, 39.2, 21.6, { area_bad: true }), ad('aqar', 2, 500000, 120, 39.2002, 21.6001), ad('aqar', 3, 500000, 121, 39.2, 21.6)];
+eq('twin', [twinAreas(q)[0].area_m2, twinAreas(q)[0].area_src, twinAreas(q)[0].area_bad], [121, 'twin', undefined]);
+eq('twins that differ', twinAreas([...q, ad('aqar', 4, 500000, 150, 39.2, 21.6)])[0].area_m2, 900);
+eq('another price', twinAreas([q[0], ad('aqar', 5, 501000, 120, 39.2, 21.6)])[0].area_m2, 900);
+console.log(bad ? `${bad} of ${n} failed` : `all ${n} passed`); process.exit(bad ? 1 : 0);

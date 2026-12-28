@@ -1,6 +1,7 @@
 export type Hour = 'now' | 'day' | 'sunset' | 'night';
-/** `type` is the kind of property in an ad: a building is put on its plot when the map has none there */
-export type Target = { quick?: boolean; type?: string | null; id: string; lng: number; lat: number; label: string; sub?: string; color?: string; kind?: string };
+/** `type` is the kind of property in an ad: a building is put on its plot when the map has none there. `lot`: the plot's size in the ad.
+ *  `moved`: the pin lay in the street, so the target was put on the plot beside it */
+export type Target = { quick?: boolean; type?: string | null; lot?: number | null; moved?: boolean; id: string; lng: number; lat: number; label: string; sub?: string; color?: string; kind?: string };
 export type Hud = { kmh: number; alt: number; lng: number; lat: number; mode: 'free' | 'auto' | 'hold'; dist: number | null; head: number; on: Way | null; near: Way | null };
 /** a street: how many metres away, whether it is a main road, and whether it is a commercial axis of the building rules */
 export type Way = { name: string; m: number; trade: boolean; main: boolean };
