@@ -88,7 +88,7 @@ function fixArea(text, t, price) {
     if (r.state !== 'live') return r.state;
     if (/طلب تسويق/.test(r.label + r.body)) return 'broker';
     if (/مدينة/.test(a.title) && !/مدينة\s*(جدة|جده)/.test(a.title)) return 'other_city';
-    if (/تم البيع|تم بيع|مباع[ةه]?\b|محجوز/.test(r.body)) return 'sold';
+    if (/تم البيع|تم بيع|مباع|محجوز/.test(r.body)) return 'sold';
     // a discounted ad shows the old price first and the current one at the start of the text; the list shows the current one
     const price = a.price, area = r.area; if (!price || !area) return 'no_figure';
     const c = checkAd({ source: 'aqar', ptype: t, price_sar: price, area_m2: area, title: a.title, notes: r.body });
