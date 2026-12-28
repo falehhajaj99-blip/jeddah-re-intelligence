@@ -1,0 +1,156 @@
+import * as THREE from 'three';
+import { toWorld, toLngLat, clamp, mix, ease } from './geo.js';
+import { createSky } from './sky.js';
+import { createCity } from './city.js';
+import { createBird, SCALE } from './bird.js';
+import { createRoads } from './roads.js';
+import { createPost } from './post.js';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), FWD = V(0, 0, -1);
+
+/** The falcon flight over Jeddah. Everything is drawn live: nothing here is a recording. */
+export async function createFlight({ host, tags, assets, start, on, units = { km: 'km', m: 'm' } }) {
+  const phone = matchMedia('(pointer: coarse)').matches || innerWidth < 700, cores = navigator.hardwareConcurrency || 4, hi = !phone && cores > 4;
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false });
+  renderer.info.autoReset = false; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; host.appendChild(renderer.domElement);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, 1.2, 26000), sky = createSky(renderer, scene), U = sky.U;
+  const post = createPost(renderer, { samples: phone || cores <= 4 ? 2 : 4 });
+  const city = createCity({ renderer, scene, U, hi, fileUrl: assets.buildings, onError: (e) => on.error?.(e) });
+  const roads = createRoads({ scene, U, hi, heightAt: city.heightAt }), bird = await createBird({ U, glb: assets.falcon, png: assets.feathers }); scene.add(bird.root);
+  const SM = hi ? 2048 : phone ? 1536 : 1024, SR = hi ? 330 : 240, light = sky.sun; light.castShadow = true; light.shadow.mapSize.set(SM, SM); light.shadow.bias = -0.0006; light.shadow.normalBias = 0.35; light.shadow.radius = 2.2;
+  Object.assign(light.shadow.camera, { left: -SR, right: SR, top: SR, bottom: -SR, near: 10, far: 2600 }); light.shadow.camera.updateProjectionMatrix();
+
+  /* ----- targets ----- */
+  let all = [], near = [], goal = null, aim = null, last = null; const BMAX = 90;
+  const beamG = new THREE.CylinderGeometry(0.5, 0.5, 1, 8, 1, true).translate(0, 0.5, 0);
+  const beamM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime, k: { value: 1 } },
+    vertexShader: 'attribute vec4 aC;varying vec4 c;varying float h,e;void main(){c=aC;h=position.y;vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);vec3 v=normalize(w.xyz-cameraPosition),n=normalize(vec3(position.x,0.,position.z));e=abs(dot(v,n));gl_Position=projectionMatrix*viewMatrix*w;}',
+    fragmentShader: 'varying vec4 c;varying float h,e;uniform float uTime,k;void main(){float a=pow(1.-h,1.6)*e*e*c.a;a*=.8+.2*sin(h*26.-uTime*4.);gl_FragColor=vec4(c.rgb*a*k,1.);}' });
+  const beams = new THREE.InstancedMesh(beamG, beamM, BMAX), beamC = new THREE.InstancedBufferAttribute(new Float32Array(BMAX * 4), 4); beamG.setAttribute('aC', beamC); beams.frustumCulled = false; beams.count = 0; beams.renderOrder = 5; scene.add(beams);
+  const fenceM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime, k: beamM.uniforms.k, col: { value: new THREE.Color(1, 0.75, 0.3) } },
+    vertexShader: 'attribute vec2 q;varying vec2 v;void main(){v=q;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 v;uniform float uTime,k;uniform vec3 col;void main(){float a=v.y<.0?.10:pow(1.-v.y,2.2)*.75+smoothstep(.07,.0,v.y)*2.;gl_FragColor=vec4(col*a*(.85+.15*sin(uTime*2.5))*k,1.);}' });
+  let fence = null;
+  /** lights the edge of a plot: a ring of [lng, lat] */
+  function setOutline(ring) {
+    if (fence) { scene.remove(fence); fence.geometry.dispose(); fence = null; } if (!ring || ring.length < 3) return;
+    const p = ring.map(([a, b]) => toWorld(a, b)), P = [], Q = [], I = [], H = 9;
+    p.forEach((a, i) => { const b = p[(i + 1) % p.length], k = P.length / 3; P.push(a[0], 0.3, a[1], b[0], 0.3, b[1], b[0], H, b[1], a[0], H, a[1]); Q.push(0, 0, 1, 0, 1, 1, 0, 1); I.push(k, k + 1, k + 2, k, k + 2, k + 3); });
+    const k = P.length / 3; p.forEach((a) => { P.push(a[0], 0.35, a[1]); Q.push(0, -1); }); for (const t of THREE.ShapeUtils.triangulateShape(p.map((a) => new THREE.Vector2(a[0], a[1])), [])) I.push(...t.map((i) => i + k));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(Q, 2)); g.setIndex(I); fence = new THREE.Mesh(g, fenceM); fence.frustumCulled = false; fence.renderOrder = 4; scene.add(fence);
+  }
+  const pool = Array.from({ length: phone ? 5 : 8 }, () => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ftag'; b.hidden = true; b.addEventListener('click', (e) => { e.stopPropagation(); if (b._t) go(b._t.id); }); tags.appendChild(b); return b; });
+
+  /* ----- flying ----- */
+  const pos = V(), vel = V(), q = new THREE.Quaternion(), camP = V(), camL = V(), camU = V(0, 1, 0), input = { x: 0, y: 0, boost: false }, tmp = V(), tm2 = V(), qa = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
+  let yaw = 0, pitch = 0, roll = 0, speed = 34, mode = 'free', holdT = 0, arrivedAt = 0, orbit = 0, flapT = 0, snap = true, time = 0;
+  function place(x, z, y, dir) { pos.set(x, Math.max(y, city.heightAt(x, z) + 15), z); yaw = dir; pitch = -0.05; roll = 0; speed = 38; q.setFromEuler(eul.set(pitch, yaw, 0)); snap = true; post.reset(); city.update(x, z, -Math.sin(yaw), -Math.cos(yaw)); }
+  const find = (id) => all.find((t) => t.id === id);
+  /** Fly to a target. One far across the city is first brought near, so no one waits out minutes of travel. */
+  function go(id) {
+    const t = typeof id === 'object' ? id : find(id); if (!t) return; if (t.x == null) [t.x, t.z] = toWorld(t.lng, t.lat);
+    const d = Math.hypot(t.x - pos.x, t.z - pos.z); goal = aim = t; last = null; setOutline(null); on.aim?.(t); on.goal?.(t); resumeFrom();
+    if (d > 2300) { on.jump?.(); setTimeout(() => { if (goal !== t) return; const a = Math.atan2(pos.x - t.x, pos.z - t.z), r = 1300; place(t.x + Math.sin(a) * r, t.z + Math.cos(a) * r, 135, a); mode = 'auto'; }, 260); }
+    mode = 'auto';
+  }
+  function resumeFrom() { if (mode === 'hold') { speed = 20; pitch = 0.25; } holdT = 0; }
+  function release() { if (mode === 'hold') { last = goal ?? aim; setOutline(null); } resumeFrom(); goal = null; mode = 'free'; on.goal?.(null); }
+  /** above the roofs around the spot, so the plot and its street are in view */
+  const perch = (t) => Math.max(city.roofAt(t.x, t.z), city.heightAt(t.x, t.z), 12);
+  function arrive(t) { mode = 'hold'; goal = aim = t; holdT = 0; arrivedAt = perch(t); orbit = Math.atan2(camera.position.x - t.x, camera.position.z - t.z); on.arrive?.(t); }
+
+  function steer(dt) {
+    let tx, ty, want; const k = input.x || input.y; if (k && mode === 'auto') { mode = 'free'; goal = null; on.goal?.(null); } if (k && mode === 'hold') release();
+    if (mode === 'hold') {
+      // over the plot: slow, wings beating, feet down
+      holdT += dt; arrivedAt = mix(arrivedAt, perch(goal), ease(1.5, dt)); const e = ease(1.7, dt);
+      tmp.set(goal.x + Math.sin(time * 0.6) * 0.7, arrivedAt + 12 + Math.sin(time * 1.1) * 0.5, goal.z + Math.cos(time * 0.5) * 0.7); vel.subVectors(tmp, pos).multiplyScalar(e / Math.max(dt, 1e-3)); pos.lerp(tmp, e); speed = mix(speed, vel.length(), 0.2);
+      yaw += dt * 0.05; pitch = mix(pitch, 0.42, e); roll = mix(roll, Math.sin(time * 0.9) * 0.06, e); q.slerp(qa.setFromEuler(eul.set(pitch, yaw, roll)), ease(5, dt)); return;
+    }
+    if (mode === 'auto') {
+      const dx = goal.x - pos.x, dz = goal.z - pos.z, d = Math.hypot(dx, dz), dir = Math.atan2(-dx, -dz); let dy = dir - yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); tx = clamp(-dy * 1.9, -1, 1);
+      const alt = clamp(d * 0.17 + 16, 20, 150); ty = clamp((alt - pos.y) / 45, -0.75, 0.7); want = d > 900 ? 92 : clamp(d * 0.13 + 14, 16, 78); if (Math.abs(dy) > 0.9) want = Math.min(want, 34);
+      if (d < 30) { arrive(goal); return; }
+    } else { tx = input.x; ty = input.y; want = (input.boost ? 82 : 36) - pitch * 30; }
+    // never through a building: look ahead and rise in time
+    let top = 0; for (const s of [0, 0.45, 0.9, 1.5]) top = Math.max(top, city.heightAt(pos.x + vel.x * s, pos.z + vel.z * s) - (s > 1 ? 4 : 0)); const need = top + 7, gap = pos.y - need; if (gap < 14) ty = Math.max(ty, clamp((14 - gap) / 14, 0, 1) * 1.0 - 0.06); if (pos.y > 620) ty = Math.min(ty, -0.1);
+    roll = mix(roll, -tx * 0.95, ease(3.2, dt)); yaw += Math.sin(roll) * dt * clamp(46 / Math.max(speed, 20), 0.55, 1.25); pitch = mix(pitch, clamp(ty, -1, 1) * 0.85, ease(2.6, dt));
+    speed = mix(speed, want, ease(want > speed ? 0.9 : 1.2, dt)); q.slerp(qa.setFromEuler(eul.set(pitch, yaw, roll)), ease(9, dt)); vel.copy(FWD).applyQuaternion(q).multiplyScalar(speed); pos.addScaledVector(vel, dt); if (pos.y < need - 5) pos.y = mix(pos.y, need, ease(4, dt)); pos.y = Math.max(pos.y, 5);
+    if (mode === 'free') {
+      if (aim && aim !== last && Math.hypot(aim.x - pos.x, aim.z - pos.z) < 38 && pos.y < 95) { arrive(aim); return; }
+      if (last && Math.hypot(last.x - pos.x, last.z - pos.z) > 160) last = null;
+    }
+  }
+  const inset = { x: 0, y: 0 }, ins = { x: 0, y: 0 };
+  function chase(dt) {
+    const land = W > H, D = (land ? 10.5 : 13) + speed * 0.055;
+    if (mode === 'hold') { orbit += dt * 0.10; const r = land ? 17 : 21; tmp.set(pos.x + Math.sin(orbit) * r, pos.y + 7.5, pos.z + Math.cos(orbit) * r); tm2.set(pos.x, pos.y - 3.5, pos.z); camU.lerp(FU, ease(3, dt)); }
+    else { tmp.set(0, 0, 1).applyQuaternion(q); tmp.y = tmp.y * 0.75; tmp.normalize().multiplyScalar(D).add(pos); tmp.y += 3.1; tm2.copy(FWD).applyQuaternion(q).multiplyScalar(16).add(pos); tm2.y += 1.0; tmp3.set(0, 1, 0).applyAxisAngle(V(0, 0, 1).applyAxisAngle(FU, yaw), roll * 0.30); camU.lerp(tmp3, ease(4, dt)).normalize(); }
+    const e = snap ? 1 : ease(mode === 'hold' ? 1.6 : 7.5, dt); camP.lerp(tmp, e); camL.lerp(tm2, snap ? 1 : ease(mode === 'hold' ? 3 : 9, dt)); snap = false; camP.y = Math.max(camP.y, city.heightAt(camP.x, camP.z) + 2.5, 3);
+    camera.position.copy(camP); camera.up.copy(camU); camera.lookAt(camL); const f = (land ? 50 : 62) + clamp((speed - 36) * 0.22, -3, 13); if (Math.abs(camera.fov - f) > 0.02) camera.fov = mix(camera.fov, f, ease(3, dt));
+    ins.x = mix(ins.x, inset.x, ease(4, dt)); ins.y = mix(ins.y, inset.y, ease(4, dt)); if (Math.abs(ins.x) + Math.abs(ins.y) > 1) camera.setViewOffset(W, H, ins.x, ins.y, W, H); else camera.clearViewOffset(); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  }
+  const FU = V(0, 1, 0), tmp3 = V();
+  function wings(dt) {
+    flapT -= dt; if (flapT < -2.4) flapT = 1.1 + Math.random() * 1.2; // beats in bursts, glides between
+    const hold = mode === 'hold', climb = Math.max(0, pitch) * 1.8, dive = clamp((-pitch - 0.24) * 2.6 + (speed - 62) / 40, 0, 1), d = goal && !hold ? Math.hypot(goal.x - pos.x, goal.z - pos.z) : 1e9, brake = hold ? 0.85 : clamp(1 - (d - 40) / 170, 0, 0.8);
+    bird.update(dt, { flap: hold ? 0.74 : clamp((flapT > 0 ? 0.55 : 0.03) + climb + brake * 0.6 - dive, 0.02, 1), tuck: hold ? 0 : dive * 0.92 * (1 - brake), brake, legs: hold ? 1 : clamp((brake - 0.35) * 2, 0, 1), bank: clamp(roll, -1, 1) });
+    bird.root.position.copy(pos); bird.root.quaternion.copy(q);
+  }
+
+  /* ----- what the falcon could aim at ----- */
+  function scan() {
+    const f = tmp.copy(FWD).applyQuaternion(q); near = [];
+    for (const t of all) { const dx = t.x - pos.x, dz = t.z - pos.z, d = Math.hypot(dx, dz); if (d < 2600) { t.d = d; t.a = d < 1 ? 0 : Math.acos(clamp((dx * f.x + dz * f.z) / d / Math.max(0.2, Math.hypot(f.x, f.z)), -1, 1)); near.push(t); } }
+    near.sort((a, b) => a.d - b.d);
+    if (mode === 'free') { let best = null, s = Infinity; for (const t of near) if (t !== last && t.a < 0.6 && t.d < 1500) { const v = t.d * (1 + t.a * 3.2) * (t === aim ? 0.72 : 1); if (v < s) { s = v; best = t; } } if (best !== aim) { aim = best; on.aim?.(aim); } }
+    // a beam on each, thinned out so they never crowd
+    const cells = new Set(), show = []; if (aim) show.push(aim); for (const t of near) { if (show.length >= BMAX) break; if (t === aim) continue; const g = t.d < 500 ? 45 : t.d < 1200 ? 110 : 230, k = `${g}|${Math.round(t.x / g)}|${Math.round(t.z / g)}`; if (cells.has(k)) continue; cells.add(k); show.push(t); }
+    show.forEach((t, i) => { const on_ = t === aim, w = on_ && mode === 'hold' ? 0.001 : on_ ? 5 : 1.6 + t.d * 0.0016, h = on_ ? 190 : 85; M.compose(tmp3.set(t.x, 0, t.z), I4, tm2.set(w, h, w)); beams.setMatrixAt(i, M); const c = COL.set(t.color || '#D4AF61'); beamC.setXYZW(i, c.r, c.g, c.b, on_ ? 2.6 : 0.8); }); beams.count = show.length; beams.instanceMatrix.needsUpdate = beamC.needsUpdate = true; tagged = show;
+  }
+  const M = new THREE.Matrix4(), I4 = new THREE.Quaternion(), COL = new THREE.Color(); let tagged = [];
+  function label() {
+    const used = []; let n = 0; const r = host.getBoundingClientRect();
+    for (const t of tagged) {
+      if (n >= pool.length) break; const on_ = t === aim; if (mode === 'hold' && on_) continue; if (!on_ && t.d > 1500) continue; const dd = Math.hypot(t.x - pos.x, t.z - pos.z);
+      tmp3.set(t.x, on_ ? clamp(dd * 0.10, 16, 60) : 34, t.z).project(camera); if (tmp3.z > 1 || Math.abs(tmp3.x) > 0.96 || tmp3.y > 0.72 || tmp3.y < -0.72) continue; const x = (tmp3.x * 0.5 + 0.5) * r.width, y = (0.5 - tmp3.y * 0.5) * r.height;
+      if (!on_ && (used.some((u) => Math.abs(u[0] - x) < 118 && Math.abs(u[1] - y) < 46) || (Math.abs(x - r.width / 2) < 105 && Math.abs(y - r.height * 0.56) < 60))) continue; used.push([x, y]);
+      const b = pool[n++], key = `${t.id}|${on_}`; if (b._k !== key) { b._k = key; b._t = t; b.className = `ftag${on_ ? ' on' : ''}`; b.style.setProperty('--c', t.color || '#D4AF61'); b.replaceChildren(Object.assign(document.createElement('b'), { textContent: t.label }), Object.assign(document.createElement('span'), { textContent: t.sub || '' }), Object.assign(document.createElement('i'), {})); }
+      b.lastChild.textContent = on_ ? (dd > 950 ? `${(dd / 1000).toFixed(1)} ${units.km}` : `${Math.round(dd / 10) * 10} ${units.m}`) : ''; b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; b.hidden = false;
+    }
+    for (let i = n; i < pool.length; i++) pool[i].hidden = true;
+  }
+
+  /* ----- the loop ----- */
+  let W = 1, H = 1, ratio = Math.min(devicePixelRatio || 1, phone ? 1.5 : hi ? 1.5 : 1), top = ratio, stop = false, paused = false, prev = 0, tScan = 0, tCity = 0, tHud = 0, slow = 0, frames = 0, sum = 0, started = false, raf = 0, before = 0, held = 0; const ms = [];
+  const low = phone ? 0.85 : 0.6;
+  function fit() { W = Math.max(2, host.clientWidth); H = Math.max(2, host.clientHeight); renderer.setPixelRatio(ratio); renderer.setSize(W, H); post.size(Math.round(W * ratio) & ~1, Math.round(H * ratio) & ~1); camera.aspect = W / H; }
+  const ro = new ResizeObserver(fit); ro.observe(host);
+  function frame(now) {
+    if (stop) return; raf = requestAnimationFrame(frame); const raw = (now - prev) / 1000; prev = now; if (paused) return; const dt = clamp(raw, 0.001, 0.06); time += dt; U.uTime.value = time;
+    steer(dt); chase(dt); wings(dt); city.step();
+    if (time > tCity) { tCity = time + 0.3; const l = Math.hypot(vel.x, vel.z) || 1; city.update(pos.x, pos.z, mode === 'hold' ? 0 : vel.x / l, mode === 'hold' ? 0 : vel.z / l); }
+    if (time > tScan) { tScan = time + 0.25; scan(); }
+    roads.update(pos.x, pos.z, dt, time);
+    // the shadow map follows the falcon in whole steps, so shadow edges stay still
+    if (light.visible) { const s = SR * 2 / SM * 8, f = tmp.copy(FWD).applyQuaternion(q); const cx = Math.round((pos.x + f.x * SR * 0.55) / s) * s, cz = Math.round((pos.z + f.z * SR * 0.55) / s) * s; light.target.position.set(cx, 0, cz); light.position.copy(sky.dir).multiplyScalar(1300).add(light.target.position); }
+    beamM.uniforms.k.value = 0.55 / sky.hour.exposure;
+    renderer.info.reset(); post.render(scene, camera, { exposure: sky.hour.exposure, sunDir: sky.dir, sunUp: sky.hour.el > 0, birdDist: (mode === 'hold' ? 30 : 18) + speed * 0.055, dt, time }); label();
+    // hold the frame rate by drawing fewer dots, never by dropping things from the city
+    if (raw < 0.5) { ms.push(raw * 1000); sum += raw; if (ms.length > 90) sum -= ms.shift() / 1000; } frames++;
+    if (frames % 45 === 0 && ms.length >= 45) { const m = [...ms].sort((a, b) => a - b)[ms.length >> 1]; slow = m; if (before && m > before * 0.93) { ratio = Math.min(top, ratio / 0.86); held = time + 30; before = 0; ms.length = 0; fit(); } // fewer dots did not help (a phone saving power, say): keep the sharp picture
+      else if (m > 27 && ratio > low && time > held) { before = m; ratio = Math.max(low, ratio * 0.86); ms.length = 0; fit(); } else if ((before = 0, m < 17.5) && ratio < top && frames % 270 === 0) { ratio = Math.min(top, ratio * 1.1); ms.length = 0; fit(); } }
+    if (time > tHud) { tHud = time + 0.2; const [lng, lat] = toLngLat(pos.x, pos.z); on.hud?.({ kmh: Math.round(speed * 3.6), alt: Math.round(pos.y), lng, lat, mode, dist: goal ? Math.round(Math.hypot(goal.x - pos.x, goal.z - pos.z)) : null }); }
+    if (!started) { const s = city.state; if ((s.near && s.ready >= s.near * 0.7 && !s.queue) || time > 14) { started = true; on.ready?.(); } }
+  }
+  sky.set(start.hour || 'sunset'); fit(); const [sx, sz] = toWorld(start.lng, start.lat); place(sx, sz, 120, start.yaw ?? 0); prev = performance.now(); raf = requestAnimationFrame(frame);
+  renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); stop = true; on.lost?.(); });
+  return {
+    go, release, setOutline, input,
+    setTargets(l) { all = l.map((t) => { const [x, z] = toWorld(t.lng, t.lat); return { ...t, x, z }; }); if (mode === 'free') aim = null; tScan = 0; },
+    get aim() { return aim; }, next() { const l = near.filter((t) => t !== aim && t !== last && t.d > 60); const t = l.sort((a, b) => a.d * (1 + a.a) - b.d * (1 + b.a))[0]; if (t) go(t.id); else if (all.length) go(all.reduce((a, b) => (Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) && a !== aim ? a : b)).id); },
+    setHour(h) { sky.set(h); }, setInset(x, y) { inset.x = x; inset.y = y; }, pause(v) { paused = v; prev = performance.now(); },
+    here() { return toLngLat(pos.x, pos.z); }, landHere() { const [lng, lat] = toLngLat(pos.x, pos.z); const t = { id: `spot:${lng.toFixed(6)},${lat.toFixed(6)}`, kind: 'spot', lng, lat, x: pos.x, z: pos.z, label: '', color: '#D4AF61' }; arrive(t); },
+    stats: () => ({ ms: slow, ratio, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, W, H, ...city.state, pos: pos.toArray(), mode, speed, ...renderer.info.memory }), debug: { camera, scene, renderer, pos, bird, sky, post, place, SCALE },
+    dispose() { stop = true; cancelAnimationFrame(raf); ro.disconnect(); city.dispose(); roads.dispose(); bird.dispose(); post.dispose(); sky.dispose(); setOutline(null); beamG.dispose(); beamM.dispose(); fenceM.dispose(); renderer.dispose(); renderer.domElement.remove(); pool.forEach((b) => b.remove()); },
+  };
+}

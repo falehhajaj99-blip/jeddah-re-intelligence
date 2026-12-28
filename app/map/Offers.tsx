@@ -176,8 +176,8 @@ export function OfferForm({ ar, at, district, districtId, init, onSave, onClose 
   );
 }
 
-export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onCheck, onLocate }: {
-  o: Offer; ar: boolean; med: number | null; onClose: () => void; onStatus: (s: 'open' | 'closed') => void; onRemove: () => void; onCheck: () => void; onLocate?: () => void;
+export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onCheck, onLocate, readOnly }: {
+  o: Offer; ar: boolean; med: number | null; onClose: () => void; onStatus: (s: 'open' | 'closed') => void; onRemove: () => void; onCheck: () => void; onLocate?: () => void; readOnly?: boolean;
 }) {
   const T = (a: string, e: string) => (ar ? a : e);
   const o = useFull(base);
@@ -199,6 +199,7 @@ export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onChe
       </div>
       <div className="fact">
         {o.source_url && <a className="btn" href={o.source_url} target="_blank" rel="noreferrer">{T('فتح الإعلان ↗', 'Open ad ↗')}</a>}
+        {!readOnly && (locKind(o) === 'pin' || locKind(o) === 'manual') && <a className="btn ghost" href={`/falcon?o=${o.id}`}>{T('طِر إليه مع الصقر', 'Fly there')}</a>}
         <a className="btn ghost" href={`/report/${o.id}`} target="_blank" rel="noreferrer">{T('تقرير صفحة واحدة', 'One-page report')}</a>
       </div>
       {figureNotes(o, ar).map((x) => <p key={x} className="note">{x}</p>)}
@@ -225,13 +226,13 @@ export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onChe
         <button className="btn ghost" onClick={onCheck}>{T('نظام البناء هنا', 'Building rules here')}</button>
       </details>
       {o.source_url && <a className="src src-asm" href={o.source_url} target="_blank" rel="noreferrer"><i aria-hidden="true" />{T('المصدر: إعلان خارجي (سعر مطلوب، وليس صفقة مسجلة) ↗', 'Source: external ad (asking price, not a recorded deal) ↗')}</a>}
-      <details className="fdet"><summary>{T('إدارة العرض', 'Manage this offer')}</summary>
+      {!readOnly && <details className="fdet"><summary>{T('إدارة العرض', 'Manage this offer')}</summary>
       <div className="fact">
         {onLocate && <button className="btn ghost" onClick={onLocate}>{locKind(o) === 'pin' || locKind(o) === 'manual' ? T('تعديل الموقع', 'Move pin') : T('حدد الموقع بدقة', 'Pin exact spot')}</button>}
         <button className="btn ghost" onClick={() => onStatus(o.status === 'open' ? 'closed' : 'open')}>{o.status === 'open' ? T('إغلاق العرض', 'Mark closed') : T('إعادة فتح', 'Reopen')}</button>
         <button className="btn ghost" onClick={() => { if (window.confirm(T('حذف هذا العرض؟', 'Delete this offer?'))) onRemove(); }}>{T('حذف', 'Delete')}</button>
       </div>
-      </details>
+      </details>}
     </div>
   );
 }

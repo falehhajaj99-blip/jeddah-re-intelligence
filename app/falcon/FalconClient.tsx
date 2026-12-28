@@ -1,0 +1,219 @@
+'use client';
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Src from '@/components/Src';
+import { OfferCard, locKind, offerPpm, useOffers, type Offer } from '@/app/map/Offers';
+import PlotPanel, { type PlotPick } from '@/app/map/PlotPanel';
+import { measureOf, type Measured } from '@/app/map/Measure';
+import { findDistricts } from '@/lib/districtName';
+import { mn, n0, pct } from '@/lib/format';
+import type { Flight, Hour, Hud, Target } from './engine/index.js';
+
+export type FlyDistrict = { id: number; ar: string; en: string; deals: number | null; val: number | null; med: number | null; mom: number | null; lng: number; lat: number; rings: [number, number][][] };
+type Mode = 'offers' | 'land' | 'deals';
+type Deed = { ref: string; deal_date: string; property_class: string; area_m2: number; price_sar: number; price_per_m2: number | null; is_valid_for_pricing: boolean };
+
+const TYPES: Record<string, [string, string, string]> = { apartment: ['#FBF6EA', 'شقة', 'Apartment'], land: ['#D4AF61', 'أرض', 'Land'], villa: ['#1E8A4C', 'فيلا', 'Villa'], building: ['#C08457', 'عمارة', 'Building'], floor: ['#A9D8B4', 'دور سكني', 'Floor'], commercial: ['#C9523A', 'تجاري', 'Commercial'] };
+const typeOf = (o: Offer) => TYPES[o.ptype ?? ''] ?? ['#9AA59A', 'عقار', 'Property'];
+const money = (v: number | null, ar: boolean) => (!v ? '' : v >= 1e6 ? `${(v / 1e6).toFixed(v >= 1e7 ? 1 : 2).replace(/\.?0+$/, '')}${ar ? ' مليون' : 'M'}` : `${Math.round(v / 1e3)}${ar ? ' ألف' : 'K'}`);
+const inRing = (x: number, y: number, r: [number, number][]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > y !== r[j][1] > y && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
+const HOURS: [Hour, string, string][] = [['sunset', 'الغروب', 'Sunset'], ['day', 'النهار', 'Day'], ['dusk', 'المساء', 'Dusk']];
+
+/** A falcon flown over Jeddah: it aims at an offer, a plot for sale or a district's deals, and opens the details on arrival. */
+export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: FlyDistrict[]; cur: string; prev: string }) {
+  const T = (a: string, e: string) => (ar ? a : e);
+  const off = useOffers();
+  const stage = useRef<HTMLDivElement>(null), host = useRef<HTMLDivElement>(null), tags = useRef<HTMLDivElement>(null), stick = useRef<HTMLDivElement>(null);
+  const fly = useRef<Flight | null>(null);
+  const [state, setState] = useState<'load' | 'on' | 'fail'>('load');
+  const [mode, setMode] = useState<Mode>('offers'), [hour, setHour] = useState<Hour>('sunset');
+  const [aim, setAim] = useState<Target | null>(null), [goal, setGoal] = useState<Target | null>(null), [at, setAt] = useState<Target | null>(null);
+  const [hud, setHud] = useState<Hud | null>(null), [fade, setFade] = useState(false), [info, setInfo] = useState(false), [hint, setHint] = useState(true);
+  const [made, setMade] = useState(false);
+  const [find, setFind] = useState(''), [msg, setMsg] = useState('');
+  const [pick, setPick] = useState<PlotPick | null>(null), [line, setLine] = useState<Measured | null>(null), [noLine, setNoLine] = useState(false);
+  const byId = useMemo(() => new Map(ds.map((d) => [d.id, d])), [ds]);
+  const offers = useMemo(() => new Map(off.offers.map((o) => [o.id, o])), [off.offers]);
+  const name = useCallback((d: { ar: string; en: string }) => (ar ? d.ar : d.en), [ar]);
+
+  // only ads whose place is confirmed: a pin the advertiser set, or one the team placed
+  const targets = useMemo<Record<Mode, Target[]>>(() => {
+    const pins = off.offers.filter((o) => o.status === 'open' && o.lng != null && o.lat != null && (locKind(o) === 'pin' || locKind(o) === 'manual'));
+    const t = (o: Offer): Target => { const k = typeOf(o), p = money(o.price_sar, ar), ppm = offerPpm(o); return { id: `o:${o.id}`, kind: 'offer', lng: o.lng!, lat: o.lat!, color: k[0], label: p || (ar ? k[1] : k[2]), sub: [ar ? k[1] : k[2], ppm && o.ptype === 'land' ? `${n0(ppm)} ${ar ? 'ر.س/م²' : 'SAR/m²'}` : o.area_m2 ? `${n0(o.area_m2)} ${ar ? 'م²' : 'm²'}` : ''].filter(Boolean).join(' · ') }; };
+    return {
+      offers: pins.filter((o) => o.ptype !== 'land').map(t), land: pins.filter((o) => o.ptype === 'land').map(t),
+      deals: ds.filter((d) => d.deals).map((d) => ({ id: `d:${d.id}`, kind: 'deals', lng: d.lng, lat: d.lat, color: '#7FD6A0', label: name(d), sub: `${n0(d.deals)} ${ar ? 'صفقة' : 'deals'} · ${n0(d.med)} ${ar ? 'ر.س/م²' : 'SAR/m²'}` })),
+    };
+  }, [off.offers, ds, ar, name]);
+
+  useEffect(() => {
+    let dead = false, f: Flight | null = null;
+    const q = new URLSearchParams(location.search), d = byId.get(Number(q.get('d')));
+    (async () => {
+      const { createFlight } = await import('./engine/index.js'); if (dead || !host.current || !tags.current) return;
+      f = await createFlight({
+        host: host.current, tags: tags.current, units: ar ? { km: 'كم', m: 'م' } : undefined,
+        assets: { buildings: '/geo/jeddah-buildings.bin', falcon: '/falcon/falcon.glb', feathers: '/falcon/feathers.png' },
+        start: d ? { lng: d.lng - 0.008, lat: d.lat - 0.006, yaw: -0.9, hour: 'sunset' } : { lng: 39.1449, lat: 21.593, yaw: 0.9, hour: 'sunset' },
+        on: {
+          aim: (t) => setAim(t), goal: (t) => { setGoal(t); setAt(null); }, arrive: (t) => { setAim(t); setAt(t); setHint(false); }, hud: setHud,
+          ready: () => setState('on'), jump: () => { setFade(true); setTimeout(() => setFade(false), 420); }, error: () => {}, lost: () => setState('fail'),
+        },
+      });
+      if (dead) { f.dispose(); return; } fly.current = f; if (d) setMode('deals'); setMade(true);
+    })().catch(() => { if (!dead) setState('fail'); });
+    return () => { dead = true; fly.current = null; f?.dispose(); };
+    // the flight is made once; everything else is handed to it below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => { if (made) fly.current?.setTargets(targets[mode]); }, [made, targets, mode]);
+  useEffect(() => { if (made) fly.current?.setHour(hour); }, [made, hour]);
+
+  // a link to one offer or one district flies straight there
+  const linked = useRef(false);
+  useEffect(() => {
+    if (!made || linked.current) return; const q = new URLSearchParams(location.search), o = q.get('o'), d = q.get('d');
+    if (d && byId.has(Number(d))) { linked.current = true; const t = targets.deals.find((x) => x.id === `d:${Number(d)}`); if (t) fly.current?.go(t); return; }
+    if (!o) { linked.current = true; return; } if (!off.loaded) return; linked.current = true;
+    const m: Mode = offers.get(o)?.ptype === 'land' ? 'land' : 'offers', t = targets[m].find((x) => x.id === `o:${o}`); if (t) { setMode(m); fly.current?.setTargets(targets[m]); fly.current?.go(t); } else setMsg(ar ? 'هذا العرض بلا موقع مؤكد، فلا يمكن الطيران إليه.' : 'This offer has no confirmed place, so there is nowhere to fly to.');
+  }, [made, off.loaded, targets, offers, byId, ar]);
+
+  // on arrival: light the edge of the plot, and get what the plot check needs
+  useEffect(() => {
+    setPick(null); setLine(null); setNoLine(false); const f = fly.current; if (!f) return; let live = true;
+    if (!at) { f.setInset(0, 0); f.setOutline(null); return; }
+    const big = window.innerWidth > 700, h = stage.current?.clientHeight ?? 700; f.setInset(big ? -190 : 0, big ? 0 : Math.round(h * 0.29));
+    if (at.kind === 'deals') return;
+    (async () => {
+      const [{ plotAt }, { plotAxes }] = await Promise.all([import('./engine/plot.js'), import('@/lib/axes')]);
+      if (at.kind === 'spot' && live) setPick(spot(at.lng, at.lat, plotAxes(at.lng, at.lat)));
+      const ring = await plotAt(`${location.origin}/geo/jeddah-plots.pmtiles?v=2`, at.lng, at.lat).catch(() => null); if (!live) return;
+      if (ring) { fly.current?.setOutline(ring); setLine({ ...measureOf({ pts: ring, kind: 'area' }), est: true }); } else setNoLine(true);
+    })().catch(() => {});
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [at]);
+  const spot = (lng: number, lat: number, axes: PlotPick['axes']): PlotPick => { const d = ds.find((x) => x.rings.some((r) => inRing(lng, lat, r))); return { lng, lat, did: d?.id ?? null, district: d ? name(d) : null, med: d?.med ?? null, axes }; };
+
+  // steering: drag anywhere on the view, or the arrow keys
+  useEffect(() => {
+    const el = host.current; if (!el) return; let id = -1, x0 = 0, y0 = 0; const keys = new Set<string>(); const lim = (v: number) => Math.max(-1, Math.min(1, v));
+    const show = (on: boolean, dx = 0, dy = 0) => { const s = stick.current; if (!s) return; const b = el.getBoundingClientRect(); s.hidden = !on; if (on) { s.style.left = `${x0 - b.left}px`; s.style.top = `${y0 - b.top}px`; (s.firstChild as HTMLElement).style.transform = `translate(${dx}px,${dy}px)`; } };
+    const down = (e: PointerEvent) => { if (id !== -1 || e.button) return; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; el.setPointerCapture(id); };
+    const move = (e: PointerEvent) => { const f = fly.current; if (e.pointerId !== id || !f) return; let dx = e.clientX - x0, dy = e.clientY - y0; const l = Math.hypot(dx, dy); if (l < 8) return; if (l > 62) { dx *= 62 / l; dy *= 62 / l; } show(true, dx, dy); setHint(false); f.input.x = lim(dx / 56); f.input.y = lim(-dy / 56); };
+    const up = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; show(false); if (fly.current) { fly.current.input.x = 0; fly.current.input.y = 0; } };
+    const typing = (e: KeyboardEvent) => e.target instanceof HTMLElement && !!e.target.closest('input,textarea,select,button,a,.ppanel');
+    const apply = () => { const f = fly.current; if (!f) return; const k = (...a: string[]) => (a.some((c) => keys.has(c)) ? 1 : 0); f.input.x = k('ArrowRight', 'KeyD') - k('ArrowLeft', 'KeyA'); f.input.y = k('ArrowUp', 'KeyW') - k('ArrowDown', 'KeyS'); f.input.boost = !!k('Space', 'ShiftLeft'); };
+    const kd = (e: KeyboardEvent) => { if (e.metaKey || e.ctrlKey || e.altKey || typing(e)) return; if (/^(Arrow|Key[WASD]$|Space$|ShiftLeft$)/.test(e.code)) { e.preventDefault(); keys.add(e.code); setHint(false); apply(); } else if (e.code === 'KeyN') fly.current?.next(); else if (e.code === 'Escape') fly.current?.release(); };
+    const ku = (e: KeyboardEvent) => { if (keys.delete(e.code)) apply(); }, blur = () => { keys.clear(); apply(); };
+    el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); window.addEventListener('keydown', kd); window.addEventListener('keyup', ku); window.addEventListener('blur', blur);
+    return () => { el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', blur); };
+  }, []);
+
+  const matches = useMemo(() => (find.trim() ? findDistricts(find, ds).slice(0, 7) : []), [find, ds]);
+  const flyTo = (d: FlyDistrict) => {
+    setFind(''); setMsg(''); const f = fly.current; if (!f) return; let t = targets.deals.find((x) => x.id === `d:${d.id}`);
+    if (mode !== 'deals') { const near = (x: Target) => Math.hypot((x.lng - d.lng) * 0.93, x.lat - d.lat); const own = targets[mode].filter((x) => { const o = offers.get(x.id.slice(2)); return o && (o.map_district_id ?? o.district_id) === d.id; }); t = own.sort((a, b) => near(a) - near(b))[0]; }
+    if (t) f.go(t); else setMsg(T(`لا توجد ${mode === 'land' ? 'أراضٍ' : 'عروض'} بموقع مؤكد في ${d.ar}.`, `No ${mode === 'land' ? 'land' : 'offers'} with a confirmed place in ${d.en}.`));
+  };
+  const change = (m: Mode) => { setMsg(''); if (at) fly.current?.release(); setMode(m); };
+  const leave = () => fly.current?.release();
+  const boost = (v: boolean) => { if (fly.current) fly.current.input.boost = v; };
+  const o = at?.kind === 'offer' ? offers.get(at.id.slice(2)) : undefined, dd = at?.kind === 'deals' ? byId.get(Number(at.id.slice(2))) : undefined;
+  const count = targets[mode].length;
+
+  return (
+    <div className="mapstage glass fstage" ref={stage}>
+      <div className="fview" ref={host} role="application" aria-label={T('تحليق فوق جدة: اسحب للتوجيه', 'Flight over Jeddah: drag to steer')} />
+      <div className="ftags" ref={tags} />
+      <div className="fstick" ref={stick} hidden><i /></div>
+      <div className={`ffade${fade ? ' on' : ''}`} />
+
+      <div className="ftop">
+        <span className="mmode" role="group" aria-label={T('ماذا يقصد الصقر', 'What the falcon aims at')}>
+          {([['offers', 'عروض', 'Offers'], ['land', 'أراضي', 'Land'], ['deals', 'صفقات الأحياء', 'District deals']] as const).map(([k, a, e]) => <button key={k} aria-pressed={mode === k} onClick={() => change(k)}>{T(a, e)}</button>)}
+        </span>
+        <div className="msearch">
+          <input value={find} onChange={(e) => setFind(e.target.value)} placeholder={T('طِر إلى حي', 'Fly to a district')} aria-label={T('ابحث عن حي', 'Search a district')} />
+          {matches.length > 0 && <ul className="suggest">{matches.map((d) => <li key={d.id}><button onClick={() => flyTo(d)}><span>{name(d)}</span><span className="num">{n0(d.med)}</span></button></li>)}</ul>}
+        </div>
+        <button className="mbtn" onClick={() => setHour(HOURS[(HOURS.findIndex((h) => h[0] === hour) + 1) % 3][0])} title={T('وقت اليوم', 'Time of day')} aria-label={T(`وقت اليوم: ${HOURS.find((h) => h[0] === hour)![1]}`, `Time of day: ${hour}`)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">{hour === 'dusk' ? <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /> : <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" /></>}</svg>
+        </button>
+        <button className={`mbtn${info ? ' on' : ''}`} onClick={() => setInfo((v) => !v)} aria-expanded={info} aria-label={T('عن هذه الصورة', 'About this view')}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 7.6v.2" /></svg></button>
+      </div>
+      {info && (
+        <div className="finfo">
+          <p>{T('مباني جدة هنا على مساقطها الحقيقية، لكن ارتفاعاتها تقديرية إلا 611 مبنى مسجل الارتفاع. الواجهات والسيارات والنخيل والمآذن للشكل فقط، وخطوط القطع تقديرية وليست حدوداً رسمية.', 'Buildings stand on their real footprints, but heights are estimates except for 611 with a recorded height. Fronts, cars, palms and minarets are for looks only, and plot lines are estimates, not official boundaries.')}</p>
+          <p>{T('العروض: الإعلانات ذات الموقع المؤكد فقط. الصفقات: ملفات وزارة العدل تذكر الحي ولا تذكر موقع القطعة، فيقف الصقر عند وسط الحي.', 'Offers: only ads with a confirmed place. Deals: Ministry of Justice files name the district, not the plot, so the falcon stops at the middle of the district.')}</p>
+          <p dir="ltr" className="fcred">Imagery © Esri, Vantor, Earthstar Geographics · Buildings © Microsoft, © OpenStreetMap contributors (ODbL) · Roads © OpenFreeMap, OpenMapTiles</p>
+        </div>
+      )}
+      {msg && <div className="fmsg" role="status">{msg}<button onClick={() => setMsg('')} aria-label={T('إغلاق', 'Close')}>×</button></div>}
+
+      {state === 'on' && !at && (
+        <div className="fbot">
+          {hint && <div className="fhint">{T('اسحب على الشاشة لتوجيه الصقر، أو اضغط على أي سعر ليطير إليه', 'Drag to steer the falcon, or tap any price to fly to it')}</div>}
+          <div className="fhud" aria-hidden="true"><b dir="ltr">{hud?.kmh ?? 0}</b> {T('كم/س', 'km/h')}<span><b dir="ltr">{hud?.alt ?? 0}</b> {T('م ارتفاع', 'm up')}</span></div>
+          <div className="fbtns">
+            {goal ? <button className="btn" onClick={leave}>{T(`في الطريق: ${goal.label}. إيقاف`, `On the way: ${goal.label}. Stop`)}</button>
+              : <button className="btn" disabled={!aim} onClick={() => aim && fly.current?.go(aim.id)}>{aim ? T(`طِر إلى ${aim.label}`, `Fly to ${aim.label}`) : off.loaded || mode === 'deals' ? T('لا هدف أمامك', 'Nothing ahead') : T('جارٍ تحميل العروض', 'Loading offers')}</button>}
+            <button className="btn ghost" disabled={!count} onClick={() => fly.current?.next()}>{T('التالي', 'Next')}</button>
+            <button className="btn ghost" onPointerDown={() => boost(true)} onPointerUp={() => boost(false)} onPointerLeave={() => boost(false)} onPointerCancel={() => boost(false)} onContextMenu={(e) => e.preventDefault()}>{T('أسرع', 'Faster')}</button>
+            <button className="btn ghost" onClick={() => fly.current?.landHere()}>{T('افحص الأرض تحتي', 'Check this plot')}</button>
+          </div>
+        </div>
+      )}
+
+      {o && !pick && <OfferCard key={o.id} o={o} ar={ar} readOnly med={byId.get(o.district_id ?? -1)?.med ?? byId.get(o.map_district_id ?? -1)?.med ?? null} onClose={leave} onStatus={() => {}} onRemove={() => {}}
+        onCheck={() => { void import('@/lib/axes').then(({ plotAxes }) => setPick(spot(o.lng!, o.lat!, plotAxes(o.lng!, o.lat!)))); }} />}
+      {pick && <PlotPanel key={`${pick.lng},${pick.lat}`} pick={pick} ar={ar} onClose={() => (o ? setPick(null) : leave())} measured={line} noLine={noLine} />}
+      {dd && <DealsCard d={dd} ar={ar} cur={cur} prev={prev} onClose={leave} />}
+
+      {state !== 'on' && (
+        <div className="fload" role="status">
+          {state === 'load' ? <><b>{T('الصقر يقلع فوق جدة', 'The falcon is taking off')}</b><span>{T('نحمّل صور الأرض والمباني، ثوانٍ قليلة', 'Loading the ground and buildings, a few seconds')}</span></>
+            : <><b>{T('تعذر عرض المشهد على هذا الجهاز', 'This device could not draw the view')}</b><span><Link className="btn" href="/map">{T('افتح الخريطة العادية', 'Open the normal map')}</Link></span></>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The recorded deals of one district, with its latest deeds. */
+function DealsCard({ d, ar, cur, prev, onClose }: { d: FlyDistrict; ar: boolean; cur: string; prev: string; onClose: () => void }) {
+  const T = (a: string, e: string) => (ar ? a : e);
+  const [deeds, setDeeds] = useState<Deed[] | null>(null), [bad, setBad] = useState(false);
+  useEffect(() => {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY; if (!url || !key) { setBad(true); return; } let live = true;
+    fetch(`${url}/rest/v1/deeds?select=ref,deal_date,property_class,area_m2,price_sar,price_per_m2,is_valid_for_pricing&district_id=eq.${d.id}&order=deal_date.desc,ref.desc&limit=15`, { headers: { apikey: key, Authorization: `Bearer ${key}` } })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))).then((x: Deed[]) => { if (live) setDeeds(x); }).catch(() => { if (live) setBad(true); });
+    return () => { live = false; };
+  }, [d.id]);
+  const cls = (c: string) => (c === 'residential' ? T('سكني', 'Residential') : c === 'commercial' ? T('تجاري', 'Commercial') : c === 'agricultural' ? T('زراعي', 'Agricultural') : T('أخرى', 'Other'));
+  return (
+    <div className="ppanel" role="dialog" aria-label={ar ? d.ar : d.en}>
+      <button className="x" onClick={onClose} aria-label={T('إغلاق', 'Close')}>×</button>
+      <div className="fchip"><i />{T('صفقات وزارة العدل المسجلة', 'Registered MoJ deeds')}</div>
+      <h3>{ar ? d.ar : d.en}</h3>
+      <div className="pgrid">
+        <span><b>{n0(d.med)}</b>{T('ر.س/م² الوسيط، كل الأنواع', 'SAR/m² median, all types')}</span>
+        <span><b dir="ltr">{pct(d.mom)}</b>{T(`مقابل ${prev}`, `vs ${prev}`)}</span>
+        <span><b>{n0(d.deals)}</b>{T('صفقة', 'deals')}</span>
+        <span><b>{mn(d.val)}</b>{T('مليون ر.س', 'SAR m')}</span>
+      </div>
+      <p className="note">{cur}</p>
+      <div className="fact"><Link className="btn" href={`/transactions?district=${d.id}`}>{T('كل صفقات الحي', 'All district deals')}</Link><Link className="btn ghost" href={`/offers?district=${d.id}`}>{T('عروض الحي', 'District offers')}</Link></div>
+      <div className="eyebrow">{T('أحدث الصفقات', 'Latest deals')}</div>
+      {bad ? <p className="note err">{T('تعذر تحميل الصفقات.', 'The deals could not be loaded.')}</p> : !deeds ? <div className="skel" style={{ height: 120 }} /> : !deeds.length ? <p className="note">{T('لا صفقات مسجلة.', 'No recorded deals.')}</p> : (
+        <div className="dlist">{deeds.map((x) => (
+          <Link key={x.ref} href={`/transactions?district=${d.id}&ref=${x.ref}&from=2021-01-01`} className={x.is_valid_for_pricing ? '' : 'flag'}>
+            <span className="dd"><bdi dir="ltr">{x.deal_date}</bdi> · {cls(x.property_class)} · {n0(x.area_m2)} {T('م²', 'm²')}</span>
+            <span className="dp"><b>{(x.price_sar / 1e6).toFixed(2)}</b> {T('مليون ر.س', 'SAR m')} · {n0(x.price_per_m2 ?? (x.area_m2 > 0 ? x.price_sar / x.area_m2 : null))} {T('ر.س/م²', 'SAR/m²')}</span>
+          </Link>))}</div>
+      )}
+      <p className="note">{T('ملفات وزارة العدل تذكر الحي ولا تذكر موقع القطعة، لذلك وقف الصقر عند وسط الحي وليس على قطعة بعينها.', 'Ministry files name the district but not the plot, so the falcon stopped at the middle of the district, not on a specific plot.')}</p>
+      <Src k="moj" ar={ar} />
+    </div>
+  );
+}

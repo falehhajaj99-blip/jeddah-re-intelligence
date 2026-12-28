@@ -908,6 +908,9 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           <button className={`mbtn tool${layers ? ' on' : ''}`} onClick={() => setLayers((v) => !v)} aria-expanded={layers} title={ar ? 'أدوات الخريطة والطبقات' : 'Map tools and layers'}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 13 9 5 9-5" /></svg><span>{ar ? 'أدوات' : 'Tools'}</span>
           </button>
+          <Link className="mbtn tool" href="/falcon" title={ar ? 'تحليق الصقر فوق جدة' : 'Falcon flight over Jeddah'}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8c4 0 7 1 9 4 1-1.200 2-1.200 3 0 2-3 5-4 8-4-1 4-4 7-8 8l-1.500 4-1.500-4C7 15 3 12 2 8z" /></svg><span>{ar ? 'الصقر' : 'Falcon'}</span>
+          </Link>
           <span className="mzoom" role="group" aria-label={ar ? 'التقريب' : 'Zoom'}>
             <button type="button" onClick={() => zoomBy(1)} aria-label={ar ? 'تقريب' : 'Zoom in'} title={ar ? 'تقريب' : 'Zoom in'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
             <button type="button" onClick={() => zoomBy(-1)} aria-label={ar ? 'إبعاد' : 'Zoom out'} title={ar ? 'إبعاد' : 'Zoom out'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg></button>

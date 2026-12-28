@@ -1,0 +1,84 @@
+import * as THREE from 'three';
+import { VectorTile } from '@mapbox/vector-tile';
+import { PbfReader } from 'pbf';
+import { tileSize, tileX, tileZ, tileOf, hash } from './geo.js';
+import { withAir } from './sky.js';
+
+const WIDE = { motorway: [3, 13], trunk: [3, 12], primary: [2, 9.5], secondary: [2, 8], tertiary: [1, 5.5] };
+/** Moving cars, street lamps and palms along the real main roads (OpenStreetMap). The roads are real; what stands or drives on them is decoration. */
+export function createRoads({ scene, U, hi, heightAt }) {
+  const tiles = new Map(), MAX = hi ? 340 : 150; let url = null; const got = fetch('https://tiles.openfreemap.org/planet').then((r) => r.json()).then((j) => { url = j.tiles[0]; }); got.catch(() => {});
+  const mat = (o, key, fs) => { const m = new THREE.MeshStandardMaterial(o); m.onBeforeCompile = (s) => { s.uniforms.uNight = U.uNight; withAir(s, U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aL;varying float vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=aL;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vL;uniform float uNight;').replace('#include <emissivemap_fragment>', fs); }; m.customProgramCacheKey = () => key; return m; };
+  // a saloon car from its side outline: 0 paint, 1 glass and tyres, 2 headlights, 3 tail lights
+  const carG = (() => {
+    const P = [], C = [], L = [], I = [], q = (a, c, l) => { const k = P.length / 3; a.forEach((v) => { P.push(...v); C.push(...c); L.push(l); }); I.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+    const S = [[-2.25, 0.35], [-2.25, 0.78], [-1.15, 0.92], [-0.45, 1.42], [1.05, 1.42], [1.75, 0.98], [2.25, 0.92], [2.25, 0.35]], w = [0.86, 0.9, 0.88, 0.68, 0.68, 0.86, 0.88, 0.86], white = [1, 1, 1], dark = [0.03, 0.035, 0.04];
+    for (let i = 0; i < 7; i++) { const [z, y] = S[i], [a, b] = S[i + 1]; q([[-w[i], y, z], [w[i], y, z], [w[i + 1], b, a], [-w[i + 1], b, a]].reverse(), i === 2 || i === 4 ? dark : white, i === 2 || i === 4 ? 1 : 0); }
+    for (const s of [-1, 1]) { const o = (a) => (s < 0 ? a : a.reverse()); q(o([[s * 0.88, 0.35, -2.25], [s * 0.88, 0.35, 2.25], [s * 0.89, 0.95, 2.2], [s * 0.89, 0.86, -1.9]]), white, 0); q(o([[s * 0.875, 0.93, -1.1], [s * 0.875, 0.95, 1.7], [s * 0.68, 1.42, 1.05], [s * 0.68, 1.42, -0.45]]), dark, 1);
+      for (const z of [-1.4, 1.4]) q(o([[s * 0.90, 0, z - 0.33], [s * 0.90, 0, z + 0.33], [s * 0.90, 0.64, z + 0.3], [s * 0.90, 0.64, z - 0.3]]), dark, 1);
+      q([[s * 0.8 - 0.2, 0.55, -2.27], [s * 0.8 + 0.05, 0.55, -2.27], [s * 0.8 + 0.05, 0.74, -2.27], [s * 0.8 - 0.2, 0.74, -2.27]].reverse(), white, 2); q([[s * 0.75 - 0.22, 0.62, 2.27], [s * 0.75 + 0.1, 0.62, 2.27], [s * 0.75 + 0.1, 0.82, 2.27], [s * 0.75 - 0.22, 0.82, 2.27]], [0.4, 0.02, 0.01], 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aL', new THREE.Float32BufferAttribute(L, 1)); g.setIndex(I); const u = g.toNonIndexed(); u.computeVertexNormals(); return u;
+  })();
+  const carM = mat({ vertexColors: true, roughness: 0.28, metalness: 0.35, side: THREE.DoubleSide }, 'car', 'if(vL>2.5)totalEmissiveRadiance+=vec3(1.,.03,.01)*(.25+uNight*5.);else if(vL>1.5)totalEmissiveRadiance+=vec3(1.,.9,.7)*uNight*9.;');
+  const cars = new THREE.InstancedMesh(carG, carM, MAX); cars.castShadow = true; cars.frustumCulled = false; cars.count = 0; cars.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(cars);
+  const PAINT = [[0.8, 0.8, 0.79], [0.75, 0.75, 0.74], [0.45, 0.46, 0.47], [0.06, 0.06, 0.07], [0.25, 0.26, 0.28], [0.35, 0.05, 0.04], [0.55, 0.47, 0.36], [0.07, 0.12, 0.25]].map((c) => new THREE.Color(...c));
+  for (let i = 0; i < MAX; i++) cars.setColorAt(i, PAINT[Math.floor(hash(i, 3) ** 1.5 * PAINT.length)]);
+  const merge = (list) => { const P = [], N = [], C = [], L = []; for (const [g0, c, l] of list) { const g = g0.index ? g0.toNonIndexed() : g0, a = g.attributes.position; P.push(...a.array); N.push(...g.attributes.normal.array); for (let i = 0; i < a.count; i++) { C.push(...c); L.push(l); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aL', new THREE.Float32BufferAttribute(L, 1)); return g; };
+  const grey = [0.30, 0.30, 0.29];
+  const lampG = merge([[new THREE.CylinderGeometry(0.07, 0.12, 10, 5).translate(0, 5, 0), grey, 0], [new THREE.BoxGeometry(2.4, 0.09, 0.1).translate(1.1, 10, 0), grey, 0], [new THREE.BoxGeometry(0.9, 0.12, 0.34).translate(2.3, 9.94, 0), [1, 0.9, 0.7], 1]]);
+  const lampM = mat({ vertexColors: true, roughness: 0.6, metalness: 0.4 }, 'lamp', 'totalEmissiveRadiance+=step(.5,vL)*vec3(1.,.68,.34)*uNight*16.;');
+  const palmG = (() => { // trunk and arching fronds
+    const l = [[new THREE.CylinderGeometry(0.16, 0.24, 7, 6).translate(0, 3.5, 0), [0.20, 0.145, 0.095], 0], [new THREE.SphereGeometry(0.42, 6, 5).translate(0, 7, 0), [0.17, 0.12, 0.06], 0]];
+    for (let i = 0; i < 15; i++) { const a = i / 15 * 6.283 * 2.0 + (i % 3) * 0.2, el = i < 5 ? 1.0 : i < 10 ? 0.55 : 0.1, P = []; const at = (t, w) => { const r = 3.1 * (Math.cos(el) * t), y = 7.1 + 3.1 * (Math.sin(el) * t - 0.62 * t * t); return [r * Math.cos(a) - w * Math.sin(a), y - Math.abs(w) * 0.55, r * Math.sin(a) + w * Math.cos(a)]; };
+      for (let j = 0; j < 4; j++) { const t0 = j / 4, t1 = (j + 1) / 4, w0 = 0.42 * Math.sin(Math.PI * Math.min(1, t0 + 0.18)), w1 = j === 3 ? 0.02 : 0.42 * Math.sin(Math.PI * Math.min(1, t1 + 0.18)); for (const s of [1, -1]) P.push(...at(t0, 0), ...at(t1, 0), ...at(t1, s * w1), ...at(t0, 0), ...at(t1, s * w1), ...at(t0, s * w0)); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); l.push([g, i < 10 ? [0.075, 0.115, 0.035] : [0.13, 0.125, 0.05], 0]); }
+    return merge(l);
+  })();
+  const palmM = mat({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }, 'palm', '');
+  const poolG = new THREE.PlaneGeometry(26, 26).rotateX(-Math.PI / 2);
+  const poolM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uNight: U.uNight }, vertexShader: 'varying vec2 q;varying float d;void main(){q=uv*2.-1.;vec4 p=viewMatrix*modelMatrix*instanceMatrix*vec4(position,1.);d=-p.z;gl_Position=projectionMatrix*p;}', fragmentShader: 'varying vec2 q;varying float d;uniform float uNight;void main(){float r=dot(q,q);gl_FragColor=vec4(vec3(1.,.60,.26)*exp(-r*3.8)*smoothstep(1.,.6,r)*uNight*.20*exp(-d*.0006),1.);}' });
+
+  async function load(k, X, Y) {
+    const t = { lines: [], set: [], items: null }; tiles.set(k, t);
+    try {
+      await got; const b = await (await fetch(url.replace('{z}', 14).replace('{x}', X).replace('{y}', Y))).arrayBuffer(); if (tiles.get(k) !== t) return;
+      const l = new VectorTile(new PbfReader(new Uint8Array(b))).layers.transportation, s = tileSize(14), x0 = tileX(X, 14), z0 = tileZ(Y, 14), lamp = [], palm = []; if (!l) return;
+      for (let i = 0; i < l.length; i++) {
+        const f = l.feature(i), w = WIDE[f.properties.class]; if (!w || f.type !== 2 || f.properties.brunnel === 'tunnel' || f.properties.ramp) continue; const one = f.properties.oneway === 1;
+        for (const g of f.loadGeometry()) {
+          const p = g.map((q) => [x0 + q.x / l.extent * s, z0 + q.y / l.extent * s]), d = [0]; for (let j = 1; j < p.length; j++) d.push(d[j - 1] + Math.hypot(p[j][0] - p[j - 1][0], p[j][1] - p[j - 1][1])); const len = d[d.length - 1]; if (len < 25) continue;
+          const ln = { p, d, len, lanes: w[0], one, id: hash(p[0][0], p[0][1]) }; t.lines.push(ln); if (f.properties.class === 'tertiary') continue;
+          const side = (one ? w[1] * 0.62 : w[1]) + 1.5, inside = (q) => q[0] >= x0 && q[0] < x0 + s && q[1] >= z0 && q[1] < z0 + s;
+          for (let u = 12, j = 0; u < len; u += 14, j++) { const a = at(ln, u, 0), sg = j % 2 ? 1 : -1; if (!inside(a)) continue; const q = [a[0] - a[3] * side * sg, a[1] + a[2] * side * sg, Math.atan2(-a[2] * -sg, a[3] * sg)]; if (j % 3 === 0) lamp.push(q); else if (hash(q[0], q[1]) > 0.52) palm.push(q); }
+        }
+      }
+      t.items = { lamp, palm };
+    } catch { setTimeout(() => { if (tiles.get(k) === t) tiles.delete(k); }, 8000); }
+  }
+  /** x, z and direction at a distance along a line, a set distance to the right of it */
+  function at(l, u, off) { let i = 1; while (i < l.d.length - 1 && l.d[i] < u) i++; const a = l.p[i - 1], b = l.p[i], n = l.d[i] - l.d[i - 1] || 1, t = (u - l.d[i - 1]) / n, dx = (b[0] - a[0]) / n, dz = (b[1] - a[1]) / n; return [a[0] + (b[0] - a[0]) * t - dz * off, a[1] + (b[1] - a[1]) * t + dx * off, dx, dz]; }
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), Z = new THREE.Vector3(1, 1, 1);
+  function plant(t) {
+    const mk = (l, g, m, sc, shadow) => { const o = new THREE.InstancedMesh(g, m, l.length); l.forEach(([x, z, a], i) => { const s = sc ? sc(x, z) : 1; Q.setFromAxisAngle(UP, a); o.setMatrixAt(i, M.compose(P.set(x, 0, z), Q, Z.set(s, s, s))); }); o.castShadow = shadow; o.computeBoundingSphere(); scene.add(o); t.set.push(o); return o; };
+    const free = (l) => l.filter(([x, z]) => heightAt(x, z) < 3 || hash(x, z) > 0.75); const { lamp, palm } = t.items; t.items = null;
+    if (lamp.length) { mk(lamp, lampG, lampM, null, false); const p = mk(lamp.map(([x, z, a]) => [x + Math.cos(a) * 2.3, z - Math.sin(a) * 2.3, 0]), poolG, poolM, null, false); p.position.y = 0.25; p.renderOrder = 2; }
+    const f = free(palm); if (f.length) mk(f, palmG, palmM, (x, z) => 0.8 + 0.5 * hash(x, z, 2), true);
+  }
+  const drop = (k, t) => { t.set.forEach((o) => { scene.remove(o); o.dispose(); }); tiles.delete(k); };
+  const run = []; let look = 0;
+  return {
+    update(x, z, dt, time) {
+      if (time > look) {
+        look = time + 0.7; const [X, Y] = tileOf(x, z, 14), s = tileSize(14), keep = new Set();
+        for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const dx = Math.max(tileX(X + i, 14) - x, 0, x - tileX(X + i + 1, 14)), dz = Math.max(tileZ(Y + j, 14) - z, 0, z - tileZ(Y + j + 1, 14)); if (Math.hypot(dx, dz) > (hi ? 1300 : 800)) continue; const k = `${X + i}/${Y + j}`; keep.add(k); const t = tiles.get(k); if (!t) load(k, X + i, Y + j); else if (t.items) plant(t); }
+        for (const [k, t] of tiles) if (!keep.has(k)) drop(k, t);
+        // which cars are near enough to draw
+        run.length = 0; const R = hi ? 950 : 600; void s;
+        for (const t of tiles.values()) for (const l of t.lines) for (let c = 0, n = Math.max(1, Math.floor(l.len / 46) * (l.one ? l.lanes : l.lanes * 2)); c < n && run.length < 2000; c++) { const h = hash(l.id * 100, c), dir = l.one ? 1 : c % 2 ? 1 : -1, lane = Math.floor(hash(l.id * 100, c, 2) * l.lanes); const q = at(l, h * l.len, 0); if (Math.hypot(q[0] - x, q[1] - z) < R + l.len) run.push({ l, h, dir, off: (l.one ? lane - (l.lanes - 1) / 2 : lane + 0.7) * 3.4, v: 11 + 10 * hash(l.id * 100, c, 4), d: Math.hypot(q[0] - x, q[1] - z) }); }
+        run.sort((a, b) => a.d - b.d); run.length = Math.min(run.length, MAX);
+      }
+      run.forEach((c, i) => { let u = (c.h * c.l.len + time * c.v) % c.l.len; if (c.dir < 0) u = c.l.len - u; const q = at(c.l, u, c.off * c.dir); Q.setFromAxisAngle(UP, Math.atan2(-q[2] * c.dir, -q[3] * c.dir)); cars.setMatrixAt(i, M.compose(P.set(q[0], 0.05, q[1]), Q, Z.set(1, 1, 1))); }); cars.count = run.length; cars.instanceMatrix.needsUpdate = true;
+    },
+    dispose() { [...tiles].forEach(([k, t]) => drop(k, t)); cars.dispose(); [carG, lampG, palmG, poolG, carM, lampM, palmM, poolM].forEach((o) => o.dispose()); },
+  };
+}
