@@ -153,14 +153,14 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
 
       {state === 'on' && !at && (
         <div className="fbot">
-          {hint && <div className="fhint">{T('اسحب على الشاشة لتوجيه الصقر، أو اضغط على أي سعر ليطير إليه', 'Drag to steer the falcon, or tap any price to fly to it')}</div>}
+          {hint && <div className="fhint">{T('اسحب لتوجيه الصقر، أو اضغط على سعر ليطير إليه', 'Drag to steer, or tap a price to fly to it')}</div>}
           <div className="fhud" aria-hidden="true"><b dir="ltr">{hud?.kmh ?? 0}</b> {T('كم/س', 'km/h')}<span><b dir="ltr">{hud?.alt ?? 0}</b> {T('م ارتفاع', 'm up')}</span></div>
           <div className="fbtns">
             {goal ? <button className="btn" onClick={leave}>{T(`في الطريق: ${goal.label}. إيقاف`, `On the way: ${goal.label}. Stop`)}</button>
               : <button className="btn" disabled={!aim} onClick={() => aim && fly.current?.go(aim.id)}>{aim ? T(`طِر إلى ${aim.label}`, `Fly to ${aim.label}`) : off.loaded || mode === 'deals' ? T('لا هدف أمامك', 'Nothing ahead') : T('جارٍ تحميل العروض', 'Loading offers')}</button>}
             <button className="btn ghost" disabled={!count} onClick={() => fly.current?.next()}>{T('التالي', 'Next')}</button>
             <button className="btn ghost" onPointerDown={() => boost(true)} onPointerUp={() => boost(false)} onPointerLeave={() => boost(false)} onPointerCancel={() => boost(false)} onContextMenu={(e) => e.preventDefault()}>{T('أسرع', 'Faster')}</button>
-            <button className="btn ghost" onClick={() => fly.current?.landHere()}>{T('افحص الأرض تحتي', 'Check this plot')}</button>
+            <button className="btn ghost" onClick={() => fly.current?.landHere()}>{T('افحص الأرض', 'Check plot')}</button>
           </div>
         </div>
       )}

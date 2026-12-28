@@ -68,7 +68,7 @@ export async function createFlight({ host, tags, assets, start, on, units = { km
     }
     if (mode === 'auto') {
       const dx = goal.x - pos.x, dz = goal.z - pos.z, d = Math.hypot(dx, dz), dir = Math.atan2(-dx, -dz); let dy = dir - yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); tx = clamp(-dy * 1.9, -1, 1);
-      const alt = clamp(d * 0.17 + 16, 20, 150); ty = clamp((alt - pos.y) / 45, -0.75, 0.7); want = d > 900 ? 92 : clamp(d * 0.13 + 14, 16, 78); if (Math.abs(dy) > 0.9) want = Math.min(want, 34);
+      const alt = clamp(d * 0.17 + 16, 20, 150); ty = clamp((alt - pos.y) / 45, -0.75, 0.7); want = d > 900 ? 92 : clamp(d * 0.17 + 14, 16, 84); if (Math.abs(dy) > 0.9) want = Math.min(want, 34);
       if (d < 30) { arrive(goal); return; }
     } else { tx = input.x; ty = input.y; want = (input.boost ? 82 : 36) - pitch * 30; }
     // never through a building: look ahead and rise in time
@@ -111,7 +111,7 @@ export async function createFlight({ host, tags, assets, start, on, units = { km
   function label() {
     const used = []; let n = 0; const r = host.getBoundingClientRect();
     for (const t of tagged) {
-      if (n >= pool.length) break; const on_ = t === aim; if (mode === 'hold' && on_) continue; if (!on_ && t.d > 1500) continue; const dd = Math.hypot(t.x - pos.x, t.z - pos.z);
+      if (n >= pool.length) break; const on_ = t === aim; if (mode === 'hold' && on_) continue; if (!on_ && t.d > 1500) continue; const dd = Math.hypot(t.x - pos.x, t.z - pos.z); if (goal && on_ && dd < 150) continue; // about to land: the label would hide the falcon
       tmp3.set(t.x, on_ ? clamp(dd * 0.10, 16, 60) : 34, t.z).project(camera); if (tmp3.z > 1 || Math.abs(tmp3.x) > 0.96 || tmp3.y > 0.72 || tmp3.y < -0.72) continue; const x = (tmp3.x * 0.5 + 0.5) * r.width, y = (0.5 - tmp3.y * 0.5) * r.height;
       if (!on_ && (used.some((u) => Math.abs(u[0] - x) < 118 && Math.abs(u[1] - y) < 46) || (Math.abs(x - r.width / 2) < 105 && Math.abs(y - r.height * 0.56) < 60))) continue; used.push([x, y]);
       const b = pool[n++], key = `${t.id}|${on_}`; if (b._k !== key) { b._k = key; b._t = t; b.className = `ftag${on_ ? ' on' : ''}`; b.style.setProperty('--c', t.color || '#D4AF61'); b.replaceChildren(Object.assign(document.createElement('b'), { textContent: t.label }), Object.assign(document.createElement('span'), { textContent: t.sub || '' }), Object.assign(document.createElement('i'), {})); }
