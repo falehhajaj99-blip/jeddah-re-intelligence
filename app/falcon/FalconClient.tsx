@@ -1,4 +1,5 @@
 'use client';
+import { mapsUrl, type PlaceAnswer } from '@/lib/place';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Src from '@/components/Src';
@@ -19,6 +20,9 @@ const money = (v: number | null, ar: boolean) => (!v ? '' : v >= 1e6 ? `${(v / 1
 const inRing = (x: number, y: number, r: [number, number][]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > y !== r[j][1] > y && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
 /** letters only, so SOUL'S is found as souls, and أ as ا */
 const plain = (s: string) => s.toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[^a-z0-9\u0621-\u064a]/g, '');
+/** a street's name without the word for street */
+const bare = (s: string) => s.replace(/^(شارع|طريق|ممر|جادة)\s+/, '').replace(/\s+(street|road|st|rd)\.?$/i, '');
+type Street = [lng: number, lat: number, rank: number, ar: string, en: string];
 /** a place pasted as "21.59, 39.11" or as a full Google Maps link */
 const placeIn = (s: string): [number, number] | null => { const n = '(-?\\d{1,2}\\.\\d+)', m = s.match(new RegExp(`!3d${n}!4d${n}`)) ?? s.match(new RegExp(`${n}\\s*(?:,|%2C|،|\\s)\\s*\\+?${n}`, 'i')); if (!m) return null; const a = Number(m[1]), b = Number(m[2]), [lat, lng] = a > 30 ? [b, a] : [a, b]; return lat > 20.9 && lat < 22.4 && lng > 38.8 && lng < 39.7 ? [lng, lat] : null; };
 const HOURS: [Hour, string, string][] = [['now', 'وقت جدة الآن', 'Jeddah time now'], ['day', 'النهار', 'Day'], ['sunset', 'الغروب', 'Sunset'], ['night', 'الليل', 'Night']];
@@ -123,19 +127,33 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
   const matches = useMemo(() => (find.trim() ? findDistricts(find, ds).slice(0, 6) : []), [find, ds]);
   // named buildings too: the ones with their real shape first
   const spots = useMemo(() => { const k = plain(find); if (k.length < 2 || !made) return []; return (fly.current?.places ?? []).filter((p) => plain(p.en).includes(k) || plain(p.ar).includes(k)).sort((a, b) => b.rank - a.rank).slice(0, 5); }, [find, made]);
+  // streets of the open map, fetched the first time someone searches
+  const [streets, setStreets] = useState<Street[]>([]), asked = useRef(false);
+  useEffect(() => { if (!find || asked.current) return; asked.current = true; fetch('/geo/jeddah-streets.json').then((r) => r.json()).then(setStreets).catch(() => { asked.current = false; }); }, [find]);
+  const roads = useMemo(() => {
+    const k = plain(bare(find.trim())); if (k.length < 3) return []; const at_ = (n: string) => { const p = plain(bare(n)); return !n ? 9 : p === k ? 0 : p.startsWith(k) ? 1 : p.includes(k) ? 2 : 9; };
+    return streets.map((s) => ({ s, r: Math.min(at_(s[3]), at_(s[4])) })).filter((x) => x.r < 9).sort((a, b) => a.r - b.r || b.s[2] - a.s[2]).slice(0, 5);
+  }, [find, streets]);
   /** to the middle of the district itself, whatever the falcon is looking for */
   const flyTo = (d: FlyDistrict) => fly.current?.go({ id: `d:${d.id}`, kind: 'deals', lng: d.lng, lat: d.lat, color: '#7FD6A0', label: name(d), sub: '', quick: true });
   // everything the typed words could mean, the closest name first
   const results = useMemo(() => {
     const k = plain(find), rank = (...n: string[]) => Math.min(...n.map(plain).map((x) => (x === k ? 0 : x.startsWith(k) ? 1 : 2)));
     return [...matches.map((d) => ({ key: `d${d.id}`, name: name(d), kind: T('حي', 'district'), r: matches.length === 1 ? 0 : rank(d.ar, d.ar.replace(/^(حي\s+)?ال/, ''), d.en), go: () => flyTo(d) })),
-      ...spots.map((p) => ({ key: `p${p.lng},${p.lat}`, name: ar ? p.ar : p.en, kind: p.shaped ? T('بشكله المعروف', 'real shape') : T('مبنى', 'building'), r: rank(p.ar, p.en) - (p.shaped ? 0.5 : 0), go: () => fly.current?.visit(p) }))].sort((a, b) => a.r - b.r).slice(0, 8);
+      ...spots.map((p) => ({ key: `p${p.lng},${p.lat}`, name: ar ? p.ar : p.en, kind: p.shaped ? T('بشكله المعروف', 'real shape') : T('مبنى', 'building'), r: rank(p.ar, p.en) - (p.shaped ? 0.5 : 0), go: () => fly.current?.visit(p) })),
+      ...roads.map(({ s, r }) => { const d = ds.find((x) => x.rings.some((g) => inRing(s[0], s[1], g))), n = (ar ? s[3] || s[4] : s[4] || s[3]); return { key: `s${s[0]},${s[1]}`, name: n, kind: d ? `${T('شارع', 'street')} · ${name(d)}` : T('شارع', 'street'), r: r + (/^\s*(شارع|طريق)\s/.test(find) ? -0.6 : 0.1), go: () => fly.current?.go({ id: `s:${s[0]},${s[1]}`, kind: 'place', lng: s[0], lat: s[1], label: n, color: '#7FD6A0', quick: true }) }; })].sort((a, b) => a.r - b.r).slice(0, 8);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matches, spots, find, ar]);
+  }, [matches, spots, roads, find, ar]);
   const pinned = useMemo(() => placeIn(find), [find]);
   const take = (go: () => void) => { setFind(''); setMsg(''); setHint(false); (document.activeElement as HTMLElement | null)?.blur(); go(); };
   const toPin = (p: [number, number]) => fly.current?.go({ id: `spot:${p[0]},${p[1]}`, kind: 'spot', lng: p[0], lat: p[1], label: T('الموقع', 'the place'), color: '#7FD6A0', quick: true });
-  const enter = () => { if (!find.trim()) return; if (pinned) take(() => toPin(pinned)); else if (results.length) take(results[0].go); else setMsg(/maps\.app\.goo\.gl|goo\.gl\/maps/.test(find) ? T('الرابط المختصر لا يحمل الموقع. افتحه ثم انسخ الإحداثيات أو الرابط الكامل.', 'A short link does not hold the place. Open it, then copy the coordinates or the full link.') : T('لم أجد حياً أو مبنى بهذا الاسم. جرّب اسماً أقصر أو الصق الإحداثيات.', 'No district or building by that name. Try a shorter name or paste coordinates.')); };
+  /** a short link says nothing by itself: our own server follows it to the full address and reads the pin there */
+  const unfold = async () => {
+    setMsg(T('نقرأ الموقع من الرابط…', 'Reading the place from the link…')); const a = await fetch(`/api/place?src=google&q=${encodeURIComponent(find.trim())}`).then((r) => r.json()).catch(() => ({ error: 'busy' })) as PlaceAnswer;
+    if ('places' in a && a.places[0]) { const p = a.places[0]; take(() => toPin([p.lng, p.lat])); return; }
+    const e = 'error' in a ? a.error : 'busy'; setMsg(e === 'outside' ? T('هذا الموقع خارج جدة.', 'That place is outside Jeddah.') : e === 'busy' ? T('تعذرت قراءة الرابط الآن. حاول مرة أخرى.', 'The link could not be read now. Try again.') : T('هذا الرابط لا يحمل نقطة الموقع. افتحه في خرائط Google، اضغط مطولاً على المكان وانسخ الإحداثيات.', 'This link holds no point. Open it in Google Maps, press and hold on the place, and copy the coordinates.'));
+  };
+  const enter = () => { if (!find.trim()) return; if (pinned) take(() => toPin(pinned)); else if (mapsUrl(find)) void unfold(); else if (results.length) take(results[0].go); else setMsg(T('لم أجد حياً أو شارعاً أو مبنى بهذا الاسم. جرّب اسماً أقصر أو الصق الإحداثيات.', 'No district, street or building by that name. Try a shorter name or paste coordinates.')); };
   const turn = () => { const h = HOURS[(HOURS.findIndex((x) => x[0] === hour) + 1) % HOURS.length]; setHour(h[0]); const m = T(`الوقت: ${h[1]}`, `Time: ${h[2]}`); setMsg(m); setTimeout(() => setMsg((x) => (x === m ? '' : x)), 2200); };
   const change = (m: Mode) => { setMsg(''); if (at) fly.current?.release(); setMode(m); };
   const leave = () => fly.current?.release();
@@ -157,7 +175,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
           {([['offers', 'عروض', 'Offers'], ['land', 'أراضي', 'Land'], ['deals', 'صفقات الأحياء', 'District deals']] as const).map(([k, a, e]) => <button key={k} aria-pressed={mode === k} onClick={() => change(k)}>{T(a, e)}</button>)}
         </span>
         <div className="msearch">
-          <input value={find} enterKeyHint="go" onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); enter(); } }} placeholder={T('اكتب حياً أو مبنى ليطير إليه', 'Type a district or building')} aria-label={T('ابحث عن حي أو مبنى', 'Search a district or building')} />
+          <input value={find} enterKeyHint="go" onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); enter(); } }} placeholder={T('اكتب حياً أو شارعاً أو مبنى', 'District, street or building')} aria-label={T('ابحث عن حي أو شارع أو مبنى', 'Search a district, street or building')} />
           {(pinned || results.length > 0) && <ul className="suggest">
             {pinned ? <li><button onClick={() => take(() => toPin(pinned))}><span>{T('طِر إلى هذا الموقع', 'Fly to this place')}</span><span className="num" dir="ltr">{pinned[1].toFixed(4)}, {pinned[0].toFixed(4)}</span></button></li>
               : results.map((r) => <li key={r.key}><button onClick={() => take(r.go)}><span>{r.name}</span><span className="fkind">{r.kind}</span></button></li>)}
@@ -172,10 +190,10 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
         <div className="finfo">
           <p>{T('مباني جدة هنا على مساقطها الحقيقية، لكن ارتفاعاتها تقديرية إلا 611 مبنى مسجل الارتفاع. الواجهات والسيارات والنخيل والمآذن للشكل فقط، وخطوط القطع تقديرية وليست حدوداً رسمية.', 'Buildings stand on their real footprints, but heights are estimates except for 611 with a recorded height. Fronts, cars, palms and minarets are for looks only, and plot lines are estimates, not official boundaries.')}</p>
           <p>{T('ستة معالم مبنية على شكلها المعروف من صور ومقاسات منشورة: برج الشاشة، هيدكوارترز، برج البنك الأهلي، برج جدة كما وصل إليه البناء، سارية العلم، ونافورة الملك فهد. تفاصيلها الصغيرة تقديرية، وما يظهر على الشاشات رسم من عندنا وليس إعلاناً حقيقياً.', 'Six landmarks follow their known shape from published photos and figures: Screen Tower, Headquarters, the National Commercial Bank tower, Jeddah Tower as built so far, the flagpole and King Fahd Fountain. Small details are estimates, and the picture on the screens is our own, not a real advert.')}</p>
-          <p>{T('ثمانية عشر مركزاً ومبنى مبنية على مسقطها الحقيقي وبواجهات مأخوذة من صورها المنشورة: ستارز أفينيو، سولز، رد سي مول، مول العرب، الأندلس، السلام، جدة بارك، عزيز، يو ووك، الصيرفي، هيفاء، فلامنجو، روشان، ذا فيلج، بوليفارد، قبة سنتربوينت، سوبر دوم وبرج الشراع. الارتفاعات وأماكن البوابات واللوحات تقديرية إلا ارتفاع سوبر دوم وبرج الشراع، وسولز مبني من صورة واجهتيه الغربية والجنوبية، والجهتان الأخريان تقديريتان. بقية الأسماء من OpenStreetMap وواجهات مبانيها للشكل فقط.', 'Eighteen centres and buildings stand on their real outline, with fronts after published photos: Stars Avenue, SOUL\'S, Red Sea Mall, Mall of Arabia, Al Andalus, Al Salaam, Jeddah Park, Aziz, U Walk, Serafi, Haifaa, Flamingo, Roshan, The Village, Boulevard KSA, the Centrepoint dome, Super Dome and Sail Tower. Heights and the places of gates and signs are estimates, except the heights of Super Dome and Sail Tower. SOUL\'S follows a photo of its west and south sides; the other two are estimates. Other names come from OpenStreetMap, and the fronts of those buildings are for looks only.')}</p>
+          <p>{T('ثمانية عشر مركزاً ومبنى مبنية على مسقطها الحقيقي وبواجهات مأخوذة من صورها المنشورة: ستارز أفينيو، سولز، رد سي مول، مول العرب، الأندلس، السلام، جدة بارك، عزيز، يو ووك، الصيرفي، هيفاء، فلامنجو، روشان، ذا فيلج، بوليفارد، قبة سنتربوينت، سوبر دوم وبرج الشراع. الارتفاعات وأماكن البوابات واللوحات تقديرية إلا ارتفاع سوبر دوم وبرج الشراع، وسولز مبني من صورة واجهتيه الغربية والجنوبية، والجهتان الأخريان تقديريتان. بقية الأسماء من OpenStreetMap، وواجهات مبانيها وشرفاتها وغرفها للشكل فقط.', 'Eighteen centres and buildings stand on their real outline, with fronts after published photos: Stars Avenue, SOUL\'S, Red Sea Mall, Mall of Arabia, Al Andalus, Al Salaam, Jeddah Park, Aziz, U Walk, Serafi, Haifaa, Flamingo, Roshan, The Village, Boulevard KSA, the Centrepoint dome, Super Dome and Sail Tower. Heights and the places of gates and signs are estimates, except the heights of Super Dome and Sail Tower. SOUL\'S follows a photo of its west and south sides; the other two are estimates. Other names come from OpenStreetMap, and the fronts, balconies and rooms of those buildings are for looks only.')}</p>
           <p>{T('مباني الإعلانات: خريطة المباني ينقصها نحو 3500 مبنى معلن، فنضع مكانها مبنى تقديرياً. عشرة منها بواجهة مأخوذة من صورة إعلانها، ومقاساتها واتجاهها تقديرية. السماء والشمس والقمر على ساعة جدة الحقيقية.', 'Buildings of ads: the building map lacks about 3,500 advertised ones, so an estimated building stands there. Ten follow the front in their ad photo; their size and direction are estimates. Sky, sun and moon follow the real time in Jeddah.')}</p>
           <p>{T('العروض: الإعلانات ذات الموقع المؤكد فقط. الصفقات: ملفات وزارة العدل تذكر الحي ولا تذكر موقع القطعة، فيقف الصقر عند وسط الحي.', 'Offers: only ads with a confirmed place. Deals: Ministry of Justice files name the district, not the plot, so the falcon stops at the middle of the district.')}</p>
-          <p dir="ltr" className="fcred">Imagery © Esri, Vantor, Earthstar Geographics · Buildings © Microsoft, © OpenStreetMap contributors (ODbL) · Roads © OpenFreeMap, OpenMapTiles</p>
+          <p dir="ltr" className="fcred">Imagery © Esri, Vantor, Earthstar Geographics · Buildings © Microsoft · Buildings, streets © OpenStreetMap contributors (ODbL) · Roads © OpenFreeMap, OpenMapTiles</p>
         </div>
       )}
       {msg && <div className="fmsg" role="status">{msg}<button onClick={() => setMsg('')} aria-label={T('إغلاق', 'Close')}>×</button></div>}
