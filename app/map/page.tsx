@@ -1,6 +1,7 @@
 import { preload } from 'react-dom';
 import { cityQuarters, dataStatus, districtScores, q } from '@/lib/db';
 import { period, qName, viaNote } from '@/lib/format';
+import { totalOf } from '@/lib/score';
 import { getLang } from '@/lib/i18n';
 import { Suspense } from 'react';
 import MapClient, { type DistrictFC, type MixRow, type QPoint } from './MapClient';
@@ -21,8 +22,8 @@ export default async function MapPage() {
   const [fc0, st, qs, mixRaw, scores] = await Promise.all([
     q<DistrictFC>('rpc/district_map'), dataStatus(), cityQuarters(), q<MixRow[] | null>('rpc/class_mix').catch(() => null), districtScores(),
   ]);
-  // one score everywhere: the map shows the same figure as the opportunities page
-  const sc = new Map(scores.map((s) => [s.id, s.score]));
+  // one score everywhere: the map shows the same points as the opportunities page
+  const sc = new Map(scores.filter((s) => s.ranked).map((s) => [s.id, totalOf(s)]));
   const fc: DistrictFC = { ...fc0, features: fc0.features.map((f) => ({ ...f, properties: { ...f.properties, score: sc.get(f.properties.id) ?? null } })) };
   // sales widget: the last 8 quarters ending at the latest loaded quarter; a quarter missing from the data stays a gap
   const byQ = new Map(qs.map((r) => [r.quarter, r]));

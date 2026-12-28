@@ -951,3 +951,15 @@ main>header{margin-bottom:8px}
 .mzones ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 16px}.mzones li{display:flex;align-items:center;gap:6px;line-height:1.5}
 .mzones li i,.patlas i{flex:none;width:14px;height:14px;border-radius:4px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
 .patlas{margin:8px 0;padding:10px 12px;border-radius:12px;background:var(--fill);font-size:13.5px;line-height:1.6}.patlas p{margin:0}.patlas p+p{margin-top:6px;font-size:12.5px;color:var(--muted)}.patlas p:first-child{display:flex;gap:8px;align-items:flex-start}.patlas i{margin-top:4px}
+
+/* opportunities: districts in groups, five answers each */
+.oppg{gap:0;padding-block:16px 6px}.ogh{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px}.ogh h2 .note{font-weight:400;margin-inline-start:6px}
+.orow{display:grid;grid-template-columns:minmax(120px,1.5fr) 84px;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;align-items:center}
+.ohead{font-size:12.5px;color:var(--muted);padding:6px 0}.ohead span:nth-child(n+3){text-align:center}
+.od{border-top:1px solid var(--line)}.od>summary{cursor:pointer;list-style:none;padding:9px 0;min-height:52px}.od>summary::-webkit-details-marker{display:none}
+.on{font-size:15px;font-weight:600}.op{font-size:13px;color:var(--muted);white-space:nowrap}.op b{font-size:19px;color:var(--ink)}
+.oc{display:block;text-align:center;border-radius:9px;padding:6px 4px;font-size:13.5px;font-weight:500;background:var(--fill);white-space:nowrap}.oc small{display:none}
+.oc.p2{background:var(--teal-l);color:var(--up)}.oc.p0{background:var(--neg-l);color:var(--neg)}.oc.px{background:none;color:var(--muted);font-weight:400}
+.ob{display:grid;gap:12px;padding:6px 0 18px}.ob p{margin:2px 0 0}
+@media (max-width:760px){.ohead{display:none}.od>summary.orow{display:flex;flex-wrap:wrap;gap:6px;padding:12px 0}.on{flex:1}.op{flex:none}.op::after{content:'';display:block}
+  .orow .oc{flex:1 1 17%;min-width:56px;font-size:12.5px;padding:5px 2px}.orow .oc small{display:block;font-size:11px;font-weight:400;color:var(--muted)}.orow .on{flex-basis:60%}.oppq .t{font-size:13px}.oppq .t th,.oppq .t td{padding:8px 5px}}

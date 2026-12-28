@@ -61,7 +61,7 @@ export default async function Dashboard() {
   ];
   const tools: [string, string, string, string, string][] = [
     ['/map?tool=plot', 'plot', T('فحص قطعة أرض', 'Plot check'), T('كم طابقاً يُسمح به؟ مع قياس الأرض على الصورة', 'How many floors are allowed, with measuring on the image'), 'P02'],
-    ['/opportunities', 'star', T('الفرص الاستثمارية', 'Opportunities'), T('ترتيب الأحياء من 0 إلى 100', 'Districts ranked from 0 to 100'), 'P04'],
+    ['/opportunities', 'star', T('الفرص الاستثمارية', 'Opportunities'), T('الأحياء القوية بنقاط من 10', 'Strong districts, points out of 10'), 'P04'],
     ['/feasibility', 'calc', T('دراسة الجدوى', 'Feasibility'), T('هل يربح المشروع؟ العائد والتكلفة', 'Does the project pay? Return and cost'), 'P04'],
     ['/analyst', 'ask', T('اسأل المحلل', 'Analyst'), T('الصفقات مقابل العروض، وتاريخ كل حي', 'Deals against offers, and district history'), 'P04'],
     ['/research', 'book', T('أبحاث السوق', 'Market research'), T('أرقام JLL وCBRE وغيرهما مع الروابط', 'Figures from JLL, CBRE and others, with links'), 'NEW'],

@@ -279,12 +279,13 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     { k: 'mom', l: ar ? 'تغير السعر' : 'Price change', div: true, fmt: (p) => pc(p.mom), pin: (p) => pc(p.mom), unit: '' },
     { k: 'dpq', l: ar ? 'السيولة' : 'Liquidity', div: false, fmt: (p) => (p.dpq == null ? '–' : `${p.dpq} ${ar ? 'صفقة/ربع' : 'deals/qtr'}`), pin: (p) => n0(p.dpq), unit: ar ? 'صفقة/ربع' : '/qtr' },
     { k: 'act', l: ar ? 'تغير النشاط' : 'Activity change', div: true, fmt: (p) => pc(p.act), pin: (p) => pc(p.act), unit: '' },
-    { k: 'score', l: ar ? 'درجة الفرصة' : 'Opportunity score', div: false, fmt: (p) => (p.score == null ? '–' : String(p.score)), pin: (p) => (p.score == null ? '–' : String(p.score)), unit: '/100' },
+    { k: 'score', l: ar ? 'نقاط الفرصة' : 'Opportunity points', div: false, fmt: (p) => (p.score == null ? '–' : String(p.score)), pin: (p) => (p.score == null ? '–' : String(p.score)), unit: '/10' },
   ];
   const cur = M.find((m) => m.k === metric)!;
 
   const breaks = useMemo(() => {
     if (cur.div) return DIV_BREAKS;
+    if (metric === 'score') return [2, 4, 6, 8]; // weak, medium, good and strong start at 0, 4, 6 and 8 points
     return quantileBreaks(fc.features.map((f) => f.properties[metric]).filter((v): v is number => v != null));
   }, [fc, metric, cur.div]);
   const ramp = cur.div ? DIV : SEQ;
@@ -1060,7 +1061,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           <div className="fstats">
             <span><b>{n0(s.deals)}</b>{ar ? 'صفقة' : 'deals'}</span>
             <span><b>{mn(s.val)}</b>{ar ? 'ر.س قيمة' : 'SAR value'}</span>
-            <span><b>{s.score ?? '–'}</b>{ar ? 'الدرجة' : 'score'}</span>
+            <span><b>{s.score ?? '–'}</b>{ar ? 'من 10' : 'of 10'}</span>
           </div>
           <LandPrices land={land} did={s.id} at={null} ar={ar} line />
           <Src k="calc" ar={ar} via={via} />
@@ -1100,10 +1101,10 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
                 <div className="k"><div className="l">{ar ? `الصفقات، ${P}` : `Deals, ${P}`}</div><div className="v">{n0(s.deals)}</div></div>
                 <div className="k"><div className="l">{ar ? `القيمة، ${P}` : `Value, ${P}`}</div><div className="v">{mn(s.val)}</div><div className="u">{ar ? 'ر.س' : 'SAR'}</div></div>
                 <div className="k"><div className="l">{ar ? 'تغير النشاط' : 'Activity'}</div><div className={`v ${(s.act ?? 0) >= 0 ? 'pos' : 'neg'}`}><bdi dir="ltr">{pc(s.act)}</bdi></div></div>
-                <div className="k"><div className="l">{ar ? 'درجة الفرصة' : 'Score'}</div><div className="v">{s.score ?? '–'}</div><div className="u">/ 100</div></div>
+                <div className="k"><div className="l">{ar ? 'نقاط الفرصة' : 'Points'}</div><div className="v">{s.score ?? '–'}</div><div className="u">{ar ? 'من 10' : 'of 10'}</div></div>
               </div>
               <LandPrices land={land} did={s.id} at={null} ar={ar} open />
-              <Src k="calc" ar={ar} how={ar ? 'الدرجة منهجية المنصة وليست بيانات رسمية' : 'the score is a platform method, not official data'} via={via} />
+              <Src k="calc" ar={ar} how={ar ? 'النقاط منهجية المنصة وليست بيانات رسمية' : 'the points are a platform method, not official data'} via={via} />
               <div>
                 <div className="eyebrow" style={{ marginBottom: 6 }}>{ar ? 'الوسيط السنوي ر.س/م²' : 'Median by year, SAR/m²'}</div>
                 {trend == null ? <div className="skel" style={{ height: 96 }} /> : trend.length === 0 ? <p className="note">{ar ? 'لا صفقات مسجلة.' : 'No recorded deals.'}</p> : (
@@ -1134,12 +1135,12 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
               </div>
               <div className="mact">
                 <Link className="btn" href={`/transactions?district=${s.id}`}>{ar ? 'الصفقات المقارنة' : 'Comparables'}</Link>
-                <Link className="btn ghost" href={`/opportunities?d=${s.id}`}>{ar ? 'تفاصيل الدرجة' : 'Score detail'}</Link>
+                <Link className="btn ghost" href={`/opportunities?d=${s.id}`}>{ar ? 'تفاصيل النقاط' : 'Points in detail'}</Link>
                 {s.med != null && <Link className="btn ghost" href={`/feasibility?land=${s.med}&did=${s.id}`}>{ar ? 'دراسة جدوى' : 'Feasibility'}</Link>}
               </div>
               <p className="note">{s.score == null
-                ? (ar ? 'لا درجة لهذا الحي: إما أنه خارج أعلى 60 حياً قيمة، أو أن صفقاته المقارنة أقل من 50 في السنة.' : 'No score: the district is outside the top 60 by value, or has fewer than 50 comparable deals a year.')
-                : (ar ? 'مؤشر أولي: يشمل السعر والسيولة والنشاط، والإيجار والموقع حيث تتوفر بياناتهما، ولا يشمل نظام البناء والعرض.' : 'Early indicator: covers price, liquidity and activity, plus rents and location where data exists; not building rules or supply.')}</p>
+                ? (ar ? 'لا نقاط لهذا الحي: إما أنه خارج أعلى 60 حياً قيمة، أو أن صفقاته المقارنة أقل من 50 في السنة.' : 'No points: the district is outside the top 60 by value, or has fewer than 50 comparable deals a year.')
+                : (ar ? 'خمسة أسئلة: السعر والبيع والطلب والإيجار والموقع، لكل منها نقطتان كحد أقصى. لا تشمل نظام البناء والمعروض الجديد.' : 'Five questions: price, sales, demand, rent and place, up to 2 points each. Building rules and new supply are not covered.')}</p>
             </>
           ) : (
             <>
