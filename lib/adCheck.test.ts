@@ -24,4 +24,8 @@ eq('compound land stated twice', f(ad('apartment', 320000, 9982, 'مجتمع س�
 eq('building, flat area typed', f(ad('building', 9000000, 124, 'المساحة ٥٢٥.٥ متر مربع\nمساحة الشقق من ١٢٥م')), [9000000, 525.5, 'text']);
 eq('luxury flat stays', f(ad('apartment', 18000000, 521, 'المساحة: 520 متر مربع')), [18000000, 521, 'ok']);
 eq('no price', f(ad('apartment', null, 120)), [null, 120, 'ok']);
+const by = (title: string, price: number, area: number) => f({ ...ad('apartment', price, area), source: 'bayut', title, notes: title });
+eq('area in a Bayut title', by('شقة 3 غرف بمساحة 125م مطلة على لاندسكيب', 435000, 2436), [435000, 125, 'text']);
+eq('Arabic digits in a title', by('شقة ٤ غرف حي الربوة مساحة ١٣٥م', 498000, 616), [498000, 135, 'text']);
+eq('a roof is not the flat', by('روف غرفتين مع سطح خاص 37م² – رسايا', 509000, 2483), [509000, 2483, 'area?']);
 console.log(bad ? `${bad} of ${n} failed` : `all ${n} passed`); process.exit(bad ? 1 : 0);

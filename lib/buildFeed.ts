@@ -2,6 +2,7 @@ import { cleanOffers } from './cleanOffers';
 import { atlasReader } from './atlasGrid';
 import { atlasCode } from './atlasZones';
 import { positionOf } from './position';
+import { twinAreas } from './adFacts';
 import { FEED_COLS, enrich, type Feed } from './offersFeed';
 import type { Offer } from '@/app/map/Offers';
 
@@ -17,7 +18,7 @@ function zoneAt(o: Offer): number | null {
 }
 
 export function buildFeed(all: Offer[]): Feed {
-  const c = cleanOffers(all.map(enrichFull));
+  const c = cleanOffers(twinAreas(all.map(enrichFull)));
   const day = (s: unknown) => (typeof s === 'string' ? s.slice(0, 10) : null);
   const rows = c.shown.map((o) => FEED_COLS.map((k) => {
     if (k === 'created_at' || k === 'seen_at') return day(o[k]);
