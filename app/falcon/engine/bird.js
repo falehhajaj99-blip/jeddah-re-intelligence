@@ -35,7 +35,7 @@ export async function createBird({ U, glb, png }) {
   const add = (n, m, to = pose) => { const o = new THREE.Mesh(part[n], m); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; to.add(o); return o; };
   add('coat', body); add('beak', body); add('eyes', wet);
 
-  const uBend = { value: 0 }, fm = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62, side: THREE.DoubleSide, alphaTest: 0.4 });
+  const uBend = { value: 0 }, fm = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62, side: THREE.DoubleSide, alphaTest: 0.4, alphaToCoverage: true });
   fm.onBeforeCompile = (s) => {
     s.uniforms.uBend = uBend; withAir(s, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aT;uniform float uBend;varying vec4 vT;')
@@ -43,6 +43,7 @@ export async function createBird({ U, glb, png }) {
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv=vec2((uv.x*.98+.01+aT.x)*.25,uv.y);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vT;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=vT.y*(vT.x>1.5&&vT.x<2.5?.80:.92);')
+      .replace('#include <dithering_fragment>', 'gl_FragColor.rgb*=gl_FragColor.a;')
       // light from behind shows through a feather
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*.05;');
   };
@@ -66,7 +67,9 @@ export async function createBird({ U, glb, png }) {
       for (let i = 0; i < 13; i++) L1.push({ k: 's', i, u: 1 - (i + 0.4) / 13, l: 0.146 * f, w: 0.043 * fw, y: y * dy + (under ? 0.002 : 0.0135), t: [under ? 3 : 2, tone(i, 5 + dy), 0.3, 0] });
       for (let i = 0; i < 6; i++) L1.push({ k: 't', i, u: 1 - (i + 0.3) / 6, l: 0.128 * f, w: 0.046 * fw, y: y * dy + (under ? 0.004 : 0.0175), t: [under ? 3 : 2, tone(i, 6 + dy), 0.2, 0] });
     }
-    for (let r = 0; r < 7; r++) for (let i = 0; i < 26; i++) L2.push({ k: 'a', u: (i + 0.5 * (r % 2) + 0.3 * hash(i, r) + 0.1) / 26, v: 1 - r / 6, l: mix(0.044, 0.017, r / 6), w: mix(0.028, 0.021, r / 6), y: under ? -[0.0085, 0.0082, 0.0075, 0.0066, 0.0054, 0.0038, 0.0012][r] : [0.0160, 0.0155, 0.0146, 0.0131, 0.0110, 0.0080, 0.0032][r], t: [under ? 3 : 2, tone(i, 7 + r), 0, 0] });
+    // the small feathers: ten close rows of forty, each row over the roots of the one behind it
+    const UP = [0.0160, 0.0155, 0.0146, 0.0131, 0.0110, 0.0080, 0.0032], DN = [0.0085, 0.0082, 0.0075, 0.0066, 0.0054, 0.0038, 0.0012], R = 10, N = 40, lift = (l, q) => { const x = Math.min(5.999, q * 6), a = Math.floor(x); return mix(l[a], l[a + 1], x - a); };
+    for (let r = 0; r < R; r++) for (let i = 0; i < N; i++) { const q = r / (R - 1); L2.push({ k: 'a', u: (i + 0.5 * (r % 2) + 0.35 * hash(i, r) + 0.1) / N, v: 1 - q, l: mix(0.040, 0.013, q), w: mix(0.021, 0.0145, q), y: under ? -lift(DN, q) : lift(UP, q), t: [under ? 3 : 2, tone(i, 7 + r), 0, 0] }); }
   }
   // no two feathers quite the same length, so the bars never line up like print
   [...L1, ...L2].forEach((f, i) => { const a = f.t[0] === 0 ? 0.015 : f.t[0] === 1 ? 0.03 : 0.11; f.j = 1 + (hash(i, 3.7) - 0.5) * 2 * a; });
@@ -134,5 +137,8 @@ export async function createBird({ U, glb, png }) {
     }
   }
   update(0.016, s);
-  return { root, pose, update, dispose() { Object.values(part).forEach((g) => g.dispose()); [long, short, W1.geometry, W2.geometry, tail.geometry, skinG].forEach((g) => g.dispose()); [body, wet, fm, tex].forEach((m) => m.dispose()); } };
+  // the falcon is drawn in a layer of its own (post.js); a twin that shows nothing throws its shadow on the city
+  const blank = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }), all = []; pose.traverse((o) => { if (o.isMesh) all.push(o); });
+  for (const o of all) { const m = o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, blank, o.count) : new THREE.Mesh(o.geometry, blank); if (o.isInstancedMesh) m.instanceMatrix = o.instanceMatrix; m.castShadow = true; m.frustumCulled = false; o.castShadow = false; o.layers.set(1); o.add(m); }
+  return { root, pose, update, dispose() { Object.values(part).forEach((g) => g.dispose()); [long, short, W1.geometry, W2.geometry, tail.geometry, skinG].forEach((g) => g.dispose()); [body, wet, fm, tex, blank].forEach((m) => m.dispose()); } };
 }

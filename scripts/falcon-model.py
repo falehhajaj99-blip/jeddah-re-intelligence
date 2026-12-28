@@ -32,7 +32,7 @@ def tube(name, rings, n=10, sub=2):
 # heavy chest, full neck, flat crown over the eye: the build of a gyrfalcon, not of a dove
 BODY = [(.184, .023, .0065, .0060, .0065), (.177, .0245, .0165, .0135, .0150), (.163, .0255, .0265, .0195, .023), (.142, .0225, .0285, .0215, .027), (.118, .014, .034, .026, .033),
         (.088, .006, .045, .032, .043), (.050, .000, .057, .038, .054), (.005, -.002, .058, .038, .052), (-.045, .001, .047, .033, .041), (-.090, .005, .034, .026, .028), (-.128, .008, .024, .017, .017), (-.156, .009, .016, .010, .010)]
-body = tube('body', BODY, 12, 2); bvh = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+body = tube('body', BODY, 12, 3); bvh = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
 def ring(y):
     for a, b in zip(BODY, BODY[1:]):
         if b[0] <= y <= a[0]: t = (a[0] - y) / (a[0] - b[0]); return [p + (q - p) * t for p, q in zip(a, b)]
@@ -67,7 +67,7 @@ def feather(p, n, back, L, W, c, bar, tilt):
         for i in range(2): F.append((k + j * 3 + i, k + j * 3 + i + 1, k + j * 3 + i + 4, k + j * 3 + i + 3))
 y, row, count = .174, 0, 0
 while y > -.135:
-    head = y > .115; st = .0052 if head else .0052 + min(1, (.115 - y) / .05) * .0052; r = ring(y); n = int(2 * math.pi * (r[2] + (r[3] + r[4]) / 2) / 2 / (st * (.95 if head else 1.0)))
+    head = y > .115; st = .0043 if head else .0043 + min(1, (.115 - y) / .05) * .0039; r = ring(y); n = int(2 * math.pi * (r[2] + (r[3] + r[4]) / 2) / 2 / (st * (.95 if head else 1.0)))
     for i in range(n):
         a = 2 * math.pi * (i + .5 * (row % 2) + rng.uniform(-.16, .16)) / n; o = Vector((0, y + rng.uniform(-.2, .2) * st, r[1])); d = Vector((math.cos(a), 0, math.sin(a)))
         h, nn, _, _ = bvh.ray_cast(o + d * .2, -d)
@@ -151,7 +151,7 @@ for k in range(4):
     bars = np.sin((t + np.abs(x - rachis) * .045) * math.pi * (17, 15, 5, 17)[k] + r.uniform(-.1, .1)); 
     blur = r.normal(0, .06, H)[:, None]
     if k == 0: base = np.array((.86, .85, .82)); alt = np.array((.085, .080, .082)); w = np.maximum(np.clip(bars * 2.6 - 1.0, 0, 1) * np.where(x > rachis, .85, .55) * np.clip((.80 - t) * 6, 0, 1), np.clip((t - .62 + (x < rachis) * .08 + blur * .1) * 11, 0, 1))      # white, barred, with a dark tip
-    if k == 1: base = np.array((.86, .85, .82)); alt = np.array((.17, .16, .16)); w = np.clip(bars * 3.0 - .75 + blur * 2, 0, 1) * .92
+    if k == 1: base = np.array((.86, .85, .82)); alt = np.array((.25, .24, .235)); w = np.clip(bars * 2.2 - .85 + blur * 2, 0, 1) * np.clip(1.25 - d * .75, 0, 1) * .80
     if k == 2: base = np.array((.87, .86, .83)); alt = np.array((.085, .080, .082)); ar = lambda m, h, q: np.clip((h - np.abs(t + np.abs(x - rachis) * .10 - m)) / .018, 0, 1) * np.clip((q - d) * 7, 0, 1); w = np.maximum.reduce([ar(.79, .125, .76), ar(.52, .075, .86), ar(.30, .07, .9)])      # arrowheads inside a white edge
     if k == 3: base = np.array((.86, .845, .81)); alt = np.array((.34, .33, .33)); w = np.clip(bars * 3 - 1.7, 0, 1) * .55
     c = base + (alt - base) * w[..., None]; ed = np.clip((t - tip + .05) / .04, 0, 1) if k else np.clip((t - tip + .02) / .016, 0, 1) * .8

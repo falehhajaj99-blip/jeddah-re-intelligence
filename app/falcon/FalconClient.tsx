@@ -19,7 +19,7 @@ const money = (v: number | null, ar: boolean) => (!v ? '' : v >= 1e6 ? `${(v / 1
 const inRing = (x: number, y: number, r: [number, number][]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > y !== r[j][1] > y && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
 /** letters only, so SOUL'S is found as souls, and أ as ا */
 const plain = (s: string) => s.toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[^a-z0-9\u0621-\u064a]/g, '');
-const HOURS: [Hour, string, string][] = [['sunset', 'الغروب', 'Sunset'], ['day', 'النهار', 'Day'], ['dusk', 'المساء', 'Dusk']];
+const HOURS: [Hour, string, string][] = [['now', 'وقت جدة الآن', 'Jeddah time now'], ['day', 'النهار', 'Day'], ['sunset', 'الغروب', 'Sunset'], ['night', 'الليل', 'Night']];
 
 /** A falcon flown over Jeddah: it aims at an offer, a plot for sale or a district's deals, and opens the details on arrival. */
 export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: FlyDistrict[]; cur: string; prev: string }) {
@@ -28,12 +28,13 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
   const stage = useRef<HTMLDivElement>(null), host = useRef<HTMLDivElement>(null), tags = useRef<HTMLDivElement>(null), stick = useRef<HTMLDivElement>(null);
   const fly = useRef<Flight | null>(null);
   const [state, setState] = useState<'load' | 'on' | 'fail'>('load');
-  const [mode, setMode] = useState<Mode>('offers'), [hour, setHour] = useState<Hour>('sunset');
+  const [mode, setMode] = useState<Mode>('offers'), [hour, setHour] = useState<Hour>('now');
   const [aim, setAim] = useState<Target | null>(null), [goal, setGoal] = useState<Target | null>(null), [at, setAt] = useState<Target | null>(null);
   const [hud, setHud] = useState<Hud | null>(null), [fade, setFade] = useState(false), [info, setInfo] = useState(false), [hint, setHint] = useState(true);
   const [made, setMade] = useState(false);
   const [find, setFind] = useState(''), [msg, setMsg] = useState('');
   const [pick, setPick] = useState<PlotPick | null>(null), [line, setLine] = useState<Measured | null>(null), [noLine, setNoLine] = useState(false);
+  const [home, setHome] = useState<'photo' | 'estimate' | null>(null);
   const byId = useMemo(() => new Map(ds.map((d) => [d.id, d])), [ds]);
   const offers = useMemo(() => new Map(off.offers.map((o) => [o.id, o])), [off.offers]);
   const name = useCallback((d: { ar: string; en: string }) => (ar ? d.ar : d.en), [ar]);
@@ -41,7 +42,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
   // only ads whose place is confirmed: a pin the advertiser set, or one the team placed
   const targets = useMemo<Record<Mode, Target[]>>(() => {
     const pins = off.offers.filter((o) => o.status === 'open' && o.lng != null && o.lat != null && (locKind(o) === 'pin' || locKind(o) === 'manual'));
-    const t = (o: Offer): Target => { const k = typeOf(o), p = money(o.price_sar, ar), ppm = offerPpm(o); return { id: `o:${o.id}`, kind: 'offer', lng: o.lng!, lat: o.lat!, color: k[0], label: p || (ar ? k[1] : k[2]), sub: [ar ? k[1] : k[2], ppm && o.ptype === 'land' ? `${n0(ppm)} ${ar ? 'ر.س/م²' : 'SAR/m²'}` : o.area_m2 ? `${n0(o.area_m2)} ${ar ? 'م²' : 'm²'}` : ''].filter(Boolean).join(' · ') }; };
+    const t = (o: Offer): Target => { const k = typeOf(o), p = money(o.price_sar, ar), ppm = offerPpm(o); return { id: `o:${o.id}`, kind: 'offer', type: o.ptype, lng: o.lng!, lat: o.lat!, color: k[0], label: p || (ar ? k[1] : k[2]), sub: [ar ? k[1] : k[2], ppm && o.ptype === 'land' ? `${n0(ppm)} ${ar ? 'ر.س/م²' : 'SAR/m²'}` : o.area_m2 ? `${n0(o.area_m2)} ${ar ? 'م²' : 'm²'}` : ''].filter(Boolean).join(' · ') }; };
     return {
       offers: pins.filter((o) => o.ptype !== 'land').map(t), land: pins.filter((o) => o.ptype === 'land').map(t),
       deals: ds.filter((d) => d.deals).map((d) => ({ id: `d:${d.id}`, kind: 'deals', lng: d.lng, lat: d.lat, color: '#7FD6A0', label: name(d), sub: `${n0(d.deals)} ${ar ? 'صفقة' : 'deals'} · ${n0(d.med)} ${ar ? 'ر.س/م²' : 'SAR/m²'}` })),
@@ -55,8 +56,8 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
       const { createFlight } = await import('./engine/index.js'); if (dead || !host.current || !tags.current) return;
       f = await createFlight({
         host: host.current, tags: tags.current, ar, units: ar ? { km: 'كم', m: 'م' } : undefined,
-        assets: { buildings: '/geo/jeddah-buildings.bin', falcon: '/falcon/falcon.glb', feathers: '/falcon/feathers.png', names: '/geo/jeddah-names.json' },
-        start: d ? { lng: d.lng - 0.008, lat: d.lat - 0.006, yaw: -0.9, hour: 'sunset' } : { lng: 39.1449, lat: 21.593, yaw: 0.9, hour: 'sunset' },
+        assets: { buildings: '/geo/jeddah-buildings.bin', falcon: '/falcon/falcon.glb', feathers: '/falcon/feathers.png', names: '/geo/jeddah-names.json', plots: `${location.origin}/geo/jeddah-plots.pmtiles?v=2` },
+        start: d ? { lng: d.lng - 0.008, lat: d.lat - 0.006, yaw: -0.9, hour: 'now' } : { lng: 39.1449, lat: 21.593, yaw: 0.9, hour: 'now' },
         on: {
           aim: (t) => setAim(t), goal: (t) => { setGoal(t); setAt(null); }, arrive: (t) => { setAim(t); setAt(t); setHint(false); }, hud: setHud,
           ready: () => setState('on'), jump: () => { setFade(true); setTimeout(() => setFade(false), 420); }, error: () => {}, lost: () => setState('fail'),
@@ -85,10 +86,11 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
 
   // on arrival: light the edge of the plot, and get what the plot check needs
   useEffect(() => {
-    setPick(null); setLine(null); setNoLine(false); const f = fly.current; if (!f) return; let live = true;
+    setPick(null); setLine(null); setNoLine(false); setHome(null); const f = fly.current; if (!f) return; let live = true;
     if (!at) { f.setOutline(null); return; }
     const big = window.innerWidth > 700, h = stage.current?.clientHeight ?? 700; f.setInset(big ? -190 : 0, big ? 0 : Math.round(h * 0.15));
     if (at.kind === 'deals') return;
+    setHome(f.homeOf(at.id));
     (async () => {
       const [{ plotAt }, { plotAxes }] = await Promise.all([import('./engine/plot.js'), import('@/lib/axes')]);
       if (at.kind === 'spot' && live) setPick(spot(at.lng, at.lat, plotAxes(at.lng, at.lat)));
@@ -123,6 +125,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
     if (mode !== 'deals') { const near = (x: Target) => Math.hypot((x.lng - d.lng) * 0.93, x.lat - d.lat); const own = targets[mode].filter((x) => { const o = offers.get(x.id.slice(2)); return o && (o.map_district_id ?? o.district_id) === d.id; }); t = own.sort((a, b) => near(a) - near(b))[0]; }
     if (t) f.go(t); else setMsg(T(`لا توجد ${mode === 'land' ? 'أراضٍ' : 'عروض'} بموقع مؤكد في ${d.ar}.`, `No ${mode === 'land' ? 'land' : 'offers'} with a confirmed place in ${d.en}.`));
   };
+  const turn = () => { const h = HOURS[(HOURS.findIndex((x) => x[0] === hour) + 1) % HOURS.length]; setHour(h[0]); setMsg(T(`الوقت: ${h[1]}`, `Time: ${h[2]}`)); };
   const change = (m: Mode) => { setMsg(''); if (at) fly.current?.release(); setMode(m); };
   const leave = () => fly.current?.release();
   const boost = (v: boolean) => { if (fly.current) fly.current.input.boost = v; };
@@ -144,8 +147,8 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
           <input value={find} onChange={(e) => setFind(e.target.value)} placeholder={T('طِر إلى حي أو مبنى', 'Fly to a district or building')} aria-label={T('ابحث عن حي أو مبنى', 'Search a district or building')} />
           {matches.length + spots.length > 0 && <ul className="suggest">{spots.map((p) => <li key={`${p.lng},${p.lat}`}><button onClick={() => { setFind(''); setAt(null); setHint(false); (document.activeElement as HTMLElement | null)?.blur(); fly.current?.visit(p); }}><span>{ar ? p.ar : p.en}</span><span className="fkind">{p.shaped ? T('بشكله المعروف', 'real shape') : T('مبنى', 'building')}</span></button></li>)}{matches.map((d) => <li key={d.id}><button onClick={() => flyTo(d)}><span>{name(d)}</span><span className="num">{n0(d.med)}</span></button></li>)}</ul>}
         </div>
-        <button className="mbtn" onClick={() => setHour(HOURS[(HOURS.findIndex((h) => h[0] === hour) + 1) % 3][0])} title={T('وقت اليوم', 'Time of day')} aria-label={T(`وقت اليوم: ${HOURS.find((h) => h[0] === hour)![1]}`, `Time of day: ${hour}`)}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">{hour === 'dusk' ? <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /> : <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" /></>}</svg>
+        <button className="mbtn" onClick={turn} title={T('وقت اليوم', 'Time of day')} aria-label={T(`وقت اليوم: ${HOURS.find((h) => h[0] === hour)![1]}`, `Time of day: ${HOURS.find((h) => h[0] === hour)![2]}`)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">{hour === 'now' ? <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.2 2" /></> : hour === 'night' ? <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /> : <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" /></>}</svg>
         </button>
         <button className={`mbtn${info ? ' on' : ''}`} onClick={() => setInfo((v) => !v)} aria-expanded={info} aria-label={T('عن هذه الصورة', 'About this view')}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 7.6v.2" /></svg></button>
       </div>
@@ -154,11 +157,14 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
           <p>{T('مباني جدة هنا على مساقطها الحقيقية، لكن ارتفاعاتها تقديرية إلا 611 مبنى مسجل الارتفاع. الواجهات والسيارات والنخيل والمآذن للشكل فقط، وخطوط القطع تقديرية وليست حدوداً رسمية.', 'Buildings stand on their real footprints, but heights are estimates except for 611 with a recorded height. Fronts, cars, palms and minarets are for looks only, and plot lines are estimates, not official boundaries.')}</p>
           <p>{T('ستة معالم مبنية على شكلها المعروف من صور ومقاسات منشورة: برج الشاشة، هيدكوارترز، برج البنك الأهلي، برج جدة كما وصل إليه البناء، سارية العلم، ونافورة الملك فهد. تفاصيلها الصغيرة تقديرية، وما يظهر على الشاشات رسم من عندنا وليس إعلاناً حقيقياً.', 'Six landmarks follow their known shape from published photos and figures: Screen Tower, Headquarters, the National Commercial Bank tower, Jeddah Tower as built so far, the flagpole and King Fahd Fountain. Small details are estimates, and the picture on the screens is our own, not a real advert.')}</p>
           <p>{T('ثمانية عشر مركزاً ومبنى مبنية على مسقطها الحقيقي وبواجهات مأخوذة من صورها المنشورة: ستارز أفينيو، سولز، رد سي مول، مول العرب، الأندلس، السلام، جدة بارك، عزيز، يو ووك، الصيرفي، هيفاء، فلامنجو، روشان، ذا فيلج، بوليفارد، قبة سنتربوينت، سوبر دوم وبرج الشراع. الارتفاعات وأماكن البوابات واللوحات تقديرية إلا ارتفاع سوبر دوم وبرج الشراع، وسولز مبني من صورة واجهتيه الغربية والجنوبية، والجهتان الأخريان تقديريتان. بقية الأسماء من OpenStreetMap وواجهات مبانيها للشكل فقط.', 'Eighteen centres and buildings stand on their real outline, with fronts after published photos: Stars Avenue, SOUL\'S, Red Sea Mall, Mall of Arabia, Al Andalus, Al Salaam, Jeddah Park, Aziz, U Walk, Serafi, Haifaa, Flamingo, Roshan, The Village, Boulevard KSA, the Centrepoint dome, Super Dome and Sail Tower. Heights and the places of gates and signs are estimates, except the heights of Super Dome and Sail Tower. SOUL\'S follows a photo of its west and south sides; the other two are estimates. Other names come from OpenStreetMap, and the fronts of those buildings are for looks only.')}</p>
+          <p>{T('مباني الإعلانات: خريطة المباني ينقصها نحو 3500 مبنى معلن، فنضع مكانها مبنى تقديرياً. عشرة منها بواجهة مأخوذة من صورة إعلانها، ومقاساتها واتجاهها تقديرية. السماء والشمس والقمر على ساعة جدة الحقيقية.', 'Buildings of ads: the building map lacks about 3,500 advertised ones, so an estimated building stands there. Ten follow the front in their ad photo; their size and direction are estimates. Sky, sun and moon follow the real time in Jeddah.')}</p>
           <p>{T('العروض: الإعلانات ذات الموقع المؤكد فقط. الصفقات: ملفات وزارة العدل تذكر الحي ولا تذكر موقع القطعة، فيقف الصقر عند وسط الحي.', 'Offers: only ads with a confirmed place. Deals: Ministry of Justice files name the district, not the plot, so the falcon stops at the middle of the district.')}</p>
           <p dir="ltr" className="fcred">Imagery © Esri, Vantor, Earthstar Geographics · Buildings © Microsoft, © OpenStreetMap contributors (ODbL) · Roads © OpenFreeMap, OpenMapTiles</p>
         </div>
       )}
       {msg && <div className="fmsg" role="status">{msg}<button onClick={() => setMsg('')} aria-label={T('إغلاق', 'Close')}>×</button></div>}
+
+      {at && home && !msg && <div className="fmsg" role="note">{home === 'photo' ? T('واجهة المبنى على صورة الإعلان. مقاساته تقديرية.', 'The front follows the photo in the ad. Its size is an estimate.') : T('شكل المبنى تقديري: خريطة المباني لا تحوي مبنى هنا.', 'The building is an estimate: the building map has none here.')}</div>}
 
       {state === 'on' && !at && (
         <div className="fbot">

@@ -35,6 +35,7 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i
 
 const FACADE = /* glsl */`
 uniform sampler2D uSat;uniform vec3 uOrg;uniform float uNight;
+uniform float uPx;float fwz(float x){return fwidth(x)*uPx;}
 varying vec4 vB;varying vec3 vF;varying float vTop;varying vec3 vWN;
 ${NOISE}
 /* how much of a pixel a repeated band covers: sharp close up, its true average far away, never flickering */
@@ -45,7 +46,7 @@ Wall facade(float u,float v,float W,vec4 B,vec3 N,vec3 wp,vec3 roof){
   float H=B.z,st=B.y,s0=B.x,s1=fract(s0*7.131),s2=fract(s0*23.77),s3=fract(s0*51.93),s4=fract(s0*97.31),s5=fract(s0*173.3);
   float fh=st==2.?3.7:3.4,nf=max(1.,floor((H-.7)/fh));fh=(H-.9)/nf;
   bool curtain=st==2.&&(s5>.52||H>45.);
-  float bays=max(1.,floor(W/(curtain?1.6:mix(2.7,4.3,s2)))),bw=W/bays,x=u/bw,y=v/fh,wx=fwidth(u)/bw,wy=fwidth(v)/fh;
+  float bays=max(1.,floor(W/(curtain?1.6:mix(2.7,4.3,s2)))),bw=W/bays,x=u/bw,y=v/fh,wx=fwz(u)/bw,wy=fwz(v)/fh;
   float far=smoothstep(.22,.8,max(wx,wy)),par=step(nf,y);
   vec3 base=mix(wallTone(s1),roof,.22),trim=mix(base*.62,wallTone(s4)*.95,.5);
   float id=floor(x)+floor(y)*57.+floor(dot(N.xz,vec2(3.1,7.7))*3.),hc=h21(vec2(id,s0*917.)),hd=h21(vec2(id+3.7,s0*311.));
@@ -54,8 +55,8 @@ Wall facade(float u,float v,float W,vec4 B,vec3 N,vec3 wp,vec3 roof){
   vec3 c=base*(.86+.24*dirt);
   float hw=mix(.17,.29,s3),y0=.27,y1=mix(.70,.80,s5),win=0.,shop=0.;vec3 tint=vec3(.34,.39,.43);
   if(st==3.){ /* sheds: ribbed metal */
-    c=mix(vec3(.60,.60,.58),roof,.35)*(.86+.14*sin(u*18.)*(1.-smoothstep(.05,.3,fwidth(u)*3.)))*(.85+.2*dirt);o.rough=.55;o.metal=.25;
-    float g=fp(u/7.,.25,.75,fwidth(u)/7.)*fp(v,.0,1.,fwidth(v))*step(v,4.2);c=mix(c,vec3(.25,.27,.29),g*.8);
+    c=mix(vec3(.60,.60,.58),roof,.35)*(.86+.14*sin(u*18.)*(1.-smoothstep(.05,.3,fwz(u)*3.)))*(.85+.2*dirt);o.rough=.55;o.metal=.25;
+    float g=fp(u/7.,.25,.75,fwz(u)/7.)*fp(v,.0,1.,fwz(v))*step(v,4.2);c=mix(c,vec3(.25,.27,.29),g*.8);
   }else if(curtain){
     float m=fp(x,.03,.97,wx),sp=fp(y,.0,.24,wy);win=m*fp(y,.26,.98,wy)*(1.-par);tint=s4<.5?vec3(.26,.36,.46):vec3(.42,.36,.28);
     c=mix(vec3(.50,.50,.50),tint*.30,m*sp);o.rough=mix(.4,.16,m*sp);o.metal=.5*m*sp;
@@ -67,12 +68,12 @@ Wall facade(float u,float v,float W,vec4 B,vec3 N,vec3 wp,vec3 roof){
     float fr=fp(x,.5-hw-.035,.5+hw+.035,wx)*fp(y,y0-.045,y1+.035,wy)*(1.-par)-win;c=mix(c,strip>.5?c*.72:vec3(.80,.77,.71),clamp(fr,0.,1.)*.75);
     if(st==4.&&s2>.35){ /* rawasheen: wooden window screens of the old houses */
       float r=fp(x,.5-hw-.09,.5+hw+.09,wx)*fp(y,.12,.93,wy)*(1.-par);vec3 w=mix(vec3(.16,.085,.04),vec3(.10,.17,.15),step(.8,s4));
-      w*=.75+.5*fp(u*9.,.2,.8,fwidth(u)*9.)*fp(v*9.,.2,.8,fwidth(v)*9.);c=mix(c,w,r);win*=.35;o.rough=.7;}
+      w*=.75+.5*fp(u*9.,.2,.8,fwz(u)*9.)*fp(v*9.,.2,.8,fwz(v)*9.);c=mix(c,w,r);win*=.35;o.rough=.7;}
     else if(st==1.&&s4<.34){ /* flats with balconies: every other bay is a deep opening with a railing */
       float k=step(.5,fract(floor(x)*.5+s2)),b=k*fp(x,.10,.90,wx)*fp(y,.05,.86,wy)*(1.-par)*(1.-far)+far*.36*(1.-par);
-      float rail=fp(y,.05,.34,wy);c=mix(c,mix(c*.16,trim*(.55+.4*fp(u*7.,.3,.7,fwidth(u)*7.)),rail),b);win*=1.-b*.9;}
+      float rail=fp(y,.05,.34,wy);c=mix(c,mix(c*.16,trim*(.55+.4*fp(u*7.,.3,.7,fwz(u)*7.)),rail),b);win*=1.-b*.9;}
     /* window air conditioners */
-    float ac=step(.58,hd)*(1.-far)*fp(x,.5+hw+.03,min(.5+hw+.20,.99),wx)*fp(y,.13,.30,wy)*(1.-par)*step(st,2.);c=mix(c,vec3(.66,.65,.62)*(.6+.4*fp(v*14.,.2,.8,fwidth(v)*14.)),ac);
+    float ac=step(.58,hd)*(1.-far)*fp(x,.5+hw+.03,min(.5+hw+.20,.99),wx)*fp(y,.13,.30,wy)*(1.-par)*step(st,2.);c=mix(c,vec3(.66,.65,.62)*(.6+.4*fp(v*14.,.2,.8,fwz(v)*14.)),ac);
     if((st==2.||(st==1.&&s5>.55))&&nf>1.5){ /* shops on the ground floor */
       float g=step(y,1.);shop=g*fp(x,.05,.95,wx)*fp(y,.03,.70,wy);float sg=g*fp(x,.03,.97,wx)*fp(y,.74,.94,wy);
       vec3 sc=.5+.5*cos(6.283*(h21(vec2(floor(x),s0*77.))+vec3(0.,.33,.67)));sc=mix(vec3(dot(sc,vec3(.33))),sc,.45);c=mix(c,sc*.30+.05,sg);win=mix(win,0.,g);win+=shop;o.em+=sg*sc*uNight*1.3;}
@@ -98,7 +99,7 @@ function cityMaterial(U, poly) {
   const m = new THREE.MeshStandardMaterial({ side: THREE.FrontSide });
   m.userData.u = { uSat: { value: null }, uOrg: { value: new THREE.Vector3() } };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, m.userData.u, { uNight: U.uNight });
+    Object.assign(s.uniforms, m.userData.u, { uNight: U.uNight, uPx: U.uPx });
     withAir(s, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aB;varying vec4 vB;varying vec3 vF;varying float vTop;varying vec3 vWN;${poly ? 'attribute vec3 aF;' : 'attribute vec3 aIn;'}`)
       .replace('#include <begin_vertex>', poly ? `vec3 transformed=position;vB=aB;vF=vec3(aF.xy.x,position.y,aF.y);vTop=aF.z;vWN=normal;`
@@ -122,11 +123,11 @@ function groundMaterial(U, far) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.96, depthFunc: far ? THREE.LessEqualDepth : THREE.AlwaysDepth });
   m.userData.u = { uSat: { value: null }, uOrg: { value: new THREE.Vector3() } };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, m.userData.u, { uTime: U.uTime }); withAir(s, U);
-    s.fragmentShader = s.fragmentShader.replace('varying vec3 vWP;', `varying vec3 vWP;uniform sampler2D uSat;uniform vec3 uOrg;uniform float uTime;${NOISE}
+    Object.assign(s.uniforms, m.userData.u, { uTime: U.uTime, uPx: U.uPx }); withAir(s, U);
+    s.fragmentShader = s.fragmentShader.replace('varying vec3 vWP;', `varying vec3 vWP;uniform sampler2D uSat;uniform vec3 uOrg;uniform float uTime,uPx;${NOISE}
       vec2 wave(vec2 p,float t){vec2 g=vec2(0.);float a=1.;for(int i=0;i<4;i++){vec2 d=vec2(cos(float(i)*1.9+.6),sin(float(i)*1.9+.6));float k=dot(p,d)*(.09+.12*float(i)*float(i))+t*(.7+.35*float(i))+vn(p*.05*(1.+float(i)))*4.;g+=d*cos(k)*a;a*=.62;}return g;}`)
       .replace('#include <color_fragment>', /* glsl */`
-        vec3 c_=texture2D(uSat,(vWP.xz-uOrg.xy)/uOrg.z).rgb;float D_=length(vWP-cameraPosition);
+        vec2 q_=(vWP.xz-uOrg.xy)/uOrg.z;float b_=log2(uPx);vec3 c_=texture2D(uSat,q_,b_).rgb;/* give edges in the picture their bite back */c_=max(c_+(c_-texture2D(uSat,q_,b_+2.2).rgb)*.55,c_*.45);float D_=length(vWP-cameraPosition);
         float lum_=dot(c_,vec3(.33));float sea_=smoothstep(.004,.03,min(c_.b,c_.g)-c_.r*1.12)*(1.-smoothstep(.22,.4,lum_));
         /* grain that the picture is too coarse to hold, only close up */
         float nr_=1.-smoothstep(30.,260.,D_);c_*=1.+nr_*(vn(vWP.xz*2.3)*.22+vn(vWP.xz*9.)*.22-.22);
@@ -305,6 +306,8 @@ export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) 
     update,
     /** one block of buildings at a time, so no frame waits for many */
     step() { const j = queue.shift(); if (j && chunks.get(j[0].k) === j[0]) build(j[0], j[1]); },
+    /** whether the buildings around a point are known yet */
+    known(x, z) { return !!at(x, z)?.data; },
     /** the highest thing around a point, for flying over it */
     heightAt(x, z) { const c = at(x, z), t = marks.heightAt(x, z); if (!c?.grid) return t; const G = 36, i = clamp(Math.floor((x - c.x0) / CS * G), 0, G - 1), j = clamp(Math.floor((z - c.z0) / CS * G), 0, G - 1); return Math.max(t, c.grid[j * G + i]); },
     /** the roof exactly under a point, or the ground */

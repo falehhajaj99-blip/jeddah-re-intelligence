@@ -1,17 +1,20 @@
-export type Hour = 'day' | 'sunset' | 'dusk';
-export type Target = { id: string; lng: number; lat: number; label: string; sub?: string; color?: string; kind?: string };
+export type Hour = 'now' | 'day' | 'sunset' | 'night';
+/** `type` is the kind of property in an ad: a building is put on its plot when the map has none there */
+export type Target = { type?: string | null; id: string; lng: number; lat: number; label: string; sub?: string; color?: string; kind?: string };
 export type Hud = { kmh: number; alt: number; lng: number; lat: number; mode: 'free' | 'auto' | 'hold'; dist: number | null };
 export type Place = { ar: string; en: string; lng: number; lat: number; x: number; z: number; rank: number; size: number; top?: number; from?: number; shaped: boolean };
 export type Flight = {
   /** named buildings; the ones modelled on their real shape come first */
   readonly places: Place[]; visit(p: Place): void;
   go(t: string | Target): void; release(): void; next(): void; setOutline(ring: [number, number][] | null): void;
+  /** what stands on the plot of an ad: copied from its photo, an estimate, or nothing of ours */
+  homeOf(id: string): 'photo' | 'estimate' | null;
   input: { x: number; y: number; boost: boolean }; setTargets(l: Target[]): void; readonly aim: Target | null;
   setHour(h: Hour): void; setInset(x: number, y: number): void; pause(v: boolean): void; here(): [number, number]; landHere(): void;
   stats(): Record<string, unknown>; dispose(): void;
 };
 export function createFlight(o: {
-  host: HTMLElement; tags: HTMLElement; assets: { buildings: string; falcon: string; feathers: string; names?: string }; ar?: boolean; units?: { km: string; m: string };
+  host: HTMLElement; tags: HTMLElement; assets: { buildings: string; falcon: string; feathers: string; names?: string; plots: string }; ar?: boolean; units?: { km: string; m: string };
   start: { lng: number; lat: number; yaw?: number; hour?: Hour };
   on: { aim?(t: Target | null): void; goal?(t: Target | null): void; arrive?(t: Target): void; hud?(h: Hud): void; ready?(): void; jump?(): void; error?(e: Error): void; lost?(): void };
 }): Promise<Flight>;

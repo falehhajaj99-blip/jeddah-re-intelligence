@@ -35,8 +35,12 @@ export function createRoads({ scene, U, hi, heightAt }) {
     return merge(l);
   })();
   const palmM = mat({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }, 'palm', '');
-  const poolG = new THREE.PlaneGeometry(26, 26).rotateX(-Math.PI / 2);
-  const poolM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uNight: U.uNight }, vertexShader: 'varying vec2 q;varying float d;void main(){q=uv*2.-1.;vec4 p=viewMatrix*modelMatrix*instanceMatrix*vec4(position,1.);d=-p.z;gl_Position=projectionMatrix*p;}', fragmentShader: 'varying vec2 q;varying float d;uniform float uNight;void main(){float r=dot(q,q);gl_FragColor=vec4(vec3(1.,.60,.26)*exp(-r*3.8)*smoothstep(1.,.6,r)*uNight*.20*exp(-d*.0006),1.);}' });
+  const poolG = new THREE.PlaneGeometry(36, 36).rotateX(-Math.PI / 2);
+  const poolM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uNight: U.uNight }, vertexShader: 'varying vec2 q;varying float d;void main(){q=uv*2.-1.;vec4 p=viewMatrix*modelMatrix*instanceMatrix*vec4(position,1.);d=-p.z;gl_Position=projectionMatrix*p;}', fragmentShader: 'varying vec2 q;varying float d;uniform float uNight;void main(){float r=dot(q,q);gl_FragColor=vec4(vec3(1.,.70,.40)*exp(-r*5.5)*(1.-r)*step(r,1.)*uNight*.15*exp(-d*.0006),1.);}' });
+
+  // the light each lamp throws, seen in the dusty air
+  const coneG = new THREE.CylinderGeometry(0.22, 4.6, 9.7, 14, 1, true).translate(2.3, 5.05, 0);
+  const coneM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uNight: U.uNight }, vertexShader: 'varying vec3 n,w;varying float h;void main(){h=position.y/9.9;vec4 p=modelMatrix*instanceMatrix*vec4(position,1.);w=p.xyz;n=normalize(mat3(instanceMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*p;}', fragmentShader: 'varying vec3 n,w;varying float h;uniform float uNight;void main(){vec3 v=normalize(cameraPosition-w);float e=abs(dot(normalize(n),v)),d=length(cameraPosition-w);gl_FragColor=vec4(vec3(1.,.66,.33)*e*e*(.10+.9*pow(clamp(h,0.,1.),3.))*uNight*.085*smoothstep(700.,250.,d),1.);}' });
 
   async function load(k, X, Y) {
     const t = { lines: [], set: [], items: null }; tiles.set(k, t);
@@ -61,7 +65,7 @@ export function createRoads({ scene, U, hi, heightAt }) {
   function plant(t) {
     const mk = (l, g, m, sc, shadow) => { const o = new THREE.InstancedMesh(g, m, l.length); l.forEach(([x, z, a], i) => { const s = sc ? sc(x, z) : 1; Q.setFromAxisAngle(UP, a); o.setMatrixAt(i, M.compose(P.set(x, 0, z), Q, Z.set(s, s, s))); }); o.castShadow = shadow; o.computeBoundingSphere(); scene.add(o); t.set.push(o); return o; };
     const free = (l) => l.filter(([x, z]) => heightAt(x, z) < 3 || hash(x, z) > 0.75); const { lamp, palm } = t.items; t.items = null;
-    if (lamp.length) { mk(lamp, lampG, lampM, null, false); const p = mk(lamp.map(([x, z, a]) => [x + Math.cos(a) * 2.3, z - Math.sin(a) * 2.3, 0]), poolG, poolM, null, false); p.position.y = 0.25; p.renderOrder = 2; }
+    if (lamp.length) { mk(lamp, lampG, lampM, null, false); const p = mk(lamp.map(([x, z, a]) => [x + Math.cos(a) * 2.3, z - Math.sin(a) * 2.3, 0]), poolG, poolM, null, false); p.position.y = 0.25; p.renderOrder = 2; const c = mk(lamp, coneG, coneM, null, false); c.renderOrder = 3; }
     const f = free(palm); if (f.length) mk(f, palmG, palmM, (x, z) => 0.8 + 0.5 * hash(x, z, 2), true);
   }
   const drop = (k, t) => { t.set.forEach((o) => { scene.remove(o); o.dispose(); }); tiles.delete(k); };
@@ -79,6 +83,6 @@ export function createRoads({ scene, U, hi, heightAt }) {
       }
       run.forEach((c, i) => { let u = (c.h * c.l.len + time * c.v) % c.l.len; if (c.dir < 0) u = c.l.len - u; const q = at(c.l, u, c.off * c.dir); Q.setFromAxisAngle(UP, Math.atan2(-q[2] * c.dir, -q[3] * c.dir)); cars.setMatrixAt(i, M.compose(P.set(q[0], 0.05, q[1]), Q, Z.set(1, 1, 1))); }); cars.count = run.length; cars.instanceMatrix.needsUpdate = true;
     },
-    dispose() { [...tiles].forEach(([k, t]) => drop(k, t)); cars.dispose(); [carG, lampG, palmG, poolG, carM, lampM, palmM, poolM].forEach((o) => o.dispose()); },
+    dispose() { [...tiles].forEach(([k, t]) => drop(k, t)); cars.dispose(); [carG, lampG, palmG, poolG, coneG, coneM, carM, lampM, palmM, poolM].forEach((o) => o.dispose()); },
   };
 }

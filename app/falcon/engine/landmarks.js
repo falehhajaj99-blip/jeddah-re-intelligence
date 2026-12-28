@@ -140,19 +140,25 @@ struct Skin{vec3 col;float rough;float metal;vec3 em;};
 /* the picture on the screens: slow dunes of light, our own, not anyone's advertisement */
 vec3 show(vec2 p){float t=uTime*.22;vec3 c=vec3(.004,.012,.03);
   for(int i=0;i<7;i++){float f=float(i),y=12.+f*11.+11.*sin(p.x*.055+t*(1.+f*.13)+f*.55)+5.*sin(p.x*.15-t*1.5+f*.9),d=p.y-y;c+=mix(vec3(1.,.50,.12),vec3(.04,.55,.62),f/6.)*(exp(-abs(d)*.55)*.42+exp(-max(d,0.)*.9)*exp(min(d,0.)*.085)*.40);}return c;}
-const vec3 PAL[17]=vec3[17](vec3(.66,.55,.40),vec3(.80,.79,.76),vec3(.47,.47,.46),vec3(.075,.08,.09),vec3(.62,.42,.33),vec3(.56,.20,.07),vec3(.34,.045,.04),vec3(.68,.57,.40),vec3(.45,.15,.05),vec3(.74,.68,.56),vec3(.25,.155,.10),vec3(.10,.40,.42),vec3(.075,.17,.29),vec3(.42,.56,.56),vec3(.36,.21,.11),vec3(.80,.52,.10),vec3(.55,.24,.12));
+const vec3 PAL[25]=vec3[25](vec3(.66,.55,.40),vec3(.80,.79,.76),vec3(.47,.47,.46),vec3(.075,.08,.09),vec3(.62,.42,.33),vec3(.56,.20,.07),vec3(.34,.045,.04),vec3(.68,.57,.40),vec3(.45,.15,.05),vec3(.74,.68,.56),vec3(.25,.155,.10),vec3(.10,.40,.42),vec3(.075,.17,.29),vec3(.42,.56,.56),vec3(.36,.21,.11),vec3(.80,.52,.10),vec3(.55,.24,.12),vec3(.62,.475,.32),vec3(.13,.135,.14),vec3(.62,.44,.28),vec3(.46,.235,.09),vec3(.022,.075,.057),vec3(.70,.50,.24),vec3(.345,.355,.37),vec3(.79,.75,.67));
 Skin skin(vec3 k,vec3 wp){
   float u=k.x,v=k.y,wu=fwidth(u),wv=fwidth(v);int t=int(k.z+.5);Skin o;o.rough=.8;o.metal=0.;o.em=vec3(0.);o.col=vec3(.6);
   if(t>=100){ /* walls of the malls: the hundreds say what it is, the rest which colour */
-    int g_=t/100;vec3 c=PAL[clamp(t-g_*100,0,16)];float up=step(.7,abs(vNW.y));
+    bool wash=t>=600;if(wash)t-=500;int g_=t/100;vec3 c=PAL[clamp(t-g_*100,0,24)];float up=step(.7,abs(vNW.y));
     float dust=.86+.16*vn(vec2(u*.22,v*.16))+.07*vn(vec2(u,v)*1.7);
     if(g_==1){float s=fp(v/1.5,.0,.978,wv/1.5)*fp(u/3.2,.0,.988,wu/3.2);o.col=c*dust*mix(mix(.72,1.,s),1.,up);o.rough=.58;
     }else if(g_==2){float s=fp(u/.42,.0,.5,wu/.42);o.col=c*dust*mix(.62,1.05,s);o.rough=.42;o.metal=.35;
+    }
+    if(wash){float w=100.-v;o.em=o.col*vec3(1.,.60,.27)*uNight*(.62*exp(-w*1.15)+.05);}
+    if(g_<3){
     }else if(g_==3){ /* storeys of round-headed openings between piers */
       float bw=5.2,fh=5.4,x=u/bw,y=v/fh,X=(fract(x)-.5)*bw,Y=fract(y)*fh,a=max(wu,wv)*.7+.02;float r=1.7,top=3.1;
       float d=Y<top?abs(X)-r:length(vec2(X,Y-top))-r;float op=1.-smoothstep(-a,a,d);float far=smoothstep(.25,.7,max(wu/bw,wv/fh));op=mix(op,.52,far);
       float jamb=smoothstep(-.55,-.1,d)*op*(1.-far);float cor=fp(y,.0,.07,wv/fh);vec2 id=floor(vec2(x,y));
       o.col=mix(c*dust*mix(1.,1.14,cor),mix(vec3(.05,.065,.08),c*.42,jamb),op);o.rough=mix(.75,.15,op*(1.-jamb));o.metal=.5*op*(1.-jamb);o.em=vec3(1.,.72,.42)*uNight*op*(.05+.10*step(.45,h21(id+3.)));
+    }else if(g_==5){float x=u/2.6,y=v/2.4,fx=wu/2.6,fy=wv/2.4;vec2 id=vec2(floor(x/3.),floor(y));float far=smoothstep(.3,1.,max(fx,fy)),r=h21(id+5.),m=1.-fp(x,.045,.955,fx)*fp(y,.03,.97,fy)*(1.-fp(y,.70,.725,fy)*step(.5,r));
+      float cur=step(.45,h21(id+11.))*(r<.7?fp(x/3.,.0,.16,fx/3.)+fp(x/3.,.84,1.,fx/3.):1.),fold=.8+.2*sin(u*24.)*(1.-far);vec3 in_=mix(vec3(.028,.034,.040)*(.7+.6*smoothstep(.0,1.,fract(y))),vec3(.40,.365,.31)*fold,clamp(cur,0.,1.)*.62);
+      o.col=mix(in_,vec3(.022),m);o.rough=mix(.05,.4,m);o.metal=.22*(1.-m);float lit=step(1.-.46*smoothstep(.1,1.,uNight),h21(id+17.));o.em=mix(vec3(1.,.70,.38),vec3(1.,.86,.68),h21(id+3.))*(1.-m)*vec3(1.,.86,.66)*(.004+lit*(.10+.17*cur*fold)*(.55+.45*r))*uNight;
     }else{ /* big panes in slim frames */
       float x=u/2.6,y=v/2.4,fx=wu/2.6,fy=wv/2.4;vec2 id=vec2(floor(x),floor(y));float far=smoothstep(.25,.9,max(fx,fy)),r=mix(h21(id+5.),.5,far),m=1.-fp(x,.025,.975,fx)*fp(y,.03,.97,fy);
       o.col=mix((c*.62+.012)*(.88+.24*r),vec3(.10,.11,.12),m);o.rough=.07+.05*r;o.metal=.85*(1.-m*.5);float lit=mix(step(.42,h21(vec2(floor(x/3.),id.y)+17.)),.58,far);
@@ -170,6 +176,8 @@ Skin skin(vec3 k,vec3 wp){
   }else if(t==21){ /* folded fins laid like a weave over glass */
     float x=u/3.1,y=v/4.05,fx=wu/3.1,fy=wv/4.05;float row=floor(y),X=x+mod(row,2.)*.5,far=smoothstep(.25,.8,max(fx,fy));float w=abs(fract(X)-.5)*2.,h=fract(y);float f=mix(smoothstep(-.12,.12,w-mix(.75,.25,h)),.5,far);
     o.col=mix(vec3(.06,.10,.13),vec3(.60,.53,.44)*(.75+.5*mix(step(.5,fract(X)),.5,far)),f);o.rough=mix(.1,.42,f);o.metal=mix(.85,.45,f);o.em=vec3(1.,.44,.12)*uNight*mix(.03,.15,f)+vec3(1.,.8,.55)*uNight*(1.-f)*step(.7,h21(vec2(floor(x/3.),row)))*.12*(1.-far);
+  }else if(t==23){o.col=vec3(.75,.68,.58);o.rough=.6;o.em=vec3(1.,.62,.27)*uNight*1.5; /* a line of warm light along a ledge */
+  }else if(t==24){float j=fp(u/.8,.0,.97,wu/.8)*fp(v/.8,.0,.97,wv/.8);o.col=vec3(.47,.44,.395)*(.85+.2*vn(vec2(u,v)*.7))*mix(.72,1.,j);o.rough=.85;
   }else if(t==22){float s=fp(u/8.56,.0,.985,wu/8.56)*fp(v/8.2,.0,.985,wv/8.2);o.col=vec3(.70,.71,.71)*mix(.84,1.,s)*(.92+.12*vn(vec2(u,v)*.1));o.rough=.46;o.metal=.08;o.em=vec3(.10,.28,1.)*uNight*.22;
   }else if(t==0||t==2||t==3||t==6||t==8){
     float fh=t==6?4.1:4.25,bw=t==6?3.2:1.5;float x=u/bw,y=v/fh,fx=wu/bw,fy=wv/fh;vec2 id=vec2(floor(x),floor(y));float far=smoothstep(.25,.9,max(fx,fy));
@@ -278,6 +286,7 @@ export function createLandmarks({ scene, U }) {
         if (l.o && l.mesh && d < 2400) { if (l.o.tops.length) l.mesh.add(roofs(l)); if (l.o.signs.length) l.mesh.add(signs(l)); l.o = null; }
       }
     },
+    mat,
     /** true where one of these stands, so the plain block from the building list is left out */
     covers(x, z) { return all.some((l) => l.clear && Math.hypot(l.x - x, l.z - z) < 420 && inside(x, z, l.clear)); },
     heightAt(x, z, pad = 9) { let h = 0; for (const l of all) if (l.top && Math.hypot(l.c[0] - x, l.c[1] - z) < l.r + pad) for (const s of l.solids) if (s.h > h && (inside(x, z, s.p) || (pad && close(x, z, s.p, pad)))) h = s.h; return h; },
