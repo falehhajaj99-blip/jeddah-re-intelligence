@@ -81,7 +81,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
   // on arrival: light the edge of the plot, and get what the plot check needs
   useEffect(() => {
     setPick(null); setLine(null); setNoLine(false); const f = fly.current; if (!f) return; let live = true;
-    if (!at) { f.setInset(0, 0); f.setOutline(null); return; }
+    if (!at) { f.setInset(0, window.innerWidth > 700 ? 0 : Math.round((stage.current?.clientHeight ?? 700) * 0.09)); f.setOutline(null); return; } // on a phone, keep the falcon above the buttons
     const big = window.innerWidth > 700, h = stage.current?.clientHeight ?? 700; f.setInset(big ? -190 : 0, big ? 0 : Math.round(h * 0.15));
     if (at.kind === 'deals') return;
     (async () => {
