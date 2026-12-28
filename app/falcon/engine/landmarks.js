@@ -142,11 +142,11 @@ struct Skin{vec3 col;float rough;float metal;vec3 em;vec2 b;float open;float l;}
 /* the picture on the screens: slow dunes of light, our own, not anyone's advertisement */
 vec3 show(vec2 p){float t=uTime*.22;vec3 c=vec3(.004,.012,.03);
   for(int i=0;i<7;i++){float f=float(i),y=12.+f*11.+11.*sin(p.x*.055+t*(1.+f*.13)+f*.55)+5.*sin(p.x*.15-t*1.5+f*.9),d=p.y-y;c+=mix(vec3(1.,.50,.12),vec3(.04,.55,.62),f/6.)*(exp(-abs(d)*.55)*.42+exp(-max(d,0.)*.9)*exp(min(d,0.)*.085)*.40);}return c;}
-const vec3 PAL[25]=vec3[25](vec3(.66,.55,.40),vec3(.80,.79,.76),vec3(.47,.47,.46),vec3(.075,.08,.09),vec3(.62,.42,.33),vec3(.56,.20,.07),vec3(.34,.045,.04),vec3(.68,.57,.40),vec3(.45,.15,.05),vec3(.74,.68,.56),vec3(.25,.155,.10),vec3(.10,.40,.42),vec3(.075,.17,.29),vec3(.42,.56,.56),vec3(.36,.21,.11),vec3(.80,.52,.10),vec3(.55,.24,.12),vec3(.62,.475,.32),vec3(.13,.135,.14),vec3(.62,.44,.28),vec3(.46,.235,.09),vec3(.022,.075,.057),vec3(.70,.50,.24),vec3(.345,.355,.37),vec3(.79,.75,.67));
+const vec3 PAL[30]=vec3[30](vec3(.66,.55,.40),vec3(.80,.79,.76),vec3(.47,.47,.46),vec3(.075,.08,.09),vec3(.62,.42,.33),vec3(.56,.20,.07),vec3(.34,.045,.04),vec3(.68,.57,.40),vec3(.45,.15,.05),vec3(.74,.68,.56),vec3(.25,.155,.10),vec3(.10,.40,.42),vec3(.075,.17,.29),vec3(.42,.56,.56),vec3(.36,.21,.11),vec3(.80,.52,.10),vec3(.55,.24,.12),vec3(.62,.475,.32),vec3(.13,.135,.14),vec3(.62,.44,.28),vec3(.46,.235,.09),vec3(.022,.075,.057),vec3(.70,.50,.24),vec3(.345,.355,.37),vec3(.79,.75,.67),vec3(.235,.185,.165),vec3(.70,.555,.385),vec3(.62,.50,.37),vec3(.37,.285,.195),vec3(.075,.12,.035));
 Skin skin(vec3 k,vec3 wp){
   float u=k.x,v=k.y,wu=fwidth(u),wv=fwidth(v);int t=int(k.z+.5);Skin o;o.b=vec2(0.);o.open=1.;o.l=1.;o.rough=.8;o.metal=0.;o.em=vec3(0.);o.col=vec3(.6);
   if(t>=100){ /* walls of the malls: the hundreds say what it is, the rest which colour */
-    bool wash=t>=600;if(wash)t-=500;int g_=t/100;vec3 c=PAL[clamp(t-g_*100,0,24)];float up=step(.7,abs(vNW.y));
+    bool wash=t>=600;if(wash)t-=500;int g_=t/100;vec3 c=PAL[clamp(t-g_*100,0,29)];float up=step(.7,abs(vNW.y));
     float dust=.86+.16*vn(vec2(u*.22,v*.16))+.07*vn(vec2(u,v)*1.7);
     if(g_==1){float s=fp(v/1.5,.0,.978,wv/1.5)*fp(u/3.2,.0,.988,wu/3.2);o.col=c*dust*mix(mix(.72,1.,s),1.,up);o.rough=.58;int k_=t-g_*100;o.l=k_==14||k_==20?4.:k_==17||k_==0||k_==7?1.:0.;o.b=vec2(groove(u,3.2,.05,wu),groove(v,1.5,.05,wv))*.6*(1.-up);
     }else if(g_==2){float s=fp(u/.42,.0,.5,wu/.42);o.col=c*dust*mix(.62,1.05,s);o.rough=.42;o.metal=.35;o.l=4.;o.b.x=cos(6.2832*u/.42)*.6*(1.-smoothstep(.10,.30,wu));o.open=mix(1.,.55,(1.-s)*(1.-smoothstep(.1,.3,wu)));
