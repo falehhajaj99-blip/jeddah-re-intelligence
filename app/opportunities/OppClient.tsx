@@ -1,4 +1,5 @@
 'use client';
+import { ASKING_DATE, askingRent } from '@/lib/askingRents';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import type { DistrictScore, FactsAt } from '@/lib/db';
@@ -38,6 +39,12 @@ export default function OppClient({ data, past, latest, ar, initial, cur: P, pre
 
   const bulk = (d: DistrictScore) => T(`${num(d.bulk_n)} صفقة بسعر واحد (${num(d.bulk_rate)} ر.س للمتر) لم تُحسب، لأنها بيع جماعي وليست طلباً على الحي كله`, `${num(d.bulk_n)} deals at one price (SAR ${num(d.bulk_rate)} per m²) are not counted: a bulk sale, not demand across the district`);
   const per = (a: string | null, b: string | null) => [a, b].map((x) => (x ? T(`ر${x[6]} ${x.slice(0, 4)}`, `Q${x[6]} ${x.slice(0, 4)}`) : '')).join(' – ');
+  const day = new Date(`${ASKING_DATE}T12:00:00Z`).toLocaleDateString(ar ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  // asking rents sit beside the official average and never change the points
+  const asked = (id: number) => {
+    const a = askingRent(id);
+    return a && <p className="note"><b>{T('المطلوب في الإعلانات:', 'Asked in ads:')}</b> {T(`الوسيط ${num(a.med)} ر.س سنوياً، ونصف الإعلانات بين ${num(a.q1)} و${num(a.q3)}. من ${num(a.n)} إعلان شقة غير مؤثثة في عقار، ${day}. أسعار مطلوبة وليست عقوداً، ولا تدخل في النقاط.`, `median SAR ${num(a.med)} a year, half of the ads between ${num(a.q1)} and ${num(a.q3)}. From ${num(a.n)} unfurnished apartment ads on Aqar, ${day}. Asking prices, not contracts, and not used in the points.`)}</p>;
+  };
   const why = (d: DistrictScore) => (d.name_ar === 'خارج حدود الاحياء' ? T('تصنيف في ملفات الوزارة، وليس حياً', 'A label in the Ministry files, not a district')
     : Math.min(d.priced_cur, d.priced_prev) < 50 ? T(`صفقاته ${num(d.priced_cur)} هذه السنة و${num(d.priced_prev)} قبلها، ونحتاج 50 في كل سنة`, `${num(d.priced_cur)} deals this year and ${num(d.priced_prev)} before; 50 needed in each`)
     : T('لا توجد صفقات متشابهة كافية بين السنتين', 'Not enough matching deals between the two years'));
@@ -45,7 +52,7 @@ export default function OppClient({ data, past, latest, ar, initial, cur: P, pre
     if (t === 'price') return T(`سعر المتر لنفس نوع العقار وفئة المساحة، ${P} مقابل ${PP}.`, `Price per m² for the same type and size band, ${P} against ${PP}.`);
     if (t === 'deals') return T(`${num(d.deals_adj)} صفقة في ${P}، مقسومة على 12 شهراً.`, `${num(d.deals_adj)} deals in ${P}, over 12 months.`);
     if (t === 'demand') return T(`${num(d.deals_adj)} صفقة مقابل ${num(d.deals_prev_adj)} في السنة السابقة.`, `${num(d.deals_adj)} deals against ${num(d.deals_prev_adj)} the year before.`);
-    if (t === 'rent') return figure(d, t) != null ? T(`متوسط عقود الشقق المسجلة ${num(d.rent_year)} ر.س سنوياً (${num(d.rent_m2)} للمتر)، من ${num(d.rent_n)} عقداً في مؤشر الهيئة العامة للعقار، ${per(d.rent_from, d.rent_to)}. المؤشر لا يفصل المباني القديمة عن الجديدة، وقد يكون إيجار الشقة المعروضة اليوم أعلى بكثير. وسيط بيع المتر ${num(d.apt_med)} ر.س. العائد قبل المصاريف والشواغر.`, `Average of registered apartment contracts SAR ${num(d.rent_year)} a year (${num(d.rent_m2)} per m²), from ${num(d.rent_n)} contracts in the Real Estate General Authority index, ${per(d.rent_from, d.rent_to)}. The index does not separate old buildings from new; a flat on offer today can cost much more. Median sale SAR ${num(d.apt_med)} per m². Yield before costs and vacancy.`)
+    if (t === 'rent') return figure(d, t) != null ? T(`متوسط عقود الشقق المسجلة ${num(d.rent_year)} ر.س سنوياً (${num(d.rent_m2)} للمتر)، من ${num(d.rent_n)} عقداً في مؤشر الهيئة العامة للعقار، ${per(d.rent_from, d.rent_to)}. المؤشر لا يفصل المباني القديمة عن الجديدة. وسيط بيع المتر ${num(d.apt_med)} ر.س. العائد قبل المصاريف والشواغر.`, `Average of registered apartment contracts SAR ${num(d.rent_year)} a year (${num(d.rent_m2)} per m²), from ${num(d.rent_n)} contracts in the Real Estate General Authority index, ${per(d.rent_from, d.rent_to)}. The index does not separate old buildings from new. Median sale SAR ${num(d.apt_med)} per m². Yield before costs and vacancy.`)
       : d.rent_year == null ? T('لا توجد صفقات إيجار شقق كافية. يأخذ نقطة واحدة، وهي الوسط.', 'Not enough apartment rent deals. It gets 1 point, the middle.')
       : T(`بيع الشقق ${num(d.apt_n ?? 0)} صفقة فقط، ونحتاج 50 لحساب العائد. يأخذ نقطة واحدة، وهي الوسط.`, `Only ${num(d.apt_n ?? 0)} apartment sales; 50 needed for a yield. It gets 1 point, the middle.`);
     return figure(d, t) != null ? T(`البحر ${km(d.sea_km)}، الطريق السريع ${km(d.road_km)}، المستشفى ${km(d.hospital_km)}، المول ${km(d.mall_km)}.`, `Sea ${km(d.sea_km)}, motorway ${km(d.road_km)}, hospital ${km(d.hospital_km)}, mall ${km(d.mall_km)}.`)
@@ -79,7 +86,7 @@ export default function OppClient({ data, past, latest, ar, initial, cur: P, pre
                 {on.map((t) => <span key={t} className={`oc p${figure(d, t) == null ? 'x' : pointsOf(d, t)}`}><small>{Q[t].l}</small><bdi dir={t === 'price' || t === 'demand' || t === 'rent' ? 'ltr' : undefined}>{val(d, t)}</bdi></span>)}
               </summary>
               <div className="ob">
-                {on.map((t) => <div key={t}><b>{Q[t].q}</b> <span className="note">{val(d, t)} = {pointsOf(d, t) === 2 ? T('نقطتان', '2 points') : pointsOf(d, t) === 1 ? T('نقطة واحدة', '1 point') : T('صفر', '0 points')}</span><p className="note">{explain(d, t)}</p></div>)}
+                {on.map((t) => <div key={t}><b>{Q[t].q}</b> <span className="note">{val(d, t)} = {pointsOf(d, t) === 2 ? T('نقطتان', '2 points') : pointsOf(d, t) === 1 ? T('نقطة واحدة', '1 point') : T('صفر', '0 points')}</span><p className="note">{explain(d, t)}</p>{t === 'rent' && asked(d.id)}</div>)}
                 {d.bulk_n > 0 && <p className="note">{bulk(d)}.</p>}
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <Link className="btn" href={`/transactions?district=${d.id}`}>{T('الصفقات', 'Deals')}</Link>
