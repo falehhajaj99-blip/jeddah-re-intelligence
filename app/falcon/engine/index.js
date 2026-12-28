@@ -81,7 +81,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     const v = Math.tan((W > H ? 50 : 60) * Math.PI / 360), wide = v * W / H * (W > 700 ? 0.62 : 0.86), R = h.D / 2 + clamp(Math.max((h.W * 0.5 + 2) / wide, (h.top * 0.62) / (v * 0.72)), 24, 95), mid = h.top * 0.46; let best = null;
     for (const a of [0.42, -0.42, 0.15, -0.15, 0.75, -0.75]) {
       const c = Math.cos(a), s = Math.sin(a), d = [h.f[0] * c - h.f[1] * s, h.f[1] * c + h.f[0] * s]; let y = Math.max(h.top * 0.62, 7);
-      for (let k = 0; k < 14; k++, y += 4) { let ok = true; for (let i = 1; i <= 12 && ok; i++) { const q = h.D / 2 + 3 + (R - h.D / 2 - 3) * i / 12, w = (q - h.D / 2) / (R - h.D / 2); if (city.roofAt(h.c[0] + d[0] * q, h.c[1] + d[1] * q) + 1.5 > mix(h.top * 0.25, y, w)) ok = false; } if (ok) break; }
+      for (let k = 0; k < 14; k++, y += 4) { let ok = true; for (let i = 1; i <= 12 && ok; i++) { const q = h.D / 2 + 3 + (R - h.D / 2 - 3) * i / 12, w = (q - h.D / 2) / (R - h.D / 2); if (roofAt(h.c[0] + d[0] * q, h.c[1] + d[1] * q) + 1.5 > mix(h.top * 0.25, y, w)) ok = false; } if (ok) break; }
       const cost = y + Math.abs(a) * 5; if (!best || cost < best.cost - 0.5) best = { cost, a, y, R, mid, h };
     }
     return best;
@@ -93,7 +93,8 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     if (mode === 'hold') {
       // over the plot: slow, wings beating, feet down
       holdT += dt; arrivedAt = mix(arrivedAt, perch(goal), ease(1.5, dt)); const e = ease(1.7, dt);
-      if (!face && time > faceT) { faceT = time + 0.4; const h = homes.at(goal.id); if (h) face = front(h); }
+      if (time > faceT) { faceT = time + (face ? 2 : 0.4); // looked at again, as more buildings may have come up in between
+        const h = homes.at(goal.id); if (h) face = front(h); }
       if (face) { const { h, a, y, R, mid } = face, s = a > 0 ? -1 : 1, u = R * 0.56, v = Math.min(h.W * 0.34, 8) * s, fx = h.f[0], fz = h.f[1], c = Math.cos(a), n = Math.sin(a), dx = fx * c - fz * n, dz = fz * c + fx * n; tmp.set(h.c[0] + dx * u - dz * v, mix(mid, y, 0.56) + R * 0.085, h.c[1] + dz * u + dx * v); tmp.y = Math.max(tmp.y, heightAt(tmp.x, tmp.z) + 4); tmp.x += Math.sin(time * 0.6) * 0.5; tmp.y += Math.sin(time * 1.1) * 0.4; if (heightAt(pos.x, pos.z) + 3 > pos.y) tmp.set(pos.x, heightAt(pos.x, pos.z) + 6, pos.z); }
       else tmp.set(goal.x + Math.sin(time * 0.6) * 0.7, arrivedAt + 12 + Math.sin(time * 1.1) * 0.5, goal.z + Math.cos(time * 0.5) * 0.7); vel.subVectors(tmp, pos).multiplyScalar(e / Math.max(dt, 1e-3)); pos.lerp(tmp, e); speed = mix(speed, vel.length(), 0.2);
       yaw += dt * 0.05; pitch = mix(pitch, 0.42, e); roll = mix(roll, Math.sin(time * 0.9) * 0.06, e); q.slerp(qa.setFromEuler(eul.set(pitch, yaw, roll)), ease(5, dt)); return;
@@ -149,6 +150,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     const used = []; let n = 0; const r = host.getBoundingClientRect();
     for (const t of tagged) {
       if (n >= pool.length) break; const on_ = t === aim; if (mode === 'hold' && on_) continue; if (!on_ && t.d > 1500) continue; const dd = Math.hypot(t.x - pos.x, t.z - pos.z); if (goal && on_ && dd < 150) continue; // about to land: the label would hide the falcon
+      if (mode === 'hold' && dd < 130) continue; // nothing in front of the building looked at
       tmp3.set(t.x, on_ ? clamp(dd * 0.10, 16, 60) : 34, t.z).project(camera); if (tmp3.z > 1 || Math.abs(tmp3.x) > 0.96 || tmp3.y > 0.72 || tmp3.y < -0.72) continue; const x = (tmp3.x * 0.5 + 0.5) * r.width, y = (0.5 - tmp3.y * 0.5) * r.height;
       if (!on_ && (used.some((u) => Math.abs(u[0] - x) < 118 && Math.abs(u[1] - y) < 46) || (Math.abs(x - r.width / 2) < 105 && Math.abs(y - r.height * 0.56) < 60))) continue; used.push([x, y]);
       const b = pool[n++], key = `${t.id}|${on_}`; if (b._k !== key) { b._k = key; b._t = t; b.className = `ftag${on_ ? ' on' : ''}`; b.style.setProperty('--c', t.color || '#D4AF61'); b.replaceChildren(Object.assign(document.createElement('b'), { textContent: t.label }), Object.assign(document.createElement('span'), { textContent: t.sub || '' }), Object.assign(document.createElement('i'), {})); }
