@@ -3,7 +3,7 @@ import { K, shape } from './shape.js';
 
 /* Jeddah's malls and named centres, each built on its real outline and dressed after published photographs. Nothing here is taken from Google.
    Outlines: OpenStreetMap (ODbL). Roofs: the satellite picture the map already shows.
-   Looked at, never copied: Stars Avenue (midad real estate, jamed, sixteen-nine.net), SOUL'S (two photographs of the restaurant on its corner; its place from jeddahnight.com),
+   Looked at, never copied: Stars Avenue (midad real estate, jamed, sixteen-nine.net), SOUL'S (a photograph the owner sent, and the satellite picture; its place from jeddahnight.com),
    Red Sea Mall (batley partners, en.wikipedia.org/wiki/Red_Sea_Mall), Mall of Arabia (lynx contracting, echo architecture, dormakaba), Al Andalus, Al Salaam,
    Jeddah Park (alucopanel middle east, premco), Aziz, U Walk (abp contractors, echo architecture), Serafi, Haifaa, Flamingo (alucopanel middle east), Roshan (alumatec),
    The Village (hamat), Boulevard KSA, Centrepoint, Jeddah Super Dome (210 m wide, 46 m high: en.wikipedia.org/wiki/Jeddah_Super_Dome), Sail Tower (264 m: OpenStreetMap; alumco).
@@ -82,19 +82,40 @@ function stars() {
 
 /* ---------- SOUL'S: only its corner shop front could be seen in photographs ---------- */
 function souls() {
-  const o = shape(), P = OUT.souls, H = 15; shell(o, P, H, (i) => (i === 3 || i === 0 ? null : K.PANEL(C.WHITE)));
-  // the road front and the south side: tall dark glass under a slanting dark fascia, folded white frames between the shops
-  for (const [p, q, n] of [[P[3], P[0], 4], [P[0], P[1], 5]]) {
-    const e = at0(p, q), w = e.L / n, h0 = 4.4; o.quad(e.at(0, 0, -1.6), e.at(e.L, 0, -1.6), e.at(e.L, H - 1, -1.6), e.at(0, H - 1, -1.6), K.PANE(C.DARK));
-    for (let i = 0; i < n; i++) {
-      const a = i * w, b = a + w, f = (s, h, d) => e.at(s, h, d);
-      o.quad(f(a, 10.4, 0.5), f(b, 12.4, 0.5), f(b, H, 0.5), f(a, H, 0.5), K.PANEL(C.WHITE)); o.quad(f(a, 9.1, 0.2), f(b, 11.1, 0.2), f(b, 12.4, 0.2), f(a, 10.4, 0.2), K.PANEL(C.DARK)); o.quad(f(b, 11.1, 0.5), f(a, 9.1, 0.5), f(a, 9.1, -1.6), f(b, 11.1, -1.6), K.PANEL(C.WHITE));
-      // the leaning white leg that sweeps down to the ground
-      o.quad(f(b - 3.4, 0, 0.6), f(b - 0.7, 0, 0.6), f(b, 12.4, 0.6), f(b - 1.4, 12.2, 0.6), K.PANEL(C.WHITE)); o.quad(f(b - 3.4, 0, -1.6), f(b - 3.4, 0, 0.6), f(b - 1.4, 12.2, 0.6), f(b - 1.4, 12.2, -1.6), K.PANEL(C.WHITE)); o.quad(f(b - 0.7, 0, 0.6), f(b - 0.7, 0, -1.6), f(b, 12.4, -1.6), f(b, 12.4, 0.6), K.PANEL(C.WHITE));
-      o.quad(f(a, h0, -1.4), f(b, h0, -1.4), f(b, h0 + 0.5, -1.4), f(a, h0 + 0.5, -1.4), K.PANEL(C.DARK));
-    }
+  // after the owner's photograph of the south-west corner; the satellite picture shows the same palm terrace (west) and leaning wall (south). North and east sides were not seen: kept plain
+  const o = shape(), P = OUT.souls, H = 20, T = 8.7, W = K.PANEL(C.WHITE), G = K.PANE(C.DARK), B = K.PANEL(C.DARK), S = at0(P[0], P[1]), E = S.L, X = 9.8, f = S.at;
+  // the leaning wall in section: how far out it stands at each height; it rolls over the roof and curls in at the foot
+  const cut = [[4.9, -3.2], [4.95, -1.6], [5.3, -0.5], [6, 0.1], [7, 0.2], [18, -3.6], [19.1, -4.2], [19.8, -5.1], [20, -6.4]], out = (h, c = cut) => { let i = 1; while (i < c.length - 1 && c[i][0] < h) i++; const [a, b] = [c[i - 1], c[i]]; return mix(a[1], b[1], clamp((h - a[0]) / (b[0] - a[0]), 0, 1)); };
+  const skin = (s0, s1, c) => o.sheet((x, t) => { const v = c[Math.round(t * (c.length - 1))]; return f(mix(s0, s1, x), v[0], v[1]); }, 1, c.length - 1, W, s1 - s0, c[0][0], c[c.length - 1][0]);
+  const part = (h0, h1) => [[h0, out(h0)], ...cut.filter(([h]) => h > h0 && h < h1), [h1, out(h1)]];
+  const slot = (s0, h0, h1) => { const a = out(h0), b = out(h1); o.quad(f(s0, h0, a - 1.3), f(E, h0, a - 1.3), f(E, h1, b - 1.3), f(s0, h1, b - 1.3), G); o.quad(f(s0, h0, a), f(E, h0, a), f(E, h0, a - 1.3), f(s0, h0, a - 1.3), W); };
+  skin(X, 23, cut); skin(23, E, part(14.6, 20)); slot(23, 13.3, 14.6); skin(23, 36, part(4.9, 13.3)); skin(36, E, part(10.6, 13.3)); slot(36, 9.3, 10.6);
+  const low = [[3.4, -1.6], [3.5, -0.4], [4.2, 0.2], [6, 0.35], [9.3, out(9.3)]]; skin(37, 45, low); skin(45, E, [[7.4, 0.3], [9.3, out(9.3)]]); skin(45, E, [[3.4, -1.6], [3.5, -0.4], [4.2, 0.2], [6.2, 0.35]]); o.quad(f(45, 6.2, -1), f(E, 6.2, -1), f(E, 7.4, -1), f(45, 7.4, -1), G);
+  // the wall's thick white edge, seen from the terrace, and the ground floor under it
+  o.sheet((t, x) => { const v = cut[Math.round(t * (cut.length - 1))]; return f(X, v[0] - (v[0] > 19 ? 1.6 * x : 0), v[1] - (v[0] > 19 ? 0.8 : 2) * x); }, cut.length - 1, 1, W, 16, 0, 2);
+  o.quad(f(0, 0, -3), f(E, 0, -3), f(E, 5.4, -3), f(0, 5.4, -3), G); box(o, P[0], P[1], 28, 35, 3, -1.2, 0, 5.2, W); box(o, P[0], P[1], E - 1.2, E, 3, -1, 0, 9, W);
+  for (const x of [20, 21.6, 25, 26.6, 28.2]) barrel(o, [f(x, 0, -4.4), f(x, 0, -9)].map(flat2), 0.65, H - 0.5, 1.5, W);
+  // the low front: white band rolled over the shop windows, its south end sweeping down to the ground
+  const w = at0(P[3], P[0]), g = w.at, L = w.L, roll = [[6, 0], [7.4, 0.1], [8.3, -0.3], [8.9, -1.2], [9, -2.2]];
+  o.sheet((x, t) => { const v = roll[Math.round(t * 4)]; return g(x * L, v[0], v[1]); }, 1, 4, W, L, 6, 9); o.quad(g(L, 6, -2.4), g(0, 6, -2.4), g(0, 6, 0), g(L, 6, 0), W);
+  o.quad(g(0, 0, -2.4), g(L, 0, -2.4), g(L, 6, -2.4), g(0, 6, -2.4), G); o.quad(g(L - 1.6, 0, 0.3), g(L, 0, 0.3), g(L, 6, 0), g(L - 4, 6, 0), W); o.quad(g(1.8, 6, 0), g(0, 6, 0), g(0, 0, 0), g(0.9, 0, 0), W); o.quad(g(0, 0, 0), g(0.9, 0, 0), g(1.8, 6, 0), g(0, 6, 0), W);
+  o.quad(g(L - 1.6, 0, -2.4), g(L - 1.6, 0, 0.3), g(L - 4, 6, 0), g(L - 4, 6, -2.4), W);
+  const side = [[4.9, 0.1], [7.2, 0], [8.4, -0.5], [8.9, -1.4], [9, -2.6]]; skin(0, X + 0.4, side); o.quad(f(0, 0, 0.1), f(3, 0, 0.1), f(3, 4.9, 0.1), f(0, 4.9, 0.1), W);
+  // terrace, lounge glass, the upper balcony with its angled white front, the roof edge
+  o.top([flat2(f(0.3, 0, -1)), flat2(f(X + 3, 0, -1)), flat2(g(0.3, 0, -X - 3)), flat2(g(0.3, 0, -0.3))], T);
+  const u0 = 0, u1 = L - 3.4, wall = (h0, h1, d0, d1, k) => o.quad(g(u0, h0, d0), g(u1, h0, d0), g(u1, h1, d1), g(u0, h1, d1), k);
+  wall(T, 13.4, -X - 2.6, -X - 2.6, G); wall(13.4, 16.4, -X + 0.6, -X + 1.3, W); o.quad(g(u1, 13.4, -X - 2.6), g(u0, 13.4, -X - 2.6), g(u0, 13.4, -X + 0.6), g(u1, 13.4, -X + 0.6), W); o.quad(g(u0, 16.4, -X + 1.3), g(u1, 16.4, -X + 1.3), g(u1, 16.4, -X - 2.6), g(u0, 16.4, -X - 2.6), W);
+  wall(16.4, 18.4, -X - 2.6, -X - 2.6, G); wall(18.4, H, -X - 0.4, -X - 0.4, W); o.quad(g(u1, 18.4, -X - 2.6), g(u0, 18.4, -X - 2.6), g(u0, 18.4, -X - 0.4), g(u1, 18.4, -X - 0.4), W);
+  for (const y of [8, 17, 26, 35]) o.bar(g(y, T, -X - 0.6), g(y, 13.4, -X - 0.6), 0.45, W);
+  // the two sides nobody has photographed, and the roof
+  o.quad([P[1][0], 0, P[1][1] + 3], [P[2][0], 0, P[2][1]], [P[2][0], H, P[2][1]], [P[1][0], H, P[1][1] + 5], W); const n = at0(P[2], P[3]).at; o.quad(n(0, 0), n(E - X, 0), n(E - X, H), n(0, H), W); o.quad(n(E - X, 0), n(E - 0.6, 0), n(E - 0.6, 9), n(E - X, 9), W);
+  o.top([f(X, 0, -5.6), f(E, 0, -5.6), n(0, 0), n(E - X, 0)].map(flat2), H - 0.4);
+  for (let i = 0; i < 8; i++) { // palms along the terrace
+    const [x, , y] = g(4 + i * 5.7, 0, -2.6 - (i % 2) * 2.4), h = T + 5.4 + (i * 37 % 5) * 0.5; o.bar([x, T, y], [x + 0.3, h, y], 0.2, K.PANEL(C.BROWN));
+    for (let k = 0; k < 11; k++) { const a = k * 0.571 + i, c = Math.cos(a), z = Math.sin(a), q = (r, v, m) => [x + 0.3 + c * r - z * m, h + v, y + z * r + c * m], up = k % 2 ? 0.9 : 0.2; o.quad(q(0, 0, -0.15), q(1.6, up, -0.5), q(1.6, up, 0.5), q(0, 0, 0.15), K.GARDEN); o.quad(q(1.6, up, -0.5), q(3.1, up - 1.5, -0.1), q(3.1, up - 1.5, 0.1), q(1.6, up, 0.5), K.GARDEN); }
   }
-  sign(o, P[3], P[0], 24, 13.4, 9, '', "SOUL'S", '#3a3632', 1); return { o, h: H };
+  const lean = (18 - 7) / 3.8; sign(o, P[0], P[1], 16.2, 14.2, 8.4, 'سولز', "SOUL'S", '#26282c', out(14.2) + 0.12); o.signs[0].lean = 1 / lean; sign(o, P[0], P[1], 16.2, 12.5, 7.6, ' ', 'COMMERCIAL CENTER', '#26282c', out(12.5) + 0.12); o.signs[1].lean = 1 / lean;
+  return { o, h: T, solids: [[[f(X, 0, 0), f(E, 0, 0), n(0, 0), n(E - X, 0)].map(flat2), H]] };
 }
 
 /* ---------- Red Sea Mall: sweeping front, dark glass below, ribbed metal above, white and blue vaults ---------- */
