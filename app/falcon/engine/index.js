@@ -82,11 +82,11 @@ export async function createFlight({ host, tags, assets, start, on, units = { km
   }
   const inset = { x: 0, y: 0 }, ins = { x: 0, y: 0 };
   function chase(dt) {
-    const land = W > H, D = (land ? 10.5 : 13) + speed * 0.055;
+    const land = W > H, D = (land ? 8.6 : 7.8) + speed * 0.055;
     if (mode === 'hold') { orbit += dt * 0.10; const r = land ? 17 : 21; tmp.set(pos.x + Math.sin(orbit) * r, pos.y + 7.5, pos.z + Math.cos(orbit) * r); tm2.set(pos.x, pos.y - 3.5, pos.z); camU.lerp(FU, ease(3, dt)); }
-    else { tmp.set(0, 0, 1).applyQuaternion(q); tmp.y = tmp.y * 0.75; tmp.normalize().multiplyScalar(D).add(pos); tmp.y += 3.1; tm2.copy(FWD).applyQuaternion(q).multiplyScalar(16).add(pos); tm2.y += 1.0; tmp3.set(0, 1, 0).applyAxisAngle(V(0, 0, 1).applyAxisAngle(FU, yaw), roll * 0.30); camU.lerp(tmp3, ease(4, dt)).normalize(); }
+    else { tmp.set(0, 0, 1).applyQuaternion(q); tmp.y = tmp.y * 0.75; tmp.normalize().multiplyScalar(D).add(pos); tmp.y += land ? 3.3 : 3.9; tm2.copy(FWD).applyQuaternion(q).multiplyScalar(16).add(pos); tm2.y += 1.0; tmp3.set(0, 1, 0).applyAxisAngle(V(0, 0, 1).applyAxisAngle(FU, yaw), roll * 0.30); camU.lerp(tmp3, ease(4, dt)).normalize(); }
     const e = snap ? 1 : ease(mode === 'hold' ? 1.6 : 7.5, dt); camP.lerp(tmp, e); camL.lerp(tm2, snap ? 1 : ease(mode === 'hold' ? 3 : 9, dt)); snap = false; camP.y = Math.max(camP.y, city.heightAt(camP.x, camP.z) + 2.5, 3);
-    camera.position.copy(camP); camera.up.copy(camU); camera.lookAt(camL); const f = (land ? 50 : 62) + clamp((speed - 36) * 0.22, -3, 13); if (Math.abs(camera.fov - f) > 0.02) camera.fov = mix(camera.fov, f, ease(3, dt));
+    camera.position.copy(camP); camera.up.copy(camU); camera.lookAt(camL); const f = (land ? 50 : 60) + clamp((speed - 36) * 0.22, -3, 13); if (Math.abs(camera.fov - f) > 0.02) camera.fov = mix(camera.fov, f, ease(3, dt));
     ins.x = mix(ins.x, inset.x, ease(4, dt)); ins.y = mix(ins.y, inset.y, ease(4, dt)); if (Math.abs(ins.x) + Math.abs(ins.y) > 1) camera.setViewOffset(W, H, ins.x, ins.y, W, H); else camera.clearViewOffset(); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   }
   const FU = V(0, 1, 0), tmp3 = V();
@@ -134,7 +134,7 @@ export async function createFlight({ host, tags, assets, start, on, units = { km
     // the shadow map follows the falcon in whole steps, so shadow edges stay still
     if (light.visible) { const s = SR * 2 / SM * 8, f = tmp.copy(FWD).applyQuaternion(q); const cx = Math.round((pos.x + f.x * SR * 0.55) / s) * s, cz = Math.round((pos.z + f.z * SR * 0.55) / s) * s; light.target.position.set(cx, 0, cz); light.position.copy(sky.dir).multiplyScalar(1300).add(light.target.position); }
     beamM.uniforms.k.value = 0.55 / sky.hour.exposure;
-    renderer.info.reset(); post.render(scene, camera, { exposure: sky.hour.exposure, sunDir: sky.dir, sunUp: sky.hour.el > 0, birdDist: (mode === 'hold' ? 30 : 18) + speed * 0.055, dt, time }); label();
+    renderer.info.reset(); post.render(scene, camera, { exposure: sky.hour.exposure, sunDir: sky.dir, sunUp: sky.hour.el > 0, birdDist: (mode === 'hold' ? 30 : 15) + speed * 0.055, dt, time }); label();
     // hold the frame rate by drawing fewer dots, never by dropping things from the city
     if (raw < 0.5) { ms.push(raw * 1000); sum += raw; if (ms.length > 90) sum -= ms.shift() / 1000; } frames++;
     if (frames % 45 === 0 && ms.length >= 45) { const m = [...ms].sort((a, b) => a - b)[ms.length >> 1]; slow = m; if (before && m > before * 0.93) { ratio = Math.min(top, ratio / 0.86); held = time + 30; before = 0; ms.length = 0; fit(); } // fewer dots did not help (a phone saving power, say): keep the sharp picture
