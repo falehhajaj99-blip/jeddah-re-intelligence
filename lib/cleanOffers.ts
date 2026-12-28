@@ -12,6 +12,10 @@ export const MAX_LAND_PPM = 100_000;
 /** repeats: how many copies this card stands for. alt: the same property on another platform, [platform, link]. */
 type Extra = { repeats?: number; alt?: [string, string | null] };
 
+/** Two pinned plots of one size and price further apart than this are different plots. */
+export const PLOT_M = 500;
+const metres = (a: CleanRow, b: CleanRow) => Math.hypot((a.lat! - b.lat!) * 110_800, (a.lng! - b.lng!) * 103_300);
+
 const adNo = (o: CleanRow) => Number(o.source_url?.match(/(\d{5,12})(?:\.html)?$/)?.[1] ?? 0);
 const pinned = (o: CleanRow) => (o.loc_kind === 'pin' || o.loc_kind === 'manual') && o.lat != null && o.lng != null;
 
@@ -57,6 +61,16 @@ export function cleanOffers<T extends CleanRow>(all: T[]): { shown: (T & Extra)[
     if (twin) { hidden.duplicate++; drop.add(o.id); reps.set(twin.id, (reps.get(twin.id) ?? 1) + 1); other(twin, o); continue; }
     if (key) seen.set(key, o);
     if (o.source === 'bayut' && pinned(o)) grid.set(facts, [...(grid.get(facts) ?? []), o]);
+  }
+  // one card per property (user rule): the same type, price and area in one district is one offer, however often and wherever it was posted.
+  // Plots are the exception: neighbours in one plan often share size and price, so two pinned plots over PLOT_M apart stay separate.
+  const wide = new Map<string, T[]>();
+  const once = imported.filter((o) => !drop.has(o.id) && o.status !== 'closed' && o.price_sar && o.area_m2 && o.district_id != null).sort((a, b) => Number(pinned(b)) - Number(pinned(a)));
+  for (const o of once) {
+    const key = `${o.ptype}|${Math.round(o.price_sar!)}|${Math.round(o.area_m2!)}|${o.district_id}`, kept = wide.get(key) ?? [];
+    const twin = kept.find((k) => o.ptype !== 'land' || !pinned(k) || !pinned(o) || metres(k, o) <= PLOT_M);
+    if (!twin) { wide.set(key, [...kept, o]); continue; }
+    hidden.duplicate++; drop.add(o.id); reps.set(twin.id, (reps.get(twin.id) ?? 1) + (reps.get(o.id) ?? 1)); other(twin, o);
   }
   for (const o of all) if (!drop.has(o.id)) out.push(reps.has(o.id) ? { ...o, repeats: reps.get(o.id), ...(alt.has(o.id) ? { alt: alt.get(o.id) } : {}) } : o);
   return { shown: out, hidden };

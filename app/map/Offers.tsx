@@ -214,7 +214,7 @@ export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onChe
         {o.ptype && <li>{T('نوع العقار', 'Property type')}: {(() => { const x = PTYPES.find((y) => y.k === o.ptype); return x ? (ar ? x.ar : x.en) : o.ptype; })()}</li>}
         <li className="muted">{locNote(o, ar)}</li>
         {z && <li>{T('النطاق', 'Zone')}: {z.code} · {ar ? z.ar : z.en}{o.street_w ? T(` · شارع ${o.street_w} م`, ` · ${o.street_w} m street`) : ''}</li>}
-        {o.repeats ? <li>{T(`نُشر ${o.repeats} مرات بالنوع والسعر والمساحة والموقع نفسها، ونعرضه مرة واحدة (قد تكون وحدات متطابقة في المبنى نفسه)`, `Posted ${o.repeats} times with the same type, price, area and spot; shown once (these may be identical units in one building)`)}</li> : null}
+        {o.repeats ? <li>{T(`نُشر ${o.repeats} مرات بالنوع والسعر والمساحة نفسها في الحي، ونعرضه مرة واحدة (قد تكون وحدات متطابقة في مشروع واحد)`, `Posted ${o.repeats} times with the same type, price and area in this district; shown once (these may be identical units in one project)`)}</li> : null}
         {o.contact && <li>{T('التواصل', 'Contact')}: {o.contact}</li>}
         {o.notes && <li className="onotes" dir="auto">{o.notes}</li>}
         <li className="muted">{T('أُضيف', 'Added')} <bdi dir="ltr">{o.created_at.slice(0, 10)}</bdi></li>

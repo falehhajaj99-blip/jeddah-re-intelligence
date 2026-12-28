@@ -275,8 +275,8 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
           )}
         <details className="fdet"><summary>{T('كيف حُسبت الأرقام وما الذي استُبعد؟', 'How are figures worked out, and what is left out?')}</summary>
         {off.hidden && (() => { const h = off.hidden, bad = h.sold + h.rent + h.other_city + h.bad_price + h.broker; return h.duplicate + bad > 0 ? (
-          <p className="note">{T(`استُبعد ${n0(h.duplicate)} إعلاناً مكرراً (النوع والسعر والمساحة والموقع نفسها)، و${n0(bad)} إعلاناً غير صالح: ${n0(h.sold)} مباع، ${n0(h.rent)} عنوانه للإيجار، ${n0(h.bad_price)} بسعر مستحيل، ${n0(h.broker)} طلب تسويق للوسطاء فقط، ${n0(h.other_city)} خارج جدة.`,
-            `Left out: ${n0(h.duplicate)} repeated ads (same type, price, area and spot) and ${n0(bad)} invalid ones: ${n0(h.sold)} sold, ${n0(h.rent)} titled for rent, ${n0(h.bad_price)} with an impossible price, ${n0(h.broker)} requests open to brokers only, ${n0(h.other_city)} outside Jeddah.`)}</p>
+          <p className="note">{T(`استُبعد ${n0(h.duplicate)} إعلاناً مكرراً (النوع والسعر والمساحة نفسها في الحي الواحد)، و${n0(bad)} إعلاناً غير صالح: ${n0(h.sold)} مباع، ${n0(h.rent)} عنوانه للإيجار، ${n0(h.bad_price)} بسعر مستحيل، ${n0(h.broker)} طلب تسويق للوسطاء فقط، ${n0(h.other_city)} خارج جدة.`,
+            `Left out: ${n0(h.duplicate)} repeated ads (same type, price and area in one district) and ${n0(bad)} invalid ones: ${n0(h.sold)} sold, ${n0(h.rent)} titled for rent, ${n0(h.bad_price)} with an impossible price, ${n0(h.broker)} requests open to brokers only, ${n0(h.other_city)} outside Jeddah.`)}</p>
         ) : null; })()}
         <p className="note">{T(
           `ر.س/م² = السعر المطلوب ÷ المساحة. "عن وسيط الحي" = (ر.س/م² للعرض ÷ وسيط سعر المتر لصفقات الحي المسجلة ${per}) − 1، لكل أنواع العقار.`,
