@@ -1,6 +1,10 @@
 import * as THREE from 'three';
-import { toWorld, clamp, mix, hash } from './geo.js';
+import { toWorld, tileSize, tileX, tileZ, tileOf, clamp, mix } from './geo.js';
 import { withAir } from './sky.js';
+import { K, shape, rect } from './shape.js';
+import { MALLS } from './malls.js';
+
+const IMG = (z, x, y) => `https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
 
 /* The towers everyone in Jeddah knows, each modelled on its own from published figures and photographs. Nothing here is taken from Google.
    Places and outlines: OpenStreetMap (ODbL), checked against the satellite picture the map already shows.
@@ -11,38 +15,6 @@ import { withAir } from './sky.js';
    - Jeddah Tower: being built; just over 500 m in December 2026. en.wikipedia.org/wiki/Jeddah_Tower
    - Jeddah Flagpole: 171 m. King Fahd's Fountain: 312 m.
    Read off photographs, so estimates: podium sizes, setbacks, widths at the top, the heights of single wings and colours. */
-
-const K = { GLASS: 0, STONE: 1, LED: 2, SLOT: 3, METAL: 4, SQUARES: 5, RIBS: 6, RAW: 7, LOBBY: 8, ROOF: 9, DARK: 10, PALE: 11, FORM: 12, GARDEN: 13, PEARL: 14 };
-
-/** collects faces; points are [east, up, north] in metres around the landmark, winding seen from outside is anticlockwise */
-function shape() {
-  const P = [], N = [], A = [], I = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-  const o = {
-    /** a curved sheet: f(s, t) for s, t from 0 to 1; its picture is laid out in metres, w wide and from height v0 to v1 */
-    sheet(f, nu, nv, kind, w, v0, v1, flip = false, u0 = 0) {
-      const k = P.length / 3, G = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const p = f(i / nu, j / nv); G.push(p); P.push(p[0], p[1], -p[2]); A.push(u0 + (i / nu) * w, mix(v0, v1, j / nv), kind); }
-      const at = (i, j) => G[clamp(j, 0, nv) * (nu + 1) + clamp(i, 0, nu)];
-      for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const x0 = at(i - 1, j), x1 = at(i + 1, j), y0 = at(i, j - 1), y1 = at(i, j + 1); a.set(x1[0] - x0[0], x1[1] - x0[1], x0[2] - x1[2]); b.set(y1[0] - y0[0], y1[1] - y0[1], y0[2] - y1[2]); c.crossVectors(a, b).normalize(); if (flip) c.negate(); N.push(c.x, c.y, c.z); }
-      for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const q = k + j * (nu + 1) + i, t = [q, q + 1, q + nu + 2, q, q + nu + 2, q + nu + 1]; if (flip) t.reverse(); I.push(...t); }
-    },
-    /** four corners: bottom left, bottom right, top right, top left */
-    quad(p, q, r, s, kind, w = Math.hypot(q[0] - p[0], q[2] - p[2]), v0 = p[1], v1 = s[1], u0 = 0) { o.sheet((x, y) => [0, 1, 2].map((i) => mix(mix(p[i], q[i], x), mix(s[i], r[i], x), y)), 1, 1, kind, w, v0, v1, false, u0); },
-    /** walls and roof on an outline given anticlockwise */
-    block(poly, h0, h1, wall, roof = K.ROOF) {
-      poly.forEach((p, i) => { const q = poly[(i + 1) % poly.length]; o.quad([p[0], h0, p[1]], [q[0], h0, q[1]], [q[0], h1, q[1]], [p[0], h1, p[1]], wall); }); if (roof !== null) o.flat(poly, h1, roof);
-    },
-    flat(poly, h, kind) {
-      const k = P.length / 3; for (const p of poly) { P.push(p[0], h, -p[1]); N.push(0, 1, 0); A.push(p[0], p[1], kind); }
-      for (const t of THREE.ShapeUtils.triangulateShape(poly.map((p) => new THREE.Vector2(p[0], p[1])), [])) { const [x, y, z] = t.map((i) => poly[i]), up = (y[0] - x[0]) * (z[1] - x[1]) - (z[0] - x[0]) * (y[1] - x[1]) > 0; I.push(...(up ? t : [t[0], t[2], t[1]]).map((i) => i + k)); }
-    },
-    /** a round thing turned about an upright axis: rings of [radius, height] */
-    turn(e, n, rings, kind, m = 28, w = 0) { for (let j = 0; j < rings.length - 1; j++) { const [r0, h0] = rings[j], [r1, h1] = rings[j + 1]; o.sheet((s, t) => { const g = s * Math.PI * 2, r = mix(r0, r1, t); return [e + Math.cos(g) * r, mix(h0, h1, t), n + Math.sin(g) * r]; }, m, 1, kind, w || Math.max(r0, r1) * 6.283, h0, h1); } },
-    bar(p, q, r, kind) { a.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]).normalize(); b.set(a.y > 0.9 || a.y < -0.9 ? 1 : 0, a.y > 0.9 || a.y < -0.9 ? 0 : 1, 0).cross(a).normalize(); c.crossVectors(a, b); const B = b.toArray(), C = c.toArray(); o.sheet((s, t) => { const g = -s * Math.PI * 2; return [0, 1, 2].map((i) => mix(p[i], q[i], t) + (B[i] * Math.cos(g) + C[i] * Math.sin(g)) * r); }, 6, 1, kind, r * 6, 0, 1, true); },
-    geometry() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('aK', new THREE.Float32BufferAttribute(A, 3)); g.setIndex(I); g.computeBoundingSphere(); return g; },
-  };
-  return o;
-}
-const rect = (e0, n0, e1, n1) => [[e0, n0], [e1, n0], [e1, n1], [e0, n1]];
 
 /* ---------- King's Road Tower ---------- */
 function screenTower() {
@@ -150,12 +122,13 @@ function flagPicture() { // the green field with its words of faith and the swor
 }
 
 const LIST = [
-  { id: 'screen', name: 'برج الشاشة', en: "King's Road Tower", lng: 39.1249353, lat: 21.5591236, make: screenTower },
+  { id: 'screen', name: 'برج الشاشة', en: "King's Road Tower", from: 285, lng: 39.1249353, lat: 21.5591236, make: screenTower },
   { id: 'hq', name: 'برج هيدكوارترز', en: 'Headquarters Business Park', lng: 39.1104028, lat: 21.6020933, make: headquarters },
   { id: 'ncb', name: 'برج البنك الأهلي', en: 'National Commercial Bank', lng: 39.1818119, lat: 21.4882727, make: bank },
   { id: 'jt', name: 'برج جدة', en: 'Jeddah Tower', lng: 39.0824893, lat: 21.7337782, make: kilometre },
   { id: 'flag', name: 'سارية العلم', en: 'Jeddah Flagpole', lng: 39.1697076, lat: 21.5078667, make: flagpole },
   { id: 'fountain', name: 'نافورة الملك فهد', en: "King Fahd's Fountain", lng: 39.1450461, lat: 21.5156595, make: null },
+  ...MALLS,
 ];
 
 const SKIN = /* glsl */`
@@ -167,9 +140,38 @@ struct Skin{vec3 col;float rough;float metal;vec3 em;};
 /* the picture on the screens: slow dunes of light, our own, not anyone's advertisement */
 vec3 show(vec2 p){float t=uTime*.22;vec3 c=vec3(.004,.012,.03);
   for(int i=0;i<7;i++){float f=float(i),y=12.+f*11.+11.*sin(p.x*.055+t*(1.+f*.13)+f*.55)+5.*sin(p.x*.15-t*1.5+f*.9),d=p.y-y;c+=mix(vec3(1.,.50,.12),vec3(.04,.55,.62),f/6.)*(exp(-abs(d)*.55)*.42+exp(-max(d,0.)*.9)*exp(min(d,0.)*.085)*.40);}return c;}
+const vec3 PAL[17]=vec3[17](vec3(.66,.55,.40),vec3(.80,.79,.76),vec3(.47,.47,.46),vec3(.075,.08,.09),vec3(.62,.42,.33),vec3(.56,.20,.07),vec3(.34,.045,.04),vec3(.68,.57,.40),vec3(.45,.15,.05),vec3(.74,.68,.56),vec3(.25,.155,.10),vec3(.10,.40,.42),vec3(.075,.17,.29),vec3(.42,.56,.56),vec3(.36,.21,.11),vec3(.80,.52,.10),vec3(.55,.24,.12));
 Skin skin(vec3 k,vec3 wp){
   float u=k.x,v=k.y,wu=fwidth(u),wv=fwidth(v);int t=int(k.z+.5);Skin o;o.rough=.8;o.metal=0.;o.em=vec3(0.);o.col=vec3(.6);
-  if(t==0||t==2||t==3||t==6||t==8){
+  if(t>=100){ /* walls of the malls: the hundreds say what it is, the rest which colour */
+    int g_=t/100;vec3 c=PAL[clamp(t-g_*100,0,16)];float up=step(.7,abs(vNW.y));
+    float dust=.86+.16*vn(vec2(u*.22,v*.16))+.07*vn(vec2(u,v)*1.7);
+    if(g_==1){float s=fp(v/1.5,.0,.978,wv/1.5)*fp(u/3.2,.0,.988,wu/3.2);o.col=c*dust*mix(mix(.72,1.,s),1.,up);o.rough=.58;
+    }else if(g_==2){float s=fp(u/.42,.0,.5,wu/.42);o.col=c*dust*mix(.62,1.05,s);o.rough=.42;o.metal=.35;
+    }else if(g_==3){ /* storeys of round-headed openings between piers */
+      float bw=5.2,fh=5.4,x=u/bw,y=v/fh,X=(fract(x)-.5)*bw,Y=fract(y)*fh,a=max(wu,wv)*.7+.02;float r=1.7,top=3.1;
+      float d=Y<top?abs(X)-r:length(vec2(X,Y-top))-r;float op=1.-smoothstep(-a,a,d);float far=smoothstep(.25,.7,max(wu/bw,wv/fh));op=mix(op,.52,far);
+      float jamb=smoothstep(-.55,-.1,d)*op*(1.-far);float cor=fp(y,.0,.07,wv/fh);vec2 id=floor(vec2(x,y));
+      o.col=mix(c*dust*mix(1.,1.14,cor),mix(vec3(.05,.065,.08),c*.42,jamb),op);o.rough=mix(.75,.15,op*(1.-jamb));o.metal=.5*op*(1.-jamb);o.em=vec3(1.,.72,.42)*uNight*op*(.05+.10*step(.45,h21(id+3.)));
+    }else{ /* big panes in slim frames */
+      float x=u/2.6,y=v/2.4,fx=wu/2.6,fy=wv/2.4;vec2 id=vec2(floor(x),floor(y));float far=smoothstep(.25,.9,max(fx,fy)),r=mix(h21(id+5.),.5,far),m=1.-fp(x,.025,.975,fx)*fp(y,.03,.97,fy);
+      o.col=mix((c*.62+.012)*(.88+.24*r),vec3(.10,.11,.12),m);o.rough=.07+.05*r;o.metal=.85*(1.-m*.5);float lit=mix(step(.42,h21(vec2(floor(x/3.),id.y)+17.)),.58,far);
+      o.em=vec3(1.,.77,.50)*uNight*(1.-m)*(.025+.10*lit*(.6+.4*r))*step(.02,uNight);}
+  }else if(t==16){float f=.55+.45*fp(v/.5,.12,.88,wv/.5)*fp(u/.5,.12,.88,wu/.5);o.col=vec3(.015);o.rough=.35;o.em=show(vec2(u*1.3,v*4.5))*f*mix(.85,.6,uNight);
+  }else if(t==17){ /* white skins and strips of glass over the malls' streets */
+    float s=fp(u/6.4,.0,.56,wu/6.4);o.col=mix(vec3(.13,.24,.27),vec3(.80,.80,.77)*(.86+.18*vn(vec2(u,v)*.4)),s);o.rough=mix(.12,.6,s);o.metal=mix(.75,0.,s);o.em=mix(vec3(.45,.65,.85),vec3(1.,.9,.75),s)*uNight*.10;
+  }else if(t==18){ /* small tilted lozenges, each catching the light its own way */
+    vec2 q=vec2(u/2.6+v/5.4,u/2.6-v/5.4),i_=floor(q),f_=fract(q);float far=smoothstep(.2,.7,max(fwidth(q.x),fwidth(q.y))),r=mix(h21(i_),.5,far),e_=mix(min(min(f_.x,1.-f_.x),min(f_.y,1.-f_.y)),.5,far);
+    o.col=mix(vec3(.24,.33,.42),vec3(.72,.76,.78),r)*mix(.55,1.,smoothstep(.0,.06,e_));o.rough=.24+.2*r;o.metal=.72;o.em=vec3(.5,.7,1.)*uNight*.05*r;
+  }else if(t==19){ /* squares of white, two blues and dark */
+    vec2 q=vec2(u,v)/2.6,i_=floor(q);float far=smoothstep(.3,.9,max(wu,wv)/2.6),r=h21(i_+2.);vec3 c=r<.34?vec3(.74,.75,.74):r<.60?vec3(.07,.22,.44):r<.82?vec3(.22,.45,.58):vec3(.06,.08,.11);o.col=mix(c,vec3(.33,.40,.45),far)*(.6+.4*fp(q.x,.03,.97,wu/2.6)*fp(q.y,.03,.97,wv/2.6));o.rough=.35;o.metal=.25;o.em=vec3(.35,.6,1.)*uNight*.05;
+  }else if(t==20){ /* smooth panels with scattered paler squares */
+    vec2 q=vec2(u,v)/1.9,i_=floor(q);float far=smoothstep(.3,.9,max(wu,wv)/1.9),r=mix(step(.66,h21(i_+8.)),.33,far),j=fp(q.x,.02,.98,wu/1.9)*fp(q.y,.02,.98,wv/1.9);o.col=mix(vec3(.70,.62,.47),vec3(.84,.82,.76),r)*(.78+.22*j)*(.9+.14*vn(vec2(u,v)*.3));o.rough=.55;
+  }else if(t==21){ /* folded fins laid like a weave over glass */
+    float x=u/3.1,y=v/4.05,fx=wu/3.1,fy=wv/4.05;float row=floor(y),X=x+mod(row,2.)*.5,far=smoothstep(.25,.8,max(fx,fy));float w=abs(fract(X)-.5)*2.,h=fract(y);float f=mix(smoothstep(-.12,.12,w-mix(.75,.25,h)),.5,far);
+    o.col=mix(vec3(.06,.10,.13),vec3(.60,.53,.44)*(.75+.5*mix(step(.5,fract(X)),.5,far)),f);o.rough=mix(.1,.42,f);o.metal=mix(.85,.45,f);o.em=vec3(1.,.44,.12)*uNight*mix(.10,.34,f)+vec3(1.,.8,.55)*uNight*(1.-f)*step(.7,h21(vec2(floor(x/3.),row)))*.12*(1.-far);
+  }else if(t==22){float s=fp(u/8.56,.0,.985,wu/8.56)*fp(v/8.2,.0,.985,wv/8.2);o.col=vec3(.70,.71,.71)*mix(.84,1.,s)*(.92+.12*vn(vec2(u,v)*.1));o.rough=.46;o.metal=.08;o.em=vec3(.10,.28,1.)*uNight*.22;
+  }else if(t==0||t==2||t==3||t==6||t==8){
     float fh=t==6?4.1:4.25,bw=t==6?3.2:1.5;float x=u/bw,y=v/fh,fx=wu/bw,fy=wv/fh;vec2 id=vec2(floor(x),floor(y));float far=smoothstep(.25,.9,max(fx,fy));
     float r=h21(id+7.);vec2 rm=vec2(floor(x/5.),id.y);float p_=smoothstep(.1,1.,uNight)*.36,lit=mix(step(1.-p_,h21(rm+31.))*(.6+.4*r),p_*.8,far);
     float mull=1.-fp(x,.035,.965,fx),sp=fp(y,.0,.20,fy),line=1.-fp(y,.02,.98,fy);
@@ -199,7 +201,7 @@ Skin skin(vec3 k,vec3 wp){
   }else if(t==14){float b=fp((v-132.)/6.,.12,.62,wv/6.),x=1.-fp(u/1.7,.06,.94,wu/1.7);o.col=mix(vec3(.70,.70,.68),vec3(.10,.15,.20),b*(1.-x*.7));o.rough=mix(.35,.08,b);o.metal=.8*b;o.em=vec3(1.,.85,.6)*uNight*(.10+.30*b);
   }else if(t==12){float g=fp(u/2.2,.0,.5,wu/2.2)*fp(v/2.6,.0,.6,wv/2.6);o.col=mix(vec3(.36,.25,.06),vec3(.10,.085,.06),g*.8);o.rough=.6;
   }else if(t==13){float g=vn(wp.xz*.35);o.col=mix(vec3(.42,.37,.30),vec3(.07,.13,.045)*(.7+.7*vn(wp.xz*2.)),smoothstep(.42,.55,g));o.rough=.95;}
-  o.col*=mix(.62,1.,smoothstep(-.5,10.,t==9||t==13?99.:v));return o;}`;
+  o.col*=mix(.62,1.,smoothstep(-.5,t>15?4.:10.,t==9||t==13||abs(vNW.y)>.7?99.:v));return o;}`;
 
 export function createLandmarks({ scene, U }) {
   const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
@@ -211,7 +213,7 @@ export function createLandmarks({ scene, U }) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{int t=int(vK.z+.5);if(t==0||t==2||t==6){vec2 b_=t==6?vec2(3.2,4.1):vec2(1.5,4.25),i_=floor(vK.xy/b_);float k_=1.-smoothstep(.2,.7,max(fwidth(vK.x)/b_.x,fwidth(vK.y)/b_.y));normal=normalize(normal+(vec3(h21(i_),h21(i_+5.),h21(i_+9.))-.5)*.05*k_);}}');
   };
   mat.customProgramCacheKey = () => 'landmark';
-  const trash = [mat], all = LIST.map((l) => { const [x, z] = toWorld(l.lng, l.lat), m = l.make?.() ?? { solids: [], clear: null }, w = (p) => p.map(([e, n]) => [x + e, z - n]); return { ...l, x, z, o: m.o, solids: m.solids.map(([p, h]) => ({ p: w(p), h })), clear: m.clear && w(m.clear), mesh: null }; });
+  let closed = false; const trash = [mat], all = LIST.map((l) => { const [x, z] = toWorld(l.lng, l.lat), m = l.make?.() ?? { solids: [], clear: null }, w = (p) => p.map(([e, n]) => [x + e, z - n]); return { ...l, x, z, o: m.o, solids: m.solids.map(([p, h]) => ({ p: w(p), h })), clear: m.clear && w(m.clear), mesh: null }; });
   for (const l of all) { const ps = l.solids.flatMap((s) => s.p); if (!ps.length) { l.c = [l.x, l.z]; l.r = 4; l.top = 0; continue; } const X = ps.map((p) => p[0]), Z = ps.map((p) => p[1]); l.c = [(Math.min(...X) + Math.max(...X)) / 2, (Math.min(...Z) + Math.max(...Z)) / 2]; l.r = Math.hypot(Math.max(...X) - Math.min(...X), Math.max(...Z) - Math.min(...Z)) / 2; l.top = Math.max(...l.solids.map((s) => s.h)); }
 
   function flag(l) {
@@ -224,6 +226,26 @@ export function createLandmarks({ scene, U }) {
       s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'vec2 q_=vMapUv;if(!gl_FrontFacing)q_.x=1.-q_.x;diffuseColor*=texture2D(map,q_);'); // the words read rightly from both sides
     };
     m.customProgramCacheKey = () => 'flag'; const f = new THREE.Mesh(g, m); f.rotation.y = -0.95; f.castShadow = true; f.frustumCulled = false; trash.push(t, g, m); return f; // out to the south-east, as the usual north-westerly blows it
+  }
+  /** roofs with the satellite picture of the real one: its tiles are put on one canvas the first time the falcon comes near */
+  function roofs(l) {
+    const P = [], I = [], pts = l.o.tops.flatMap(([p]) => p), e0 = Math.min(...pts.map((p) => p[0])) - 4, e1 = Math.max(...pts.map((p) => p[0])) + 4, n0 = Math.min(...pts.map((p) => p[1])) - 4, n1 = Math.max(...pts.map((p) => p[1])) + 4;
+    for (const [poly, h] of l.o.tops) { const k = P.length / 3; for (const p of poly) P.push(p[0], h, -p[1]); for (const t of THREE.ShapeUtils.triangulateShape(poly.map((p) => new THREE.Vector2(p[0], p[1])), [])) { const [a, b, c] = t.map((i) => poly[i]), up = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]) > 0; I.push(...(up ? t : [t[0], t[2], t[1]]).map((i) => i + k)); } }
+    const U_ = [], N = []; for (let i = 0; i < P.length; i += 3) { U_.push((P[i] - e0) / (e1 - e0), (-P[i + 2] - n0) / (n1 - n0)); N.push(0, 1, 0); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U_, 2)); g.setIndex(I);
+    const m = new THREE.MeshStandardMaterial({ color: 0x8a8478, roughness: 0.92, side: THREE.DoubleSide }); m.onBeforeCompile = (s) => { withAir(s, U); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\ndiffuseColor.rgb=pow(texture2D(map,vMapUv).rgb,vec3(.80))*.92+.01;\n#endif'); }; m.customProgramCacheKey = () => 'roof'; trash.push(g, m);
+    const z = 18, s = tileSize(z), px = 256 / s, x0 = l.x + e0, z0 = l.z - n1, c = document.createElement('canvas'); c.width = Math.min(1536, Math.ceil((e1 - e0) * px)); c.height = Math.min(1536, Math.ceil((n1 - n0) * px)); const q = c.getContext('2d'), kx = c.width / (e1 - e0), kz = c.height / (n1 - n0), [i0, j0] = tileOf(x0, z0, z), [i1, j1] = tileOf(l.x + e1, l.z - n0, z), jobs = []; let ok = 0;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) jobs.push(fetch(IMG(z, i, j)).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status))))).then((b) => createImageBitmap(b)).then((b) => { q.drawImage(b, (tileX(i, z) - x0) * kx, (tileZ(j, z) - z0) * kz, s * kx + 1, s * kz + 1); b.close(); ok++; }).catch(() => {}));
+    Promise.all(jobs).then(() => { if (closed || ok < jobs.length) return; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; trash.push(t); m.map = t; m.color.set(0xffffff); m.needsUpdate = true; });
+    const f = new THREE.Mesh(g, m); f.receiveShadow = true; return f;
+  }
+  /** the names on the walls */
+  function signs(l) {
+    const S = l.o.signs, W = 704, R = 256, rows = [...new Set(S.map((s) => `${s.ar}|${s.en}|${s.color}`))], c = document.createElement('canvas'); c.width = W; c.height = R * rows.length; const q = c.getContext('2d'); q.textAlign = 'center'; q.textBaseline = 'middle';
+    rows.forEach((r, i) => { const [ar, en, color] = r.split('|'); q.fillStyle = color; if (ar) { q.direction = 'rtl'; q.font = '700 118px "Geeza Pro","Noto Sans Arabic","Segoe UI",Tahoma,sans-serif'; q.fillText(ar, W / 2, i * R + 76, W - 40); q.direction = 'ltr'; q.font = '600 92px "Helvetica Neue",Arial,sans-serif'; q.fillText(en, W / 2, i * R + 188, W - 40); } else { q.direction = 'ltr'; q.font = '700 190px "Helvetica Neue",Arial,sans-serif'; q.fillText(en, W / 2, i * R + R / 2, W - 40); } });
+    const P = [], N = [], V = [], I = []; for (const s of S) { const i = rows.indexOf(`${s.ar}|${s.en}|${s.color}`), k = P.length / 3, w = s.w / 2, h = w * R / W; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(s.c[0] + s.r[0] * w * x, s.c[1] + h * y, -(s.c[2] + s.r[1] * w * x)); N.push(s.r[1], 0, s.r[0]); V.push((x + 1) / 2, 1 - (i + (1 - y) / 2) / rows.length); } I.push(k, k + 1, k + 2, k, k + 2, k + 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(V, 2)); g.setIndex(I);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const m = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.4, roughness: 0.5 }); m.onBeforeCompile = (s) => { s.uniforms.uNight = U.uNight; withAir(s, U); s.fragmentShader = s.fragmentShader.replace('varying vec3 vWP;', 'varying vec3 vWP;uniform float uNight;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=mix(diffuseColor.rgb,vec3(1.,.9,.75),.5)*uNight*.7;'); }; m.customProgramCacheKey = () => 'sign'; trash.push(g, t, m); return new THREE.Mesh(g, m);
   }
   function water() {
     const P = [], N = [], I = []; for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3, i = P.length / 3; for (const [u, v] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { P.push(Math.cos(a) * u, v, Math.sin(a) * u); N.push(u, v, a); } I.push(i, i + 1, i + 2, i, i + 2, i + 3); }
@@ -250,17 +272,19 @@ export function createLandmarks({ scene, U }) {
     /** each is put together the first time the falcon comes within sight of it */
     update(x, z) {
       for (const l of all) {
-        const d = Math.hypot(l.x - x, l.z - z), far = l.id === 'jt' ? 15000 : 9000;
-        if (!l.mesh && d < far) { const g = new THREE.Group(); if (l.o) { const q = l.o.geometry(), m = new THREE.Mesh(q, mat); m.castShadow = m.receiveShadow = true; g.add(m); trash.push(q); l.o = null; } if (l.id === 'flag') g.add(flag(l)); if (l.id === 'fountain') g.add(water()); g.position.set(l.x, 0, l.z); g.userData.lm = l.id; scene.add(g); l.mesh = g; }
+        const d = Math.hypot(l.x - x, l.z - z), far = l.id === 'jt' ? 15000 : l.mall && l.top < 200 ? 4600 : 9000;
+        if (!l.mesh && d < far) { const g = new THREE.Group(); if (l.o) { const q = l.o.geometry(), m = new THREE.Mesh(q, mat); m.castShadow = m.receiveShadow = true; g.add(m); trash.push(q); } if (l.id === 'flag') g.add(flag(l)); if (l.id === 'fountain') g.add(water()); g.position.set(l.x, 0, l.z); g.userData.lm = l.id; scene.add(g); l.mesh = g; }
         if (l.mesh) l.mesh.visible = d < far * 1.1;
+        if (l.o && l.mesh && d < 2400) { if (l.o.tops.length) l.mesh.add(roofs(l)); if (l.o.signs.length) l.mesh.add(signs(l)); l.o = null; }
       }
     },
     /** true where one of these stands, so the plain block from the building list is left out */
-    covers(x, z) { return all.some((l) => l.clear && Math.hypot(l.x - x, l.z - z) < 400 && inside(x, z, l.clear)); },
+    covers(x, z) { return all.some((l) => l.clear && Math.hypot(l.x - x, l.z - z) < 420 && inside(x, z, l.clear)); },
     heightAt(x, z, pad = 9) { let h = 0; for (const l of all) if (l.top && Math.hypot(l.c[0] - x, l.c[1] - z) < l.r + pad) for (const s of l.solids) if (s.h > h && (inside(x, z, s.p) || (pad && close(x, z, s.p, pad)))) h = s.h; return h; },
     /** where a tall tower stands in the way: 1 to the right of the path, -1 to the left, 0 clear */
     around(x, z, y, dx, dz) { for (const l of all) { if (l.top < 100 || y > l.top + 12) continue; const ex = l.c[0] - x, ez = l.c[1] - z, d = Math.hypot(ex, ez), r = Math.min(l.r, 62) + 22; if (d > 520 || d < 1) continue; const f = ex * dx + ez * dz, s = ex * dz - ez * dx; if (f > 0 && Math.abs(s) < r) return (s > 0 ? -1 : 1) * clamp((520 - d) / 260, 0.2, 1); } return 0; },
-    list: all.map(({ id, name, en, lng, lat, top }) => ({ id, name, en, lng, lat, top })),
-    dispose() { for (const l of all) if (l.mesh) scene.remove(l.mesh); trash.forEach((t) => t.dispose()); },
+    list: all.map(({ id, name, en, lng, lat, top, from, r }) => ({ id, name, en, lng, lat, top, from, size: r })),
+    middle(id) { return all.find((l) => l.id === id).c; },
+    dispose() { closed = true; for (const l of all) if (l.mesh) scene.remove(l.mesh); trash.forEach((t) => t.dispose()); },
   };
 }

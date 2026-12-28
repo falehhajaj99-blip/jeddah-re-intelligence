@@ -17,6 +17,8 @@ const TYPES: Record<string, [string, string, string]> = { apartment: ['#FBF6EA',
 const typeOf = (o: Offer) => TYPES[o.ptype ?? ''] ?? ['#9AA59A', 'عقار', 'Property'];
 const money = (v: number | null, ar: boolean) => (!v ? '' : v >= 1e6 ? `${(v / 1e6).toFixed(v >= 1e7 ? 1 : 2).replace(/\.?0+$/, '')}${ar ? ' مليون' : 'M'}` : `${Math.round(v / 1e3)}${ar ? ' ألف' : 'K'}`);
 const inRing = (x: number, y: number, r: [number, number][]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > y !== r[j][1] > y && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
+/** letters only, so SOUL'S is found as souls, and أ as ا */
+const plain = (s: string) => s.toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[^a-z0-9\u0621-\u064a]/g, '');
 const HOURS: [Hour, string, string][] = [['sunset', 'الغروب', 'Sunset'], ['day', 'النهار', 'Day'], ['dusk', 'المساء', 'Dusk']];
 
 /** A falcon flown over Jeddah: it aims at an offer, a plot for sale or a district's deals, and opens the details on arrival. */
@@ -52,8 +54,8 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
     (async () => {
       const { createFlight } = await import('./engine/index.js'); if (dead || !host.current || !tags.current) return;
       f = await createFlight({
-        host: host.current, tags: tags.current, units: ar ? { km: 'كم', m: 'م' } : undefined,
-        assets: { buildings: '/geo/jeddah-buildings.bin', falcon: '/falcon/falcon.glb', feathers: '/falcon/feathers.png' },
+        host: host.current, tags: tags.current, ar, units: ar ? { km: 'كم', m: 'م' } : undefined,
+        assets: { buildings: '/geo/jeddah-buildings.bin', falcon: '/falcon/falcon.glb', feathers: '/falcon/feathers.png', names: '/geo/jeddah-names.json' },
         start: d ? { lng: d.lng - 0.008, lat: d.lat - 0.006, yaw: -0.9, hour: 'sunset' } : { lng: 39.1449, lat: 21.593, yaw: 0.9, hour: 'sunset' },
         on: {
           aim: (t) => setAim(t), goal: (t) => { setGoal(t); setAt(null); }, arrive: (t) => { setAim(t); setAt(t); setHint(false); }, hud: setHud,
@@ -113,7 +115,9 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
     return () => { el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', blur); };
   }, []);
 
-  const matches = useMemo(() => (find.trim() ? findDistricts(find, ds).slice(0, 7) : []), [find, ds]);
+  const matches = useMemo(() => (find.trim() ? findDistricts(find, ds).slice(0, 5) : []), [find, ds]);
+  // named buildings too: the ones with their real shape first
+  const spots = useMemo(() => { const k = plain(find); if (k.length < 2 || !made) return []; return (fly.current?.places ?? []).filter((p) => plain(p.en).includes(k) || plain(p.ar).includes(k)).sort((a, b) => b.rank - a.rank).slice(0, 5); }, [find, made]);
   const flyTo = (d: FlyDistrict) => {
     setFind(''); setMsg(''); const f = fly.current; if (!f) return; let t = targets.deals.find((x) => x.id === `d:${d.id}`);
     if (mode !== 'deals') { const near = (x: Target) => Math.hypot((x.lng - d.lng) * 0.93, x.lat - d.lat); const own = targets[mode].filter((x) => { const o = offers.get(x.id.slice(2)); return o && (o.map_district_id ?? o.district_id) === d.id; }); t = own.sort((a, b) => near(a) - near(b))[0]; }
@@ -137,8 +141,8 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
           {([['offers', 'عروض', 'Offers'], ['land', 'أراضي', 'Land'], ['deals', 'صفقات الأحياء', 'District deals']] as const).map(([k, a, e]) => <button key={k} aria-pressed={mode === k} onClick={() => change(k)}>{T(a, e)}</button>)}
         </span>
         <div className="msearch">
-          <input value={find} onChange={(e) => setFind(e.target.value)} placeholder={T('طِر إلى حي', 'Fly to a district')} aria-label={T('ابحث عن حي', 'Search a district')} />
-          {matches.length > 0 && <ul className="suggest">{matches.map((d) => <li key={d.id}><button onClick={() => flyTo(d)}><span>{name(d)}</span><span className="num">{n0(d.med)}</span></button></li>)}</ul>}
+          <input value={find} onChange={(e) => setFind(e.target.value)} placeholder={T('طِر إلى حي أو مبنى', 'Fly to a district or building')} aria-label={T('ابحث عن حي أو مبنى', 'Search a district or building')} />
+          {matches.length + spots.length > 0 && <ul className="suggest">{spots.map((p) => <li key={`${p.lng},${p.lat}`}><button onClick={() => { setFind(''); setAt(null); setHint(false); (document.activeElement as HTMLElement | null)?.blur(); fly.current?.visit(p); }}><span>{ar ? p.ar : p.en}</span><span className="fkind">{p.shaped ? T('بشكله المعروف', 'real shape') : T('مبنى', 'building')}</span></button></li>)}{matches.map((d) => <li key={d.id}><button onClick={() => flyTo(d)}><span>{name(d)}</span><span className="num">{n0(d.med)}</span></button></li>)}</ul>}
         </div>
         <button className="mbtn" onClick={() => setHour(HOURS[(HOURS.findIndex((h) => h[0] === hour) + 1) % 3][0])} title={T('وقت اليوم', 'Time of day')} aria-label={T(`وقت اليوم: ${HOURS.find((h) => h[0] === hour)![1]}`, `Time of day: ${hour}`)}>
           <svg viewBox="0 0 24 24" aria-hidden="true">{hour === 'dusk' ? <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /> : <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" /></>}</svg>
@@ -149,6 +153,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
         <div className="finfo">
           <p>{T('مباني جدة هنا على مساقطها الحقيقية، لكن ارتفاعاتها تقديرية إلا 611 مبنى مسجل الارتفاع. الواجهات والسيارات والنخيل والمآذن للشكل فقط، وخطوط القطع تقديرية وليست حدوداً رسمية.', 'Buildings stand on their real footprints, but heights are estimates except for 611 with a recorded height. Fronts, cars, palms and minarets are for looks only, and plot lines are estimates, not official boundaries.')}</p>
           <p>{T('ستة معالم مبنية على شكلها المعروف من صور ومقاسات منشورة: برج الشاشة، هيدكوارترز، برج البنك الأهلي، برج جدة كما وصل إليه البناء، سارية العلم، ونافورة الملك فهد. تفاصيلها الصغيرة تقديرية، وما يظهر على الشاشات رسم من عندنا وليس إعلاناً حقيقياً.', 'Six landmarks follow their known shape from published photos and figures: Screen Tower, Headquarters, the National Commercial Bank tower, Jeddah Tower as built so far, the flagpole and King Fahd Fountain. Small details are estimates, and the picture on the screens is our own, not a real advert.')}</p>
+          <p>{T('ثمانية عشر مركزاً ومبنى مبنية على مسقطها الحقيقي وبواجهات مأخوذة من صورها المنشورة: ستارز أفينيو، سولز، رد سي مول، مول العرب، الأندلس، السلام، جدة بارك، عزيز، يو ووك، الصيرفي، هيفاء، فلامنجو، روشان، ذا فيلج، بوليفارد، قبة سنتربوينت، سوبر دوم وبرج الشراع. الارتفاعات وأماكن البوابات واللوحات تقديرية إلا ارتفاع سوبر دوم وبرج الشراع، وسولز مبني من صور زاوية واحدة منه. بقية الأسماء من OpenStreetMap وواجهات مبانيها للشكل فقط.', 'Eighteen centres and buildings stand on their real outline, with fronts after published photos: Stars Avenue, SOUL\'S, Red Sea Mall, Mall of Arabia, Al Andalus, Al Salaam, Jeddah Park, Aziz, U Walk, Serafi, Haifaa, Flamingo, Roshan, The Village, Boulevard KSA, the Centrepoint dome, Super Dome and Sail Tower. Heights and the places of gates and signs are estimates, except the heights of Super Dome and Sail Tower. SOUL\'S follows photos of one corner only. Other names come from OpenStreetMap, and the fronts of those buildings are for looks only.')}</p>
           <p>{T('العروض: الإعلانات ذات الموقع المؤكد فقط. الصفقات: ملفات وزارة العدل تذكر الحي ولا تذكر موقع القطعة، فيقف الصقر عند وسط الحي.', 'Offers: only ads with a confirmed place. Deals: Ministry of Justice files name the district, not the plot, so the falcon stops at the middle of the district.')}</p>
           <p dir="ltr" className="fcred">Imagery © Esri, Vantor, Earthstar Geographics · Buildings © Microsoft, © OpenStreetMap contributors (ODbL) · Roads © OpenFreeMap, OpenMapTiles</p>
         </div>

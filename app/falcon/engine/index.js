@@ -10,7 +10,7 @@ import { createPost } from './post.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), FWD = V(0, 0, -1);
 
 /** The falcon flight over Jeddah. Everything is drawn live: nothing here is a recording. */
-export async function createFlight({ host, tags, assets, start, on, units = { km: 'km', m: 'm' } }) {
+export async function createFlight({ host, tags, assets, start, on, ar = false, units = { km: 'km', m: 'm' } }) {
   const phone = matchMedia('(pointer: coarse)').matches || innerWidth < 700, cores = navigator.hardwareConcurrency || 4, hi = !phone && cores > 4;
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false });
   renderer.info.autoReset = false; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; host.appendChild(renderer.domElement);
@@ -41,6 +41,15 @@ export async function createFlight({ host, tags, assets, start, on, units = { km
   }
   const pool = Array.from({ length: phone ? 5 : 8 }, () => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ftag'; b.hidden = true; b.addEventListener('click', (e) => { e.stopPropagation(); if (b._t) go(b._t.id); }); tags.appendChild(b); return b; });
 
+  // names of real places: the modelled ones, then every other building the open map gives a name. Plain words, two or three at a time, only near by
+  const places = marks.list.map((l) => { const [x, z] = marks.middle(l.id); return { ar: l.name, en: l.en, lng: l.lng, lat: l.lat, x, z, rank: 5, from: l.from, size: l.size, top: l.top || 12, shaped: true }; });
+  if (assets.names) fetch(assets.names).then((r) => r.json()).then((L) => { for (const [lng, lat, rank, a, e] of L) { const [x, z] = toWorld(lng, lat); if (!marks.covers(x, z)) places.push({ ar: a, en: e || a, lng, lat, x, z, rank, size: 25, shaped: false }); } }).catch(() => {});
+  const words = Array.from({ length: phone ? 2 : 3 }, () => { const b = document.createElement('span'); b.className = 'fname'; b.hidden = true; tags.appendChild(b); return b; }); let named = [];
+  function nameScan() {
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), c = []; if (mode !== 'hold') for (const p of places) { const dx = p.x - pos.x, dz = p.z - pos.z, d = Math.hypot(dx, dz); if (d > (p.shaped ? 900 + p.size : 340) || d < p.size * 0.6 + 20 || (dx * fx + dz * fz) / d < 0.72) continue; c.push([p.rank * 170 - d - (named.includes(p) ? -90 : 0), p]); }
+    named = c.sort((a, b) => b[0] - a[0]).slice(0, words.length + 2).map(([, p]) => { p.h = (p.shaped ? p.top : Math.max(9, city.roofAt(p.x, p.z))) + 5; return p; });
+  }
+
   /* ----- flying ----- */
   const pos = V(), vel = V(), q = new THREE.Quaternion(), camP = V(), camL = V(), camU = V(0, 1, 0), input = { x: 0, y: 0, boost: false }, tmp = V(), tm2 = V(), qa = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
   let yaw = 0, pitch = 0, roll = 0, speed = 34, mode = 'free', holdT = 0, arrivedAt = 0, orbit = 0, flapT = 0, snap = true, time = 0;
@@ -52,6 +61,10 @@ export async function createFlight({ host, tags, assets, start, on, units = { km
     const d = Math.hypot(t.x - pos.x, t.z - pos.z); goal = aim = t; last = null; setOutline(null); on.aim?.(t); on.goal?.(t); resumeFrom();
     if (d > 2300) { on.jump?.(); setTimeout(() => { if (goal !== t) return; const a = Math.atan2(pos.x - t.x, pos.z - t.z), r = 1300; place(t.x + Math.sin(a) * r, t.z + Math.cos(a) * r, 135, a); mode = 'auto'; }, 260); }
     mode = 'auto';
+  }
+  /** Come up on a building from its best side, high enough to see it whole, and leave the wings to the person */
+  function visit(p) {
+    if (mode === 'hold') release(); goal = null; aim = null; mode = 'free'; on.goal?.(null); on.jump?.(); setTimeout(() => { const a = Math.PI - (p.from ?? 215) * Math.PI / 180, r = 230 + p.size * 1.15 + ((p.top ?? 0) > 100 ? 560 : Math.max(0, (p.top ?? 0) - 60) * 0.8); marks.update(p.x, p.z); place(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r, clamp(46 + p.size * 0.16 + (p.top ?? 0) * 0.3, 50, 170), a); tScan = 0; }, 260);
   }
   function resumeFrom() { if (mode === 'hold') { speed = 20; pitch = 0.25; } holdT = 0; }
   function release() { if (mode === 'hold') { last = goal ?? aim; setOutline(null); } resumeFrom(); goal = null; mode = 'free'; on.goal?.(null); }
@@ -103,6 +116,7 @@ export async function createFlight({ host, tags, assets, start, on, units = { km
 
   /* ----- what the falcon could aim at ----- */
   function scan() {
+    nameScan();
     const f = tmp.copy(FWD).applyQuaternion(q); near = [];
     for (const t of all) { const dx = t.x - pos.x, dz = t.z - pos.z, d = Math.hypot(dx, dz); if (d < 2600) { t.d = d; t.a = d < 1 ? 0 : Math.acos(clamp((dx * f.x + dz * f.z) / d / Math.max(0.2, Math.hypot(f.x, f.z)), -1, 1)); near.push(t); } }
     near.sort((a, b) => a.d - b.d);
@@ -122,6 +136,11 @@ export async function createFlight({ host, tags, assets, start, on, units = { km
       b.lastChild.textContent = on_ ? (dd > 950 ? `${(dd / 1000).toFixed(1)} ${units.km}` : `${Math.round(dd / 10) * 10} ${units.m}`) : ''; b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; b.hidden = false;
     }
     for (let i = n; i < pool.length; i++) pool[i].hidden = true;
+    let w = 0; for (const p of named) {
+      if (w >= words.length) break; tmp3.set(p.x, p.h, p.z).project(camera); if (tmp3.z > 1 || Math.abs(tmp3.x) > 0.86 || tmp3.y > (p.shaped ? 1.6 : 0.7) || tmp3.y < -0.45) continue; const x = (tmp3.x * 0.5 + 0.5) * r.width, y = (0.5 - Math.min(tmp3.y, 0.62) * 0.5) * r.height;
+      if (used.some((u) => Math.abs(u[0] - x) < 150 && Math.abs(u[1] - y) < 44) || (Math.abs(x - r.width / 2) < 90 && Math.abs(y - r.height * 0.56) < 60)) continue; used.push([x, y]); const b = words[w++], t = ar ? p.ar : p.en; if (b.textContent !== t) b.textContent = t; b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; b.hidden = false;
+    }
+    for (; w < words.length; w++) words[w].hidden = true;
   }
 
   /* ----- the loop ----- */
@@ -149,12 +168,12 @@ export async function createFlight({ host, tags, assets, start, on, units = { km
   sky.set(start.hour || 'sunset'); fit(); const [sx, sz] = toWorld(start.lng, start.lat); place(sx, sz, 120, start.yaw ?? 0); prev = performance.now(); raf = requestAnimationFrame(frame);
   renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); stop = true; on.lost?.(); });
   return {
-    go, release, setOutline, input,
+    go, release, setOutline, input, places, visit,
     setTargets(l) { all = l.map((t) => { const [x, z] = toWorld(t.lng, t.lat); return { ...t, x, z }; }); if (mode === 'free') aim = null; tScan = 0; },
     get aim() { return aim; }, next() { const l = near.filter((t) => t !== aim && t !== last && t.d > 60); const t = l.sort((a, b) => a.d * (1 + a.a) - b.d * (1 + b.a))[0]; if (t) go(t.id); else if (all.length) go(all.reduce((a, b) => (Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) && a !== aim ? a : b)).id); },
     setHour(h) { sky.set(h); }, setInset(x, y) { inset.x = x; inset.y = y; }, pause(v) { paused = v; prev = performance.now(); },
     here() { return toLngLat(pos.x, pos.z); }, landHere() { const [lng, lat] = toLngLat(pos.x, pos.z); const t = { id: `spot:${lng.toFixed(6)},${lat.toFixed(6)}`, kind: 'spot', lng, lat, x: pos.x, z: pos.z, label: '', color: '#D4AF61' }; arrive(t); },
     stats: () => ({ ms: slow, ratio, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, W, H, ...city.state, pos: pos.toArray(), mode, speed, ...renderer.info.memory }), debug: { camera, scene, renderer, pos, bird, sky, post, place, SCALE, marks },
-    dispose() { stop = true; cancelAnimationFrame(raf); ro.disconnect(); city.dispose(); marks.dispose(); roads.dispose(); bird.dispose(); post.dispose(); sky.dispose(); setOutline(null); beamG.dispose(); beamM.dispose(); fenceM.dispose(); renderer.dispose(); renderer.domElement.remove(); pool.forEach((b) => b.remove()); },
+    dispose() { stop = true; cancelAnimationFrame(raf); ro.disconnect(); city.dispose(); marks.dispose(); roads.dispose(); bird.dispose(); post.dispose(); sky.dispose(); setOutline(null); beamG.dispose(); beamM.dispose(); fenceM.dispose(); renderer.dispose(); renderer.domElement.remove(); pool.forEach((b) => b.remove()); words.forEach((b) => b.remove()); },
   };
 }
