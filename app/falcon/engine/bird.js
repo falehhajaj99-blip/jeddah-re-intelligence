@@ -23,6 +23,7 @@ function featherShape(nx, nz) {
 // a white gyrfalcon: long arm, broad wing narrowing to a dark, blunt point
 const SH = V(0.040, 0.016, -0.080), LH = 0.112, LF = 0.136, LM = 0.082;
 const PRIM = [0.150, 0.157, 0.166, 0.178, 0.194, 0.212, 0.231, 0.248, 0.256, 0.238];
+const SPAN = 1.42; // wings longer and broader than the bird's own, as asked, so that they read from behind
 export const SCALE = 4.2; // drawn larger than life, so it reads against a city seen from the air
 
 export async function createBird({ U, glb, png }) {
@@ -74,7 +75,7 @@ export async function createBird({ U, glb, png }) {
   // no two feathers quite the same length, so the bars never line up like print
   [...L1, ...L2].forEach((f, i) => { const a = f.t[0] === 0 ? 0.015 : f.t[0] === 1 ? 0.03 : 0.11; f.j = 1 + (hash(i, 3.7) - 0.5) * 2 * a; });
   const W1 = set(long, L1.length, L1.map((f) => f.t)), W2 = set(short, L2.length, L2.map((f) => f.t));
-  const right = new THREE.Group(), left = new THREE.Group(); left.scale.x = -1; right.add(W1, W2); pose.add(right, left);
+  const right = new THREE.Group(), left = new THREE.Group(); right.scale.setScalar(SPAN); left.scale.set(-SPAN, SPAN, SPAN); for (const [g, k] of [[right, 1], [left, -1]]) g.position.set(SH.x * (1 - SPAN) * k, SH.y * (1 - SPAN), SH.z * (1 - SPAN)); /* grown from the shoulder */ right.add(W1, W2); pose.add(right, left);
   for (const w of [W1, W2]) { const m = new THREE.InstancedMesh(w.geometry, fm, w.count); m.instanceMatrix = w.instanceMatrix; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; left.add(m); }
   // the arm inside the wing: a rounded front edge from the shoulder to the hand, which the small feathers lie on
   const SEC = [-0.16, 0, 0.14, 0.28, 0.42, 0.55, 0.7, 0.85, 1, 1.12, 1.24, 1.36], RING = [[0, 0], [0.12, 0.62], [0.45, 1], [1, 0.62], [1.7, 0.1], [1, -0.30], [0.45, -0.58], [0.12, -0.42]], skinG = new THREE.BufferGeometry();

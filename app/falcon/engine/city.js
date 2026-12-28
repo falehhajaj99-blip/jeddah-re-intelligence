@@ -318,12 +318,22 @@ export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) 
     });
   }
 
+  /** Buildings the open data lacks are only estimated along the streets (flag 32): one is drawn where the picture of the ground shows a roof there, not on sand, planting or asphalt. */
+  async function roofed(d, x, y, x0, z0) {
+    if (!d || !d.box.some((b) => b.f & 32)) return d; const N = 512; let p = null;
+    try {
+      const cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d', { willReadFrequently: true });
+      await Promise.all([0, 1, 2, 3].map(async (i) => { const r = await fetch(IMG(CZ + 1, x * 2 + (i & 1), y * 2 + (i >> 1))); if (!r.ok) throw new Error(String(r.status)); const m = await createImageBitmap(await r.blob()); g.drawImage(m, (i & 1) * 256, (i >> 1) * 256, 256, 256); m.close(); })); p = g.getImageData(0, 0, N, N).data;
+    } catch { return { box: d.box.filter((b) => !(b.f & 32)), poly: d.poly }; }
+    const roof = (b) => { let ok = 0, n = 0; const c = Math.cos(b.a), s = Math.sin(b.a); for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const u = i / 5 * b.w, v = j / 5 * b.d, X = Math.floor((b.x + u * c - v * s - x0) / CS * N), Y = Math.floor((b.z + u * s + v * c - z0) / CS * N); if (X < 0 || Y < 0 || X >= N || Y >= N) continue; const o = (Y * N + X) * 4, R = p[o], G = p[o + 1], B = p[o + 2], hi = Math.max(R, G, B), lo = Math.min(R, G, B); n++; if (hi > 118 && (hi - lo) / hi < (hi > 190 ? 0.24 : 0.15)) ok++; } return n > 0 && ok / n >= 0.5; };
+    return { box: d.box.filter((b) => !(b.f & 32) || roof(b)), poly: d.poly };
+  }
   function open(x, y, k) {
     const x0 = tileX(x, CZ), z0 = tileZ(y, CZ), c = { x, y, k, x0, z0, group: new THREE.Group(), lv: -1, pic: null, next: null, kit: null, data: null };
     c.mat = cityMaterial(U, false); c.pmat = cityMaterial(U, true); c.gmat = groundMaterial(U, false);
     for (const m of [c.mat, c.pmat, c.gmat]) { m.userData.u.uSat.value = blank; m.userData.u.uOrg.value.set(x0, z0, CS); }
     const g = new THREE.Mesh(plane, c.gmat); g.scale.set(CS, 1, CS); g.receiveShadow = true; g.renderOrder = -4; c.ground = g; g.visible = false; c.group.add(g); c.group.position.set(x0, 0, z0); scene.add(c.group); chunks.set(k, c);
-    tile(x >> 2, y >> 2).then((t) => { const d = t.get(k); if (chunks.get(k) !== c) return; if (d) queue.push([c, d]); else c.data = { box: [], poly: [] }; }).catch((e) => onError?.(e));
+    tile(x >> 2, y >> 2).then((t) => roofed(t.get(k), x, y, x0, z0)).then((d) => { if (chunks.get(k) !== c) return; if (d) queue.push([c, d]); else c.data = { box: [], poly: [] }; }).catch((e) => onError?.(e));
     return c;
   }
   const queue = [];

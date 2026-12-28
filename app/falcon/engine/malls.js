@@ -6,11 +6,13 @@ import { K, shape } from './shape.js';
    Looked at, never copied: Stars Avenue (midad real estate, jamed, sixteen-nine.net), SOUL'S (a photograph the owner sent, and the satellite picture; its place from jeddahnight.com),
    Red Sea Mall (batley partners, en.wikipedia.org/wiki/Red_Sea_Mall), Mall of Arabia (lynx contracting, echo architecture, dormakaba), Al Andalus, Al Salaam,
    Jeddah Park (alucopanel middle east, premco), Aziz, U Walk (abp contractors, echo architecture), Serafi, Haifaa, Flamingo (alucopanel middle east), Roshan (alumatec),
-   The Village (hamat), Boulevard KSA, Centrepoint, Jeddah Super Dome (210 m wide, 46 m high: en.wikipedia.org/wiki/Jeddah_Super_Dome), Sail Tower (264 m: OpenStreetMap; alumco).
+   The Village (hamat), Boulevard KSA, Centrepoint, Jeddah Super Dome (210 m wide, 46 m high: en.wikipedia.org/wiki/Jeddah_Super_Dome), Sail Tower (264 m: OpenStreetMap; alumco),
+   Al Rahmah Mosque (commons.wikimedia.org/wiki/Category:Al-Rahmah_Mosque; 52 small domes: en.wikipedia.org/wiki/Al-Rahmah_Mosque), Al Jawharah stadium (arup), Jeddah Municipality
+   (commons.wikimedia.org/wiki/File:Jeddah_city_hall.jpg), Islamic Development Bank (commons.wikimedia.org/wiki/Category:Islamic_Development_Bank_headquarters; 107 m, 22 floors: structurae).
    Everything else is an estimate read off those pictures: heights, colours, and where along a wall a gate or a sign stands. */
 
 /** colours of the list in the shader */
-const C = { BEIGE: 0, WHITE: 1, GREY: 2, DARK: 3, ROSE: 4, ORANGE: 5, RED: 6, SAND: 7, RUST: 8, CREAM: 9, BROWN: 10, TEAL: 11, BLUE: 12, TEALPALE: 13, WOOD: 14, YELLOW: 15, TERRA: 16 };
+const C = { BEIGE: 0, WHITE: 1, GREY: 2, DARK: 3, ROSE: 4, ORANGE: 5, RED: 6, SAND: 7, RUST: 8, CREAM: 9, BROWN: 10, TEAL: 11, BLUE: 12, TEALPALE: 13, WOOD: 14, YELLOW: 15, TERRA: 16, SEA: 30 };
 
 /** outlines in metres around the middle of each place, east then north, anticlockwise */
 const OUT = {
@@ -29,6 +31,10 @@ const OUT = {
   village: [[194.0,168.9],[-255.7,5.1],[-224.2,-79.7],[-188.9,-146.2],[-184.8,-168.7],[-178.0,-174.0],[215.6,-25.7],[248.1,15.2],[255.7,34.9],[251.4,51.8],[246.7,63.4],[251.7,75.8],[243.7,100.4],[235.0,106.2],[231.0,105.6],[228.6,123.0],[211.9,167.1],[207.1,166.8],[204.5,174.0]],
   oppa: [[21.9,96.2],[-51.5,84.2],[-24.8,-96.2],[51.5,-82.9]],
   souls: [[-30.8,-23.2],[30.6,-25.6],[30.8,24.2],[-30.3,25.6]],
+  rahma: [[-1.1,20.7],[-15.3,14.2],[-20.6,0.4],[-17.7,-6.4],[-12.0,-16.5],[-3.9,-20.1],[3.6,-20.7],[12.5,-16.9],[19.1,-10.1],[20.6,-1.3],[16.8,9.6],[12.5,15.3]],
+  jawhara: [[138.8,-0.5],[136.2,25.2],[129.5,44.3],[120.5,63.2],[106.2,83.1],[87.9,99.0],[68.1,114.5],[36.9,128.5],[-0.2,134.5],[-32.5,132.6],[-60.2,125.0],[-83.7,110.8],[-107.3,89.6],[-122.5,69.7],[-133.2,46.2],[-138.8,16.7],[-136.4,-17.0],[-127.2,-44.3],[-114.5,-68.3],[-98.7,-89.9],[-80.3,-104.4],[-61.3,-114.7],[-35.0,-127.4],[-7.7,-132.1],[19.8,-134.5],[48.1,-126.7],[75.3,-116.0],[97.0,-99.1],[114.8,-78.1],[128.0,-54.0],[136.1,-27.8]],
+  jawharaIn: [[37.4,59.5],[10.0,69.8],[-11.1,71.2],[-29.1,68.4],[-45.7,60.9],[-59.6,50.5],[-69.9,37.4],[-76.0,17.9],[-75.1,-5.4],[-69.1,-26.3],[-54.4,-44.9],[-37.7,-56.1],[-15.9,-65.6],[4.8,-72.0],[22.6,-73.3],[41.5,-67.5],[56.1,-57.1],[69.2,-43.8],[76.1,-31.4],[80.3,-10.7],[79.7,14.0],[71.3,30.4],[59.4,44.8]],
+  amana: [[-0.3,62.8],[-63.6,7.8],[-4.7,-59.4],[-2.1,-57.0],[2.7,-62.8],[14.4,-51.5],[20.6,-54.5],[28.1,-55.2],[35.1,-53.1],[41.5,-48.6],[46.2,-42.9],[48.4,-37.2],[49.3,-30.8],[48.1,-24.0],[63.6,-9.0]],
   blvd: [[-13.0,-50.5],[7.8,-53.7],[13.0,52.4],[-5.9,53.7]],
 };
 
@@ -267,6 +273,74 @@ function sail() {
   return { o, h: 8, solids: [[q, 250], [r, 35]], out: base };
 }
 
+/* ---------- Al Rahmah, the mosque on the water: twelve white walls on piles under a pale green dome, one minaret, arcades roofed with little domes ---------- */
+function rahma() {
+  const o = shape(), P = OUT.rahma, W = K.PANEL(C.WHITE), F = 2.4, H = 11.4, piles = (pts) => pts.forEach(([e, n]) => o.bar([e, -1, n], [e, F - 0.7, n], 0.8, K.PANEL(C.GREY)));
+  const arch = (e, s, w, h0, h1, d, k) => { o.quad(e.at(s - w / 2, h0, d), e.at(s + w / 2, h0, d), e.at(s + w / 2, h1, d), e.at(s - w / 2, h1, d), k); o.sheet((x, t) => e.at(s + Math.cos(Math.PI * (1 - x)) * w / 2 * mix(1, 0.02, t), h1 + Math.sin(Math.PI * x) * w / 2 * mix(1, 0.02, t), d), 10, 1, k, w, h1, h1 + w / 2, true); };
+  // the prayer hall
+  const floor = offset([...P, P[0]], 1.1).slice(0, -1); o.block(floor, F - 0.8, F, W, W); o.flat(floor, F - 0.8, K.PANEL(C.GREY)); piles(offset([...P, P[0]], -2).slice(0, -1)); piles(ring(0, 0, 9, 8));
+  P.forEach((p, i) => { const q = P[(i + 1) % P.length], e = at0(p, q), L = e.L, m = L / 2; o.quad(e.at(0, F), e.at(L, F), e.at(L, H), e.at(0, H), W); o.bar(e.at(0, F, 0.1), e.at(0, H + 0.4, 0.1), 0.55, W);
+    if (i % 3 === 1) { arch(e, m - 3, 1.5, F + 1, H - 3.2, 0.12, K.PANE(C.DARK)); arch(e, m + 3, 1.5, F + 1, H - 3.2, 0.12, K.PANE(C.DARK)); const c = e.at(m, 0, 0); o.turn(c[0], c[2], [[0.2, F - 0.4], [1.7, F + 0.8], [1.7, H + 1.4], [0.02, H + 1.4]], W, 20); }
+    else { for (const s of i % 3 ? [m - L * 0.2, m + L * 0.2] : [m]) o.quad(e.at(s - 1.7, F + 0.9, 0.18), e.at(s + 1.7, F + 0.9, 0.18), e.at(s + 1.7, H - 1.9, 0.18), e.at(s - 1.7, H - 1.9, 0.18), K.RIB(C.CREAM)); if (i % 3 === 0) for (const s of [m - L * 0.36, m + L * 0.36]) arch(e, s, 1.3, F + 1, H - 3.2, 0.12, K.PANE(C.DARK)); }
+    o.quad(e.at(0, H - 1.5, 0.22), e.at(L, H - 1.5, 0.22), e.at(L, H - 0.6, 0.22), e.at(0, H - 0.6, 0.22), K.PANEL(C.CREAM)); for (let s = 0.5; s < L - 0.3; s += 0.95) o.quad(e.at(s - 0.3, H, 0.1), e.at(s + 0.3, H, 0.1), e.at(s + 0.05, H + 0.75, 0.1), e.at(s - 0.05, H + 0.75, 0.1), W); });
+  o.flat(P, H, W); o.turn(0, 0, [[11, H], [11, H + 0.9], [10.4, H + 0.9]], W, 48); const D = Array.from({ length: 13 }, (_, i) => { const a = i / 12 * Math.PI / 2; return [Math.cos(a) * 10.4 + 0.02, H + 0.9 + Math.sin(a) * 5.4]; }); o.turn(0, 0, D, K.PANEL(C.TEALPALE), 48);
+  for (let i = 0; i < 16; i++) { const a = i / 8 * Math.PI, c = [Math.cos(a), Math.sin(a)], f = (w, r, h) => [c[0] * r - c[1] * w, H + 0.9 + h, c[1] * r + c[0] * w]; o.quad(f(-1.5, 10.42, 0.9), f(1.5, 10.42, 0.9), f(1.4, 10.16, 1.75), f(-1.4, 10.16, 1.75), K.DARK); } o.turn(0, 0, [[0.14, H + 6], [0.14, H + 7], [0.32, H + 7.3], [0.1, H + 7.6], [0.02, H + 9]], K.METAL, 10);
+  // the minaret: square foot, eight-sided shaft, a flaring balcony, an open lantern
+  const me = -8.5, mn = 23.5, sq = (r) => rect2(me, mn, r); o.block(sq(2.1), F - 0.8, 15, W); o.block(sq(2.5), 15, 15.7, W); o.turn(me, mn, [[1.75, 15.7], [1.6, 28.5], [2.6, 31.2], [2.6, 32.4], [2.45, 32.4], [2.45, 31.5], [1.3, 31.5]], W, 8); o.turn(me, mn, [[0.8, 31.5], [0.8, 36.2]], K.PANEL(C.CREAM), 8);
+  for (let i = 0; i < 8; i++) { const a = (i + 0.5) / 4 * Math.PI; o.bar([me + Math.cos(a) * 1.35, 31.5, mn + Math.sin(a) * 1.35], [me + Math.cos(a) * 1.35, 36.2, mn + Math.sin(a) * 1.35], 0.2, W); } o.turn(me, mn, [[1.5, 36.2], [2, 36.9], [2, 37.5], [1.25, 37.5], [1.25, 39], [1, 40.2], [0.5, 41], [0.12, 41.3], [0.02, 43.6]], W, 16); for (const [e, n] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) o.quad([me + e * 2.12 - n * 0.5, 9, mn + n * 2.12 + e * 0.5], [me + e * 2.12 + n * 0.5, 9, mn + n * 2.12 - e * 0.5], [me + e * 2.12 + n * 0.5, 12.6, mn + n * 2.12 - e * 0.5], [me + e * 2.12 - n * 0.5, 12.6, mn + n * 2.12 + e * 0.5], K.DARK);
+  // the arcades round the outer court, as the satellite sees them
+  const deck = [[-41, -15], [-21, -23.2], [-17.8, -14], [-8.8, 21], [25, 5.8], [33.9, 2.6], [38, 12], [45.6, 35], [38.6, 45.5], [27, 41], [24, 33], [8, 37], [11.8, 46.6], [-13.4, 56.2], [-20.4, 37.3]]; o.block(deck, F - 0.9, F, W, K.FLOOR); o.flat(deck, F - 0.9, K.PANEL(C.GREY)); piles(deck.map(([e, n]) => [e * 0.96, n * 0.96 + 0.6]));
+  for (const [a, b, n] of [[[-13, 54], [10.5, 45], 6], [[-21.5, 35], [-38.5, -13], 13], [[-11, 19], [-21, -19], 10], [[-8, 23.5], [33, 5.5], 11], [[36, 12], [43, 33], 5], [[29.5, 39.5], [38, 42.8], 2], [[6, 38.5], [24.5, 31.5], 5]]) {
+    const e = at0(a, b), w = e.L / n; for (const d of [-1.7, 1.7]) { o.quad(e.at(0, F, d), e.at(e.L, F, d), e.at(e.L, 8, d), e.at(0, 8, d), K.ARCADE(C.WHITE), n * 5.2, 0, 5.38); } for (const s of [0, e.L]) o.quad(e.at(s, F, -1.7), e.at(s, F, 1.7), e.at(s, 8, 1.7), e.at(s, 8, -1.7), K.ARCADE(C.WHITE), 5.2, 0, 5.38);
+    const roof = [e.at(0, 0, 1.7), e.at(e.L, 0, 1.7), e.at(e.L, 0, -1.7), e.at(0, 0, -1.7)].map(flat2); o.flat(area(roof) > 0 ? roof : roof.reverse(), 8, W); for (let i = 0; i < n; i++) { const c = e.at((i + 0.5) * w, 0, 0); o.turn(c[0], c[2], [[1.5, 8], [1.42, 8.5], [1.1, 9.05], [0.6, 9.4], [0.02, 9.5]], W, 14); } }
+  for (const [e, n] of [[-6, 45], [2, 41], [8, 30], [15, 27], [22, 24], [30, 21], [35, 30]]) { const q = rect2(e, n, 3.2); q.forEach((p, i) => { const r = q[(i + 1) % 4]; o.quad([p[0], 6.2, p[1]], [r[0], 6.2, r[1]], [mix(e, r[0], 0.04), 8.6, mix(n, r[1], 0.04)], [mix(e, p[0], 0.04), 8.6, mix(n, p[1], 0.04)], K.PANEL(C.SAND)); }); o.bar([e, F, n], [e, 8.6, n], 0.12, K.METAL); } // canopies
+  return { o, h: 9, solids: [[P, 17], [sq(3), 43]], out: [[-41.5, -15], [-21, -24], [-4, -21.5], [12.5, -17.5], [20.6, -1.3], [38, 10], [46.5, 35], [38.6, 46.5], [12, 47.5], [-13.4, 57], [-21, 38]] };
+}
+const rect2 = (e, n, r) => [[e - r, n - r], [e + r, n - r], [e + r, n + r], [e - r, n + r]];
+
+/* ---------- Al Jawharah, the stadium of King Abdullah Sports City: 24 white sails round the opening, ribbed grey skin, lattice triangles below ---------- */
+function jawhara() {
+  const o = shape(), N = 24, S = Math.PI * 2 / N, ray = (poly) => (a) => { const x = Math.cos(a), y = Math.sin(a); let m = 0; poly.forEach((p, i) => { const q = poly[(i + 1) % poly.length], ex = q[0] - p[0], ey = q[1] - p[1], k = x * ey - y * ex; if (Math.abs(k) < 1e-9) return; const t = (p[0] * ey - p[1] * ex) / k, u = (p[0] * y - p[1] * x) / k; if (t > 0 && u >= -1e-6 && u <= 1.000001) m = Math.max(m, t); }); return m; }, R1 = ray(OUT.jawhara), R0 = ray(OUT.jawharaIn);
+  // the skin in section, from the foot over the shoulder to the edge of the opening: how far out, how high
+  const cut = [[0.88, 0], [0.93, 9], [0.97, 17], [0.995, 23], [1, 27], [0.985, 31], [0.95, 34.5], [0.88, 38], [0.76, 41], [0.6, 43.2], [0.3, 45], [0, 46]], M = cut.length - 1, at = (a, v, up = 0) => { const i = Math.min(M - 1, Math.floor(v)), f = v - i, t = mix(cut[i][0], cut[i + 1][0], f), r = mix(R0(a), R1(a), t); return [Math.cos(a) * r, mix(cut[i][1], cut[i + 1][1], f) + up, Math.sin(a) * r]; };
+  o.sheet((s, t) => at(s * Math.PI * 2, t * M), 96, M, K.RIB(C.GREY), 860, 0, 90, true);
+  for (let i = 0; i < N; i++) { const a = i * S, tip = 9; o.sheet((s, t) => { const k = 1 - t, b = a + (s - 0.5) * S * mix(0.02, 1, k), v = mix(M, tip, t); return at(b, v, 0.35 + Math.sin(Math.PI * s) * 2.2 * k * (0.4 + t)); }, 6, 8, K.SHELL, 20, 0, 34);
+    const node = a + S / 2; o.sheet((s, t) => { const b = node + (s - 0.5) * S * mix(0.94, 0.02, t), p = at(b, t * 3.6); return [p[0] * 1.006, p[1], p[2] * 1.006]; }, 4, 8, K.LATTICE, 30, 0, 26, true);
+    for (const d of [-0.5, 0.5]) { const path = (f0, v0, f1, v1, r, k) => { let q = null; for (let j = 0; j <= 6; j++) { const p = at(node + mix(f0, f1, j / 6) * S, mix(v0, v1, j / 6), 0.3); if (q) o.bar(q, p, r, k); q = p; } }; path(d, 0, 0, 3.6, 0.75, K.PANEL(C.GREY)); path(0, 3.6, d, tip, 0.45, K.PANEL(C.GREY)); } }
+  o.sheet((s, t) => { const p = at(s * Math.PI * 2, M); return [p[0], 46.4 - t * 3, p[2]]; }, 72, 1, K.PANEL(C.WHITE), 460, 0, 3);
+  // the bowl of seats and the pitch, turned as the satellite shows it
+  const g = -0.44, el = (a) => { const b = a - g, r = 1 / Math.hypot(Math.cos(b) / 67, Math.sin(b) / 46); return [Math.cos(a) * r, Math.sin(a) * r]; }; o.top(Array.from({ length: 48 }, (_, i) => el(i / 24 * Math.PI)), 0.6);
+  o.sheet((s, t) => { const a = s * Math.PI * 2, p = el(a), r = R0(a) + (R1(a) - R0(a)) * 0.62, step = t > 0.5 ? 3 : 0; return [mix(p[0], Math.cos(a) * r, t), 1 + t * 34 + step, mix(p[1], Math.sin(a) * r, t)]; }, 72, 8, K.PANEL(C.ROSE), 520, 1, 60); o.sheet((s, t) => { const a = s * Math.PI * 2, p = el(a), r = R0(a) + (R1(a) - R0(a)) * 0.62; return [mix(p[0], Math.cos(a) * r, 0.5 + t * 0.06), 18 + t * 5.4, mix(p[1], Math.sin(a) * r, 0.5 + t * 0.06)]; }, 72, 1, K.LOBBY, 520, 0, 5);
+  return { o, h: 46 };
+}
+
+/* ---------- Jeddah Municipality: four pale stone piers with sea-green glass hung between them, on a long low office block ---------- */
+function amana() {
+  const o = shape(), P = OUT.amana, B = K.PANEL(C.BEIGE), H = 84, Q = [[-27.4, -11.2], [9.8, 22.3], [-20, 48.4], [-57.2, 14.9]]; shell(o, P, 14, B);
+  P.forEach((p, i) => { if (i === 0) return; const e = at0(p, P[(i + 1) % P.length]); if (e.L > 5) for (const h of [3.2, 8.2]) o.quad(e.at(0.8, h, 0.15), e.at(e.L - 0.8, h, 0.15), e.at(e.L - 0.8, h + 2.1, 0.15), e.at(0.8, h + 2.1, 0.15), K.PANE(C.DARK)); });
+  Q.forEach((p, i) => { const q = Q[(i + 1) % 4], z = Q[(i + 3) % 4], e = at0(p, q), b = at0(z, p), w = i % 2 ? 10.5 : 13, d = i % 2 ? 13 : 10.5, L = e.L, wq = i % 2 ? 10.5 : 13; // one pier at each corner, glass hung between
+    const pier = [[0, 0], [w, 0], [w, -d], [0, -d]].map(([s, k]) => flat2(e.at(s, 0, k))); o.block(pier, 0, H - (i % 2 ? 2 : 0), B, K.ROOF); void b;
+    o.quad(e.at(w, 14, -2.2), e.at(L - wq, 14, -2.2), e.at(L - wq, H - 11, -2.2), e.at(w, H - 11, -2.2), K.PANE(C.SEA)); o.quad(e.at(w, H - 11, -0.8), e.at(L - wq, H - 11, -0.8), e.at(L - wq, H - 4, -0.8), e.at(w, H - 4, -0.8), B); o.quad(e.at(w, H - 11, -2.2), e.at(L - wq, H - 11, -2.2), e.at(L - wq, H - 11, -0.8), e.at(w, H - 11, -0.8), B);
+    const n = 6, k = (L - w - wq) / n; for (let j = 0; j < n; j++) o.quad(e.at(w + (j + 0.18) * k, H - 9.6, -0.65), e.at(w + (j + 0.82) * k, H - 9.6, -0.65), e.at(w + (j + 0.82) * k, H - 5.4, -0.65), e.at(w + (j + 0.18) * k, H - 5.4, -0.65), K.PANE(C.SEA));
+    for (const h of [30, 52, 74]) for (const s of [2.6, L - 2.6]) o.quad(e.at(s - 0.7, h - 4, 0.15), e.at(s + 0.7, h - 4, 0.15), e.at(s + 0.7, h, 0.15), e.at(s - 0.7, h, 0.15), K.DARK); });
+  o.flat(Q, H - 4.2, K.ROOF); barrel(o, [[-9.5, 5.7], [-2, -2.5], [5.5, -10.8], [13, -19]], 9.5, 13, 7, K.RIB(C.WHITE)); o.turn(21.5, -33, [[21, 13.2], [20, 15], [8, 19.5], [8, 20.5], [0.02, 21.2]], K.PANE(C.TEALPALE), 40);
+  return { o, h: 14, solids: [[Q, H]] };
+}
+
+/* ---------- Islamic Development Bank: a square stone tower with cut corners, hollowed on the side of the great road, behind a colonnade ---------- */
+function isdb() {
+  const o = shape(), a = 32.7, b = 4.1, H = 107, V = [[b, -a], [a, -b], [a, b], [b, a], [-b, a], [-a, b], [-a, -b], [-b, -a]], win = (p, q, r, s, L) => o.quad(p, q, r, s, K.SQUARES, L * 2, 4, 4 + (r[1] - q[1]) * 0.78);
+  V.forEach((p, i) => { const q = V[(i + 1) % 8], e = at0(p, q), L = e.L; o.quad(e.at(0, 101), e.at(L, 101), e.at(L, H), e.at(0, H), K.STONE);
+    if (i !== 4) { win(e.at(0, 0), e.at(L, 0), e.at(L, 101), e.at(0, 101), L); return; }
+    const l = 5, r = 35, D = -25, lo = 14, hi = 93; o.quad(e.at(0, 0), e.at(l, 0), e.at(l, 101), e.at(0, 101), K.STONE); o.quad(e.at(r, 0), e.at(L, 0), e.at(L, 101), e.at(r, 101), K.STONE); o.quad(e.at(l, hi), e.at(r, hi), e.at(r, 101), e.at(l, 101), K.STONE); o.quad(e.at(l, 0), e.at(r, 0), e.at(r, lo), e.at(l, lo), K.LOBBY);
+    o.quad(e.at(l, lo, 0), e.at(r, lo, 0), e.at(r, lo, D), e.at(l, lo, D), K.FLOOR); o.quad(e.at(l, hi, D), e.at(r, hi, D), e.at(r, hi, 0), e.at(l, hi, 0), K.STONE); o.quad(e.at(l, lo, D), e.at(r, lo, D), e.at(r, hi, D), e.at(l, hi, D), K.PANE(C.DARK));
+    win(e.at(l, lo, 0), e.at(l, lo, D), e.at(l, hi, D), e.at(l, hi, 0), 25); win(e.at(r, lo, D), e.at(r, lo, 0), e.at(r, hi, 0), e.at(r, hi, D), 25);
+    const m = 20, k = -5, t = 86; win(e.at(l, lo, k), e.at(m, lo, k), e.at(m, t, k), e.at(l, t, k), m - l); win(e.at(m, lo, k), e.at(m, lo, D), e.at(m, t, D), e.at(m, t, k), 20); o.quad(e.at(l, t, k), e.at(m, t, k), e.at(m, t, D), e.at(l, t, D), K.ROOF); });
+  o.flat(V, H - 0.8, K.ROOF); o.turn(0, 0, [[6, H - 0.8], [6, H + 0.6], [0.02, H + 1.6]], K.PANE(C.TEALPALE), 24);
+  const w = [-81, 41], n = [-1, 121], Z = K.PANEL(C.SAND); for (const [p, q] of [[w, [-6, -35]], [n, w], [[101, 18], n]]) { const e = at0(p, q); for (let s = 1; s < e.L; s += 7.4) box(o, p, q, s - 0.8, s + 0.8, 3, 1.6, 0, 12, Z); box(o, p, q, -1, e.L + 1, 3.2, 1.8, 12, 14, Z); }
+  return { o, h: 14, solids: [[V, H]], out: [w, [-6, -36], [48, -72], [101, 15], n] };
+}
+
 /** from: the compass side its front is best seen from */
 const M = (id, name, en, lng, lat, from, build) => ({ id, name, en, lng, lat, from, mall: true, make() { const { o, h, solids = [], out = OUT[id] } = build(); return { o, solids: [[out, h], ...solids, ...(o.solid ?? [])], clear: offset([...out, out[0]], 5).slice(0, -1) }; } });
 
@@ -289,4 +363,8 @@ export const MALLS = [
   M('oppa', 'سنتربوينت القبة', "Centrepoint Dome", 39.1410407, 21.6066791, 95, oppa),
   M('superdome', 'جدة سوبر دوم', 'Jeddah Super Dome', 39.1517293, 21.7491925, 120, superdome),
   M('sail', 'برج الشراع', 'Sail Tower', 39.108084, 21.622879, 215, sail),
+  M('rahma', 'مسجد الرحمة', 'Al Rahmah Mosque', 39.1008258, 21.6487221, 130, rahma),
+  M('jawhara', 'ملعب الجوهرة', 'Al Jawharah Stadium', 39.1642727, 21.763223, 200, jawhara),
+  M('amana', 'أمانة محافظة جدة', 'Jeddah Municipality', 39.1677346, 21.5005343, 150, amana),
+  M('isdb', 'البنك الإسلامي للتنمية', 'Islamic Development Bank', 39.2018371, 21.4753604, 320, isdb),
 ];

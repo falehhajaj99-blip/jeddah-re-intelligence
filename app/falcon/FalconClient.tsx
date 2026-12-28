@@ -9,6 +9,7 @@ import { measureOf, type Measured } from '@/app/map/Measure';
 import { findDistricts } from '@/lib/districtName';
 import { mn, n0, pct } from '@/lib/format';
 import type { Flight, Hour, Hud, Target } from './engine/index.js';
+import Throttle from './Throttle';
 import Where from './Where';
 
 export type FlyDistrict = { id: number; ar: string; en: string; deals: number | null; val: number | null; med: number | null; mom: number | null; lng: number; lat: number; rings: [number, number][][] };
@@ -63,7 +64,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
       const { createFlight } = await import('./engine/index.js'); if (dead || !host.current || !tags.current) return;
       f = await createFlight({
         host: host.current, tags: tags.current, ar, units: ar ? { km: 'كم', m: 'م' } : undefined,
-        assets: { buildings: '/geo/jeddah-buildings.bin', falcon: '/falcon/falcon.glb', feathers: '/falcon/feathers.png', names: '/geo/jeddah-names.json', plots: `${location.origin}/geo/jeddah-plots.pmtiles?v=2` },
+        assets: { buildings: '/geo/jeddah-buildings.bin', falcon: '/falcon/falcon.glb', feathers: '/falcon/feathers.png', names: '/geo/jeddah-names.json', roads: '/geo/jeddah-roads.json', plots: `${location.origin}/geo/jeddah-plots.pmtiles?v=2` },
         start: d ? { lng: d.lng - 0.008, lat: d.lat - 0.006, yaw: -0.9, hour: 'now' } : { lng: 39.1449, lat: 21.593, yaw: 0.9, hour: 'now' },
         on: {
           aim: (t) => setAim(t), goal: (t) => { setGoal(t); setAt(null); }, arrive: (t) => { setAim(t); setAt(t); setHint(false); }, hud: setHud,
@@ -116,12 +117,12 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
   useEffect(() => {
     const el = host.current; if (!el) return; let id = -1, x0 = 0, y0 = 0; const keys = new Set<string>(); const lim = (v: number) => Math.max(-1, Math.min(1, v));
     const show = (on: boolean, dx = 0, dy = 0) => { const s = stick.current; if (!s) return; const b = el.getBoundingClientRect(); s.hidden = !on; if (on) { s.style.left = `${x0 - b.left}px`; s.style.top = `${y0 - b.top}px`; (s.firstChild as HTMLElement).style.transform = `translate(${dx}px,${dy}px)`; } };
-    const down = (e: PointerEvent) => { if (id !== -1 || e.button) return; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; el.setPointerCapture(id); };
+    let tap = 0; const down = (e: PointerEvent) => { if (id !== -1 || e.button) return; if (e.timeStamp - tap < 320 && Math.hypot(e.clientX - x0, e.clientY - y0) < 40) { fly.current?.halt(); tap = 0; } else tap = e.timeStamp; /* two quick taps stop it */ id = e.pointerId; x0 = e.clientX; y0 = e.clientY; el.setPointerCapture(id); };
     const move = (e: PointerEvent) => { const f = fly.current; if (e.pointerId !== id || !f) return; let dx = e.clientX - x0, dy = e.clientY - y0; const l = Math.hypot(dx, dy); if (l < 8) return; if (l > 62) { dx *= 62 / l; dy *= 62 / l; } show(true, dx, dy); setHint(false); f.input.x = lim(dx / 56); f.input.y = lim(-dy / 56); };
     const up = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; show(false); if (fly.current) { fly.current.input.x = 0; fly.current.input.y = 0; } };
     const typing = (e: KeyboardEvent) => e.target instanceof HTMLElement && !!e.target.closest('input,textarea,select,button,a,.ppanel');
-    const apply = () => { const f = fly.current; if (!f) return; const k = (...a: string[]) => (a.some((c) => keys.has(c)) ? 1 : 0); f.input.x = k('ArrowRight', 'KeyD') - k('ArrowLeft', 'KeyA'); f.input.y = k('ArrowUp', 'KeyW') - k('ArrowDown', 'KeyS'); f.input.boost = !!k('Space', 'ShiftLeft'); };
-    const kd = (e: KeyboardEvent) => { if (e.metaKey || e.ctrlKey || e.altKey || typing(e)) return; if (/^(Arrow|Key[WASD]$|Space$|ShiftLeft$)/.test(e.code)) { e.preventDefault(); keys.add(e.code); setHint(false); apply(); } else if (e.code === 'KeyN') fly.current?.next(); else if (e.code === 'KeyX') fly.current?.halt(); else if (e.code === 'Escape') fly.current?.release(); };
+    const apply = () => { const f = fly.current; if (!f) return; const k = (...a: string[]) => (a.some((c) => keys.has(c)) ? 1 : 0); f.input.x = k('ArrowRight', 'KeyD') - k('ArrowLeft', 'KeyA'); f.input.y = k('ArrowUp', 'KeyW') - k('ArrowDown', 'KeyS'); f.input.boost = !!k('ShiftLeft', 'ShiftRight'); };
+    const kd = (e: KeyboardEvent) => { if (e.metaKey || e.ctrlKey || e.altKey || typing(e)) return; if (/^(Arrow|Key[WASD]$|Space$|Shift(Left|Right)$)/.test(e.code)) { e.preventDefault(); if (e.code === 'Space' && !e.repeat) { fly.current?.halt(); setHint(false); return; } keys.add(e.code); setHint(false); apply(); } else if (e.code === 'KeyN') fly.current?.next(); else if (e.code === 'KeyX') fly.current?.halt(); else if (e.code === 'Escape') fly.current?.release(); };
     const ku = (e: KeyboardEvent) => { if (keys.delete(e.code)) apply(); }, blur = () => { keys.clear(); apply(); };
     el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); window.addEventListener('keydown', kd); window.addEventListener('keyup', ku); window.addEventListener('blur', blur);
     return () => { el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', blur); };
@@ -162,7 +163,6 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
   const leave = () => fly.current?.release();
   /** closing a card leaves the falcon where it is, so nothing is lost from view */
   const shut = () => fly.current?.halt();
-  const boost = (v: boolean) => { if (fly.current) fly.current.input.boost = v; };
   const o = at?.kind === 'offer' ? offers.get(at.id.slice(2)) : undefined, dd = at?.kind === 'deals' ? byId.get(Number(at.id.slice(2))) : undefined;
   const count = targets[mode].length, stopped = at?.kind === 'place' || at?.kind === 'stop';
 
@@ -191,12 +191,12 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
       </div>
       {info && (
         <div className="finfo">
-          <p>{T('مباني جدة هنا على مساقطها الحقيقية، لكن ارتفاعاتها تقديرية إلا 611 مبنى مسجل الارتفاع. الواجهات والسيارات والنخيل والمآذن للشكل فقط، وخطوط القطع تقديرية وليست حدوداً رسمية.', 'Buildings stand on their real footprints, but heights are estimates except for 611 with a recorded height. Fronts, cars, palms and minarets are for looks only, and plot lines are estimates, not official boundaries.')}</p>
+          <p>{T('مباني جدة هنا على مساقطها الحقيقية، لكن ارتفاعاتها تقديرية إلا 611 مبنى مسجل الارتفاع. الواجهات والسيارات والنخيل والمآذن للشكل فقط، وخطوط القطع تقديرية وليست حدوداً رسمية. وفي مربعات لا تغطيها خرائط المباني، ومنها جانبا طريق المدينة المنورة، وضعنا مباني تقديرية حيث تظهر أسطح في صورة القمر الصناعي.', 'Buildings stand on their real footprints, but heights are estimates except for 611 with a recorded height. Fronts, cars, palms and minarets are for looks only, and plot lines are estimates, not official boundaries. In squares the building maps leave out, both sides of Madinah Road among them, estimated buildings stand where the satellite picture shows roofs.')}</p>
           <p>{T('ستة معالم مبنية على شكلها المعروف من صور ومقاسات منشورة: برج الشاشة، هيدكوارترز، برج البنك الأهلي، برج جدة كما وصل إليه البناء، سارية العلم، ونافورة الملك فهد. تفاصيلها الصغيرة تقديرية، وما يظهر على الشاشات رسم من عندنا وليس إعلاناً حقيقياً.', 'Six landmarks follow their known shape from published photos and figures: Screen Tower, Headquarters, the National Commercial Bank tower, Jeddah Tower as built so far, the flagpole and King Fahd Fountain. Small details are estimates, and the picture on the screens is our own, not a real advert.')}</p>
-          <p>{T('ثمانية عشر مركزاً ومبنى مبنية على مسقطها الحقيقي وبواجهات مأخوذة من صورها المنشورة: ستارز أفينيو، سولز، رد سي مول، مول العرب، الأندلس، السلام، جدة بارك، عزيز، يو ووك، الصيرفي، هيفاء، فلامنجو، روشان، ذا فيلج، بوليفارد، قبة سنتربوينت، سوبر دوم وبرج الشراع. الارتفاعات وأماكن البوابات واللوحات تقديرية إلا ارتفاع سوبر دوم وبرج الشراع، وسولز مبني من صورة واجهتيه الغربية والجنوبية، والجهتان الأخريان تقديريتان. بقية الأسماء من OpenStreetMap، وواجهات مبانيها وشرفاتها وغرفها للشكل فقط.', 'Eighteen centres and buildings stand on their real outline, with fronts after published photos: Stars Avenue, SOUL\'S, Red Sea Mall, Mall of Arabia, Al Andalus, Al Salaam, Jeddah Park, Aziz, U Walk, Serafi, Haifaa, Flamingo, Roshan, The Village, Boulevard KSA, the Centrepoint dome, Super Dome and Sail Tower. Heights and the places of gates and signs are estimates, except the heights of Super Dome and Sail Tower. SOUL\'S follows a photo of its west and south sides; the other two are estimates. Other names come from OpenStreetMap, and the fronts, balconies and rooms of those buildings are for looks only.')}</p>
+          <p>{T('اثنان وعشرون مركزاً ومبنى مبنية على مسقطها وبواجهات مأخوذة من صورها المنشورة: ستارز أفينيو، سولز، رد سي مول، مول العرب، الأندلس، السلام، جدة بارك، عزيز، يو ووك، الصيرفي، هيفاء، فلامنجو، روشان، ذا فيلج، بوليفارد، قبة سنتربوينت، سوبر دوم، برج الشراع، مسجد الرحمة، ملعب الجوهرة، أمانة جدة ومقر البنك الإسلامي للتنمية. مسقط البنك وبرج الأمانة مأخوذان بالنظر من صورة القمر الصناعي. الارتفاعات وأماكن البوابات واللوحات تقديرية إلا ارتفاع سوبر دوم وبرج الشراع والبنك الإسلامي، وسولز مبني من صورة واجهتيه الغربية والجنوبية، والجهتان الأخريان تقديريتان. بقية الأسماء من OpenStreetMap، وواجهات مبانيها وشرفاتها وغرفها للشكل فقط.', 'Twenty-two centres and buildings stand on their outline, with fronts after published photos: Stars Avenue, SOUL\'S, Red Sea Mall, Mall of Arabia, Al Andalus, Al Salaam, Jeddah Park, Aziz, U Walk, Serafi, Haifaa, Flamingo, Roshan, The Village, Boulevard KSA, the Centrepoint dome, Super Dome, Sail Tower, Al Rahmah Mosque, Al Jawharah Stadium, Jeddah Municipality and the Islamic Development Bank. The outlines of the bank and of the municipality tower were judged by eye from the satellite picture. Heights and the places of gates and signs are estimates, except the heights of Super Dome, Sail Tower and the Islamic Development Bank. SOUL\'S follows a photo of its west and south sides; the other two are estimates. Other names come from OpenStreetMap, and the fronts, balconies and rooms of those buildings are for looks only.')}</p>
           <p>{T('مباني الإعلانات: خريطة المباني ينقصها نحو 3500 مبنى معلن، فنضع مكانها مبنى تقديرياً. واحد وعشرون منها بواجهة مأخوذة من صورة إعلانها، ومقاساتها واتجاهها تقديرية. السماء والشمس والقمر على ساعة جدة الحقيقية.', 'Buildings of ads: the building map lacks about 3,500 advertised ones, so an estimated building stands there. Twenty-one follow the front in their ad photo; their size and direction are estimates. Sky, sun and moon follow the real time in Jeddah.')}</p>
           <p>{T('العروض: الإعلانات ذات الموقع المؤكد فقط. الصفقات: ملفات وزارة العدل تذكر الحي ولا تذكر موقع القطعة، فيقف الصقر عند وسط الحي.', 'Offers: only ads with a confirmed place. Deals: Ministry of Justice files name the district, not the plot, so the falcon stops at the middle of the district.')}</p>
-          <p>{T('أسماء الشوارع من خريطة OpenStreetMap، وحدود الأحياء من خريطة الأحياء في المنصة. النقطة الذهبية تعني محوراً تجارياً في وثيقة نظام البناء بجدة، وغيابها لا يعني أن الشارع غير تجاري.', 'Street names come from OpenStreetMap and district borders from the district map of this platform. A gold dot marks a commercial axis in the Jeddah building-rules document; a street without one may still be commercial.')}</p>
+          <p>{T('مسارات الطرق الرئيسية وجزرها وطرق الخدمة والجسور من خريطة OpenStreetMap. عدد المسارات مسجل لبعض الطرق فقط، وللبقية العدد المعتاد لنوع الطريق، وارتفاعات الجسور تقديرية. أسماء الشوارع من الخريطة نفسها، وحدود الأحياء من خريطة الأحياء في المنصة. النقطة الذهبية تعني محوراً تجارياً في وثيقة نظام البناء بجدة، وغيابها لا يعني أن الشارع غير تجاري.', 'The course of main roads, their medians, service roads and flyovers come from OpenStreetMap. Lane counts are recorded for some roads only; the rest have the usual count for their class, and flyover heights are estimates. Street names come from the same map and district borders from the district map of this platform. A gold dot marks a commercial axis in the Jeddah building-rules document; a street without one may still be commercial.')}</p>
           <p dir="ltr" className="fcred">Imagery © Esri, Vantor, Earthstar Geographics · Buildings © Microsoft · Buildings, streets © OpenStreetMap contributors (ODbL) · Roads © OpenFreeMap, OpenMapTiles</p>
         </div>
       )}
@@ -204,7 +204,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
 
       {at && home && <div className="fhome" role="note">{home === 'photo' ? T('واجهة المبنى على صورة الإعلان. مقاساته تقديرية.', 'The front follows the photo in the ad. Its size is an estimate.') : T('شكل المبنى تقديري: خريطة المباني لا تحوي مبنى هنا.', 'The building is an estimate: the building map has none here.')}</div>}
 
-      {hint && !info && !msg && state === 'on' && !at && <div className="fhint high">{T('اكتب المكان في البحث ليطير إليه الصقر ويقف عنده، أو اسحب لتوجيهه', 'Type a place and the falcon flies there and stops, or drag to steer')}</div>}
+      {hint && !info && !msg && state === 'on' && !at && <div className="fhint high">{T('اكتب المكان في البحث ليطير إليه الصقر ويقف عنده، أو اسحب لتوجيهه. زر «قف» أو نقرتان سريعتان توقفه فوراً', 'Type a place and the falcon flies there and stops, or drag to steer. The Stop button or two quick taps stop it at once')}</div>}
       {state === 'on' && !at && (
         <div className="fbot">
           {hud && <Where hud={hud} ds={ds} ar={ar} />}
@@ -212,12 +212,12 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
             {goal ? <button className="btn" onClick={() => fly.current?.halt()}>{T(`في الطريق: ${goal.label}. إيقاف`, `On the way: ${goal.label}. Stop`)}</button>
               : <button className="btn" disabled={!aim} onClick={() => aim && fly.current?.go(aim.id)}>{aim ? T(`طِر إلى ${aim.label}`, `Fly to ${aim.label}`) : off.loaded || mode === 'deals' ? T('لا هدف أمامك', 'Nothing ahead') : T('جارٍ تحميل العروض', 'Loading offers')}</button>}
             <button className="btn ghost" disabled={!count} onClick={() => fly.current?.next()}>{T('التالي', 'Next')}</button>
-            <button className="btn ghost" onPointerDown={() => boost(true)} onPointerUp={() => boost(false)} onPointerLeave={() => boost(false)} onPointerCancel={() => boost(false)} onContextMenu={(e) => e.preventDefault()}>{T('أسرع', 'Faster')}</button>
-            <button className="btn ghost" onClick={() => fly.current?.halt()}>{T('قف هنا', 'Stop here')}</button>
             <button className="btn ghost" onClick={() => fly.current?.landHere()}>{T('افحص الأرض', 'Check plot')}</button>
           </div>
         </div>
       )}
+
+      {state === 'on' && !at && <Throttle ar={ar} set={(v) => { if (fly.current) { fly.current.input.gas = v; setHint(false); } }} stop={() => { fly.current?.halt(); setHint(false); }} />}
 
       {at && stopped && (
         <div className="fbot">

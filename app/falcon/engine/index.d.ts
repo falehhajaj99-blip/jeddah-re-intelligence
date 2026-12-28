@@ -13,14 +13,14 @@ export type Flight = {
   go(t: string | Target): void; release(): void; next(): void; setOutline(ring: [number, number][] | null): void;
   /** what stands on the plot of an ad: copied from its photo, an estimate, or nothing of ours */
   homeOf(id: string): 'photo' | 'estimate' | null;
-  input: { x: number; y: number; boost: boolean }; setTargets(l: Target[]): void; readonly aim: Target | null;
+  input: { x: number; y: number; gas: number; boost: boolean }; setTargets(l: Target[]): void; readonly aim: Target | null;
   setHour(h: Hour): void; setInset(x: number, y: number): void; pause(v: boolean): void; here(): [number, number]; landHere(): void;
   /** tells whether a spot lies on a commercial axis */
   setTrade(f: (lng: number, lat: number) => boolean): void;
   stats(): Record<string, unknown>; dispose(): void;
 };
 export function createFlight(o: {
-  host: HTMLElement; tags: HTMLElement; assets: { buildings: string; falcon: string; feathers: string; names?: string; plots: string }; ar?: boolean; units?: { km: string; m: string };
+  host: HTMLElement; tags: HTMLElement; assets: { buildings: string; falcon: string; feathers: string; names?: string; roads?: string; plots: string }; ar?: boolean; units?: { km: string; m: string };
   start: { lng: number; lat: number; yaw?: number; hour?: Hour };
   on: { aim?(t: Target | null): void; goal?(t: Target | null): void; arrive?(t: Target): void; hud?(h: Hud): void; ready?(): void; jump?(): void; error?(e: Error): void; lost?(): void };
 }): Promise<Flight>;

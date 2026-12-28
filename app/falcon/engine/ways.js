@@ -30,7 +30,7 @@ export function createWays({ tags, ar, phone, roofAt, toLngLat }) {
   /** is the road itself seen there, or do houses stand in between? */
   const clear = (c, x, z) => { for (let i = 1; i < 9; i++) { const t = i / 10; if (roofAt(c.x + (x - c.x) * t, c.z + (z - c.z) * t) > c.y * (1 - t) + 1) return false; } return true; };
   /** the part of the picture where a name may stand: not at the edges, not on the falcon */
-  const free = (p) => Math.abs(p[0]) < 0.84 && p[1] < 0.42 && p[1] > -0.44 && !(Math.abs(p[0]) < (phone ? 0.62 : 0.46) && p[1] < 0.02 && p[1] > -0.42);
+  const free = (p) => Math.abs(p[0]) < 0.84 && p[1] < 0.42 && p[1] > -0.44 && !(Math.abs(p[0]) < (phone ? 0.84 : 0.46) && p[1] < 0.02 && p[1] > -0.42);
   function scan(pos, project, cam, stay) {
     const best = new Map(), far = phone ? 800 : 1000;
     for (const L of tiles.values()) for (const l of L) {

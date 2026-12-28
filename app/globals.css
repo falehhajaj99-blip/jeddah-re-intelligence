@@ -992,9 +992,13 @@ main>header{margin-bottom:8px}
 @keyframes fnew{from{opacity:.2}}@media (prefers-reduced-motion:reduce){.fwhere .new{animation:none}.fway{transition:none}}
 .fbtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;pointer-events:auto}.fbtns .btn{min-height:46px;touch-action:manipulation;-webkit-touch-callout:none}
 .glass .fbtns .btn.ghost{background:#fff;color:#1C1C1E}.fbtns .btn:disabled{opacity:.65;cursor:default}
+.fgas{position:absolute;z-index:5;right:14px;bottom:26px;display:flex;flex-direction:column;align-items:center;gap:8px;user-select:none;-webkit-user-select:none}.fgas>span{color:#fff;font-size:12.5px;font-weight:700;text-shadow:0 0 3px rgba(0,0,0,.9),0 1px 6px rgba(0,0,0,.7)}
+.fgas .bar{position:relative;width:48px;height:150px;border-radius:24px;background:rgba(20,16,24,.6);border:1.5px solid rgba(255,255,255,.55);touch-action:none;cursor:ns-resize;overflow:hidden}.fgas .bar i{position:absolute;inset:auto 0 0;background:rgba(224,182,79,.75)}.fgas .bar b{position:absolute;left:6px;right:6px;height:32px;border-radius:16px;background:#fff}
+.fgas .stop{width:72px;height:72px;border-radius:50%;border:2px solid #fff;background:#B3261E;color:#fff;font:inherit;font-size:18px;font-weight:700;cursor:pointer;touch-action:manipulation;-webkit-touch-callout:none}.fgas .stop:active{background:#8C1D18}.fgas :focus-visible{outline:3px solid #E0B64F;outline-offset:2px}
 @media (min-width:701px){.fstage .ppanel{top:68px}}
 @media (max-width:700px){
   .ftop{flex-wrap:wrap}.ftop .mmode{flex:1 1 100%}.ftop .msearch{flex:1}
   .mapstage.fstage .ppanel{max-height:52%!important}.fstage.landed .ftop{display:none}.fhome{bottom:auto;top:12px}.finfo,.fmsg,.fhint.high{top:118px}.fhint.high{border-radius:16px}
-  .fbtns{display:grid;grid-template-columns:repeat(4,1fr);width:100%;gap:6px}.fbtns .btn{padding:0 4px;font-size:13.5px;justify-content:center;white-space:nowrap}.fbtns.two{grid-template-columns:1fr 1fr}.fbtns.two .btn:first-child{grid-column:auto!important}.fbtns .btn:first-child{grid-column:1/-1}
+  .fgas{right:10px;bottom:226px}.fgas .bar{height:128px}
+  .fbtns{display:grid;grid-template-columns:repeat(2,1fr);width:100%;gap:6px}.fbtns .btn{padding:0 4px;font-size:13.5px;justify-content:center;white-space:nowrap}.fbtns.two{grid-template-columns:1fr 1fr}.fbtns.two .btn:first-child{grid-column:auto!important}.fbtns .btn:first-child{grid-column:1/-1}
 }

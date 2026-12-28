@@ -26,7 +26,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   const marks = createLandmarks({ scene, U }), homes = createHomes({ scene, mat: marks.mat, plotAt: (lng, lat) => import('./plot.js').then((m) => m.plotAt(assets.plots, lng, lat, 16)) });
   const city = createCity({ renderer, scene, U, hi, marks: { ...marks, covers: (x, z) => marks.covers(x, z) || homes.covers(x, z) }, fileUrl: assets.buildings, onError: (e) => on.error?.(e) });
   const heightAt = (x, z) => Math.max(city.heightAt(x, z), homes.heightAt(x, z)), roofAt = (x, z) => Math.max(city.roofAt(x, z), homes.heightAt(x, z, 0));
-  const ways = createWays({ tags, ar, phone, roofAt, toLngLat }), roads = createRoads({ scene, U, hi, heightAt, ways }), bird = await createBird({ U, glb: assets.falcon, png: assets.feathers }); scene.add(bird.root); light_(sky);
+  const ways = createWays({ tags, ar, phone, roofAt, toLngLat }), roads = createRoads({ scene, U, hi, heightAt, ways, url: assets.roads }), bird = await createBird({ U, glb: assets.falcon, png: assets.feathers }); scene.add(bird.root); light_(sky);
   const SM = hi ? 2048 : phone ? 1536 : 1024, SR = hi ? 330 : 240, light = sky.sun; light.castShadow = true; light.shadow.mapSize.set(SM, SM); light.shadow.bias = -0.0006; light.shadow.normalBias = 0.35; light.shadow.radius = soft ? SR * 2 : 2.2;
   Object.assign(light.shadow.camera, { left: -SR, right: SR, top: SR, bottom: -SR, near: 10, far: 2600 }); light.shadow.camera.updateProjectionMatrix();
 
@@ -61,7 +61,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   }
 
   /* ----- flying ----- */
-  const pos = V(), vel = V(), q = new THREE.Quaternion(), camP = V(), camL = V(), camU = V(0, 1, 0), input = { x: 0, y: 0, boost: false }, tmp = V(), tm2 = V(), qa = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
+  const pos = V(), vel = V(), q = new THREE.Quaternion(), camP = V(), camL = V(), camU = V(0, 1, 0), input = { x: 0, y: 0, gas: 1 / 3, boost: false }, tmp = V(), tm2 = V(), qa = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
   let yaw = 0, pitch = 0, roll = 0, speed = 34, mode = 'free', holdT = 0, arrivedAt = 0, orbit = 0, flapT = 0, snap = true, time = 0;
   function place(x, z, y, dir) { pos.set(x, Math.max(y, heightAt(x, z) + 15), z); yaw = dir; pitch = -0.05; roll = 0; speed = 38; q.setFromEuler(eul.set(pitch, yaw, 0)); snap = true; post.reset(); snapped = true; city.update(x, z, -Math.sin(yaw), -Math.cos(yaw)); }
   const find = (id) => all.find((t) => t.id === id);
@@ -80,8 +80,8 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     const x = p.x + (look.f[0] * c - look.f[1] * n) * u, z = p.z + (look.f[1] * c + look.f[0] * n) * u, [lng, lat] = toLngLat(x, z);
     go({ id: `p:${p.lng},${p.lat}`, kind: 'place', label: ar ? p.ar : p.en, color: '#7FD6A0', lng, lat, x, z, look, of: p, alt: mix(b.mid, b.y, u / b.R), quick: true });
   }
-  /** Stop in the air, right here */
-  function halt() { const [lng, lat] = toLngLat(pos.x, pos.z); arrive({ id: 'stop', kind: 'stop', label: '', color: '#D4AF61', lng, lat, x: pos.x, z: pos.z, alt: pos.y }); }
+  /** Stop in the air: wings thrown open, at rest within about a second at any speed. It ends as far on as that takes (a quarter of a second's flight), or right here if a building stands there. */
+  function halt() { if (mode === 'hold' && goal.kind === 'stop') return; let k = mode === 'hold' ? 0 : 1 / STOP; for (const s of [0.5, 1]) if (heightAt(pos.x + vel.x * k * s, pos.z + vel.z * k * s) + 5 > pos.y + Math.min(0, vel.y * k * s)) k = 0; const x = pos.x + vel.x * k, z = pos.z + vel.z * k, [lng, lat] = toLngLat(x, z); arrive({ id: 'stop', kind: 'stop', label: '', color: '#D4AF61', lng, lat, x, z, alt: Math.max(pos.y + Math.max(vel.y, -20) * k, 6) }); }
   function resumeFrom() { if (mode === 'hold') { speed = 20; pitch = 0.25; } holdT = 0; }
   function release() { if (mode === 'hold') { quiet = time + 6; last = goal ?? aim; setOutline(null); if (!face) yaw = Math.atan2(camera.position.x - pos.x, camera.position.z - pos.z); } /* go on the way one is looking */ resumeFrom(); goal = null; mode = 'free'; on.goal?.(null); }
   /** above the roofs around the spot, so the plot and its street are in view */
@@ -101,12 +101,13 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   }
   function arrive(t) { face = null; faceT = spin = lift = 0; mode = 'hold'; goal = aim = t; holdT = 0; arrivedAt = t.kind === 'stop' ? t.alt - 12 : perch(t); orbit = Math.atan2(camera.position.x - t.x, camera.position.z - t.z); on.arrive?.(t); }
 
+  const STOP = 4; let slow_ = 0; // how hard the brake holds, and how far the wings are thrown open for it
   function steer(dt) {
     let tx, ty, want; const k = Math.hypot(input.x, input.y) > 0.45; if (k && mode === 'auto') { mode = 'free'; goal = null; on.goal?.(null); } // a light touch does not break off a flight
     if (mode === 'hold') { const w = input.x * dt * clamp(60 / (face?.R ?? 60), 0.12, 0.9); spin -= w; orbit -= w; lift = clamp(lift + input.y * dt * 0.35 * (face?.R ?? 40), face ? -face.y * 0.6 : -4, (face?.R ?? 40) * 0.9); }
     if (mode === 'hold') {
       // over the plot: slow, wings beating, feet down
-      holdT += dt; if (goal.kind !== 'stop') arrivedAt = mix(arrivedAt, perch(goal), ease(1.5, dt)); const e = ease(1.7, dt);
+      holdT += dt; if (goal.kind !== 'stop') arrivedAt = mix(arrivedAt, perch(goal), ease(1.5, dt)); const e = ease(goal.kind === 'stop' ? STOP : 1.7, dt);
       if (time > faceT) { faceT = time + (face ? 2 : 0.4); // looked at again, as more buildings may have come up in between
         const h = goal.of ? lookOf(goal.of, goal.look.f) : homes.at(goal.id); if (h) face = front(h); }
       if (face) { const { h, y, R, mid } = face, a = face.a + spin + Math.sin(holdT * 0.16) * 0.16 * Math.min(1, 95 / R), s = face.a > 0 ? -1 : 1, u = stand(face), v = Math.min(h.W * 0.34, 8, (R - u) * Math.tan((W > H ? 25 : 30) * Math.PI / 180) * W / H * (W > 700 ? 0.36 : 0.5)) * s, fx = h.f[0], fz = h.f[1], c = Math.cos(a), n = Math.sin(a), dx = fx * c - fz * n, dz = fz * c + fx * n; tmp.set(h.c[0] + dx * u - dz * v, mix(mid, y + lift, u / R) + (R - u) * (W > H ? 0.19 : 0.11), h.c[1] + dz * u + dx * v); tmp.y = Math.max(tmp.y, heightAt(tmp.x, tmp.z) + 4); tmp.x += Math.sin(time * 0.6) * 0.5; tmp.y += Math.sin(time * 1.1) * 0.4; if (heightAt(pos.x, pos.z) + 3 > pos.y) tmp.set(pos.x, heightAt(pos.x, pos.z) + 6, pos.z); }
@@ -117,13 +118,13 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
       const dx = goal.x - pos.x, dz = goal.z - pos.z, d = Math.hypot(dx, dz), dir = Math.atan2(-dx, -dz); let dy = dir - yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); tx = clamp(-dy * 1.9, -1, 1);
       const alt = Math.max(clamp(d * 0.17 + 16, 20, 150), goal.alt ?? 0); ty = clamp((alt - pos.y) / 45, -0.75, 0.7); want = d > 900 ? 92 : goal.quick ? clamp(d * 0.28 + 14, 16, 92) : clamp(d * 0.17 + 14, 16, 84); if (Math.abs(dy) > 0.9) want = Math.min(want, 34);
       if (d < 30) { arrive(goal); return; }
-    } else { tx = input.x; ty = input.y; want = (input.boost ? 82 : 36) - pitch * 30; }
+    } else { tx = input.x; ty = input.y; want = input.boost ? 92 : 8 + 84 * input.gas; want -= pitch * Math.min(30, want * 0.8); }
     // beside a tall tower, not through it
     if (!(goal && Math.hypot(goal.x - pos.x, goal.z - pos.z) < (goal.look ? 60 : 260))) { const l = Math.hypot(vel.x, vel.z) || 1, a = marks.around(pos.x, pos.z, pos.y, vel.x / l, vel.z / l); if (a) tx = clamp(tx - a * 1.3, -1, 1); }
     // never through a building: look ahead and rise in time
     let top = 0; for (const s of [0, 0.45, 0.9, 1.5]) top = Math.max(top, heightAt(pos.x + vel.x * s, pos.z + vel.z * s) - (s > 1 ? 4 : 0)); const need = top + 7, gap = pos.y - need; if (gap < 14) ty = Math.max(ty, clamp((14 - gap) / 14, 0, 1) * 1.0 - 0.06); if (pos.y > 620) ty = Math.min(ty, -0.1);
-    roll = mix(roll, -tx * 0.95, ease(3.2, dt)); yaw += Math.sin(roll) * dt * clamp(46 / Math.max(speed, 20), 0.55, 1.25); pitch = mix(pitch, clamp(ty, -1, 1) * 0.85, ease(2.6, dt));
-    speed = mix(speed, want, ease(want > speed ? 0.9 : 1.2, dt)); q.slerp(qa.setFromEuler(eul.set(pitch, yaw, roll)), ease(9, dt)); vel.copy(FWD).applyQuaternion(q).multiplyScalar(speed); pos.addScaledVector(vel, dt); if (pos.y < need - 5) pos.y = mix(pos.y, need, ease(4, dt)); pos.y = Math.max(pos.y, 5);
+    roll = mix(roll, -tx * 0.95, ease(4.8, dt)); yaw += Math.sin(roll) * dt * clamp(62 / Math.max(speed, 20), 0.85, 1.6); pitch = mix(pitch, clamp(ty, -1, 1) * 0.85, ease(3.8, dt)); slow_ = mix(slow_, clamp((speed - want) / 34, 0, 1), ease(6, dt));
+    speed = mix(speed, want, ease(want > speed ? 1.4 : mode === 'auto' ? 1.2 : 2.6, dt)); q.slerp(qa.setFromEuler(eul.set(pitch, yaw, roll)), ease(9, dt)); vel.copy(FWD).applyQuaternion(q).multiplyScalar(speed); pos.addScaledVector(vel, dt); if (pos.y < need - 5) pos.y = mix(pos.y, need, ease(4, dt)); pos.y = Math.max(pos.y, 5);
     if (mode === 'free') {
       if (time > quiet && aim && aim !== last && Math.hypot(aim.x - pos.x, aim.z - pos.z) < 38 && pos.y < 95) { arrive(aim); return; }
       if (last && Math.hypot(last.x - pos.x, last.z - pos.z) > 160) last = null;
@@ -131,7 +132,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   }
   const inset = { x: 0, y: 0 }, ins = { x: 0, y: 0 };
   function chase(dt) {
-    const land = W > H, D = (land ? 7.2 : 7.2) + speed * 0.045;
+    const land = W > H, D = (land ? 8.2 : 10.2) + speed * 0.045;
     if (mode === 'hold' && face) { const { h, y, R, mid } = face, a = face.a + spin + Math.sin(holdT * 0.16) * 0.16 * Math.min(1, 95 / R), c = Math.cos(a), n = Math.sin(a); tmp.set(h.c[0] + (h.f[0] * c - h.f[1] * n) * R, y + lift, h.c[1] + (h.f[1] * c + h.f[0] * n) * R); tm2.set(h.c[0], mid, h.c[1]); camU.lerp(FU, ease(3, dt)); }
     else if (mode === 'hold') { if (goal.kind !== 'stop') orbit += dt * 0.10; const r = land ? 17 : 23; tmp.set(pos.x + Math.sin(orbit) * r, pos.y + (land ? 7.5 : 9) + lift, pos.z + Math.cos(orbit) * r); tm2.set(pos.x, pos.y - 3.5, pos.z); camU.lerp(FU, ease(3, dt)); }
     else { tmp.set(0, 0, 1).applyQuaternion(q); tmp.y = tmp.y * 0.75; tmp.normalize().multiplyScalar(D).add(pos); tmp.y += land ? 3.9 : 4.3; tm2.copy(FWD).applyQuaternion(q).multiplyScalar(9).add(pos); tm2.y += 0.9; tmp3.set(0, 1, 0).applyAxisAngle(V(0, 0, 1).applyAxisAngle(FU, yaw), roll * 0.30); camU.lerp(tmp3, ease(4, dt)).normalize(); }
@@ -143,7 +144,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   const FU = V(0, 1, 0), tmp3 = V();
   function wings(dt) {
     flapT -= dt; if (flapT < -2.4) flapT = 1.1 + Math.random() * 1.2; // beats in bursts, glides between
-    const hold = mode === 'hold', climb = Math.max(0, pitch) * 1.8, dive = clamp((-pitch - 0.30) * 2.2 + (speed - 80) / 50, 0, 1), d = goal && !hold ? Math.hypot(goal.x - pos.x, goal.z - pos.z) : 1e9, brake = hold ? 0.85 : clamp(1 - (d - 40) / 170, 0, 0.8);
+    const hold = mode === 'hold', climb = Math.max(0, pitch) * 1.8, dive = clamp((-pitch - 0.30) * 2.2 + (speed - 80) / 50, 0, 1), d = goal && !hold ? Math.hypot(goal.x - pos.x, goal.z - pos.z) : 1e9, brake = hold ? 0.85 : Math.max(mode === 'free' ? slow_ : 0, clamp(1 - (d - 40) / 170, 0, 0.8));
     bird.update(dt, { flap: hold ? 0.74 : clamp((flapT > 0 ? 0.55 : 0.03) + climb + brake * 0.6 - dive, 0.02, 1), tuck: hold ? 0 : dive * 0.92 * (1 - brake), brake, legs: hold ? 1 : clamp((brake - 0.35) * 2, 0, 1), bank: clamp(roll, -1, 1) });
     bird.root.position.copy(pos); bird.root.quaternion.copy(q);
   }
@@ -197,7 +198,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     if (frames % shadeEvery === 0 || frames < 5) renderer.shadowMap.needsUpdate = true;
     if (live && time > tSky) { tSky = time + 240; if (time > 5) sky.set('now'); } // the sun moves a degree in four minutes
     beamM.uniforms.k.value = (0.55 - 0.32 * U.uNight.value) / sky.hour.exposure;
-    post.render(scene, camera, { exposure: sky.hour.exposure, sunDir: sky.dir, sunUp: sky.hour.el > -0.3, bird: pos, reach: 0.62 * SCALE, time, trace }); label();
+    post.render(scene, camera, { exposure: sky.hour.exposure, sunDir: sky.dir, sunUp: sky.hour.el > -0.3, bird: pos, reach: 0.86 * SCALE, time, trace }); label();
     // hold the frame rate by drawing fewer dots, never by dropping things from the city
     if (raw < 0.5) { ms.push(raw * 1000); sum += raw; if (ms.length > 90) sum -= ms.shift() / 1000; } frames++;
     if (frames % 45 === 0 && ms.length >= 45) { const m = [...ms].sort((a, b) => a - b)[ms.length >> 1]; slow = m; if (before && m > before * 0.93) { ratio = Math.min(top, ratio / 0.86); held = time + 30; before = 0; ms.length = 0; fit(); } // fewer dots did not help (a phone saving power, say): keep the sharp picture
@@ -213,7 +214,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     get aim() { return aim; }, next() { const l = near.filter((t) => t !== aim && t !== last && t.d > 60); const t = l.sort((a, b) => a.d * (1 + a.a) - b.d * (1 + b.a))[0]; if (t) go(t.id); else if (all.length) go(all.reduce((a, b) => (Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) && a !== aim ? a : b)).id); },
     setHour(h) { live = h === 'now'; tSky = time + 240; sky.set(h); post.reset(); snapped = true; }, setInset(x, y) { inset.x = x; inset.y = y; }, pause(v) { paused = v; prev = performance.now(); },
     here() { return toLngLat(pos.x, pos.z); }, landHere() { const [lng, lat] = toLngLat(pos.x, pos.z); const t = { id: `spot:${lng.toFixed(6)},${lat.toFixed(6)}`, kind: 'spot', lng, lat, x: pos.x, z: pos.z, label: '', color: '#D4AF61' }; arrive(t); },
-    setTrade: ways.setTrade, stats: () => ({ ms: slow, ratio, shown, trace, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, W, H, ...city.state, pos: pos.toArray(), mode, speed, ...renderer.info.memory }), debug: { ways, camera, scene, renderer, pos, bird, sky, post, mirror, place, SCALE, marks, city, homes, U, targets: () => all },
+    setTrade: ways.setTrade, stats: () => ({ ms: slow, ratio, shown, trace, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, W, H, ...city.state, pos: pos.toArray(), mode, speed, ...renderer.info.memory }), debug: { ways, roads, camera, scene, renderer, pos, bird, sky, post, mirror, place, SCALE, marks, city, homes, U, targets: () => all },
     dispose() { stop = true; cancelAnimationFrame(raf); ro.disconnect(); city.dispose(); marks.dispose(); homes.dispose(); roads.dispose(); bird.dispose(); post.dispose(); mirror.dispose(); U.uPbr.value.dispose(); sky.dispose(); setOutline(null); beamG.dispose(); beamM.dispose(); fenceM.dispose(); renderer.dispose(); renderer.domElement.remove(); pool.forEach((b) => b.remove()); words.forEach((b) => b.remove()); },
   };
 }
