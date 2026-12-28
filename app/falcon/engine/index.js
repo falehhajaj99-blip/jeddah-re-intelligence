@@ -105,7 +105,7 @@ export async function createFlight({ host, tags, assets, start, on, units = { km
     if (mode === 'free') { let best = null, s = Infinity; for (const t of near) if (t !== last && t.a < 0.6 && t.d < 1500) { const v = t.d * (1 + t.a * 3.2) * (t === aim ? 0.72 : 1); if (v < s) { s = v; best = t; } } if (best !== aim) { aim = best; on.aim?.(aim); } }
     // a beam on each, thinned out so they never crowd
     const cells = new Set(), show = []; if (aim) show.push(aim); for (const t of near) { if (show.length >= BMAX) break; if (t === aim) continue; const g = t.d < 500 ? 45 : t.d < 1200 ? 110 : 230, k = `${g}|${Math.round(t.x / g)}|${Math.round(t.z / g)}`; if (cells.has(k)) continue; cells.add(k); show.push(t); }
-    show.forEach((t, i) => { const on_ = t === aim, w = on_ && mode === 'hold' ? 0.001 : on_ ? 5 : 1.6 + t.d * 0.0016, h = on_ ? 190 : 85; M.compose(tmp3.set(t.x, 0, t.z), I4, tm2.set(w, h, w)); beams.setMatrixAt(i, M); const c = COL.set(t.color || '#D4AF61'); beamC.setXYZW(i, c.r, c.g, c.b, on_ ? 2.6 : 0.8); }); beams.count = show.length; beams.instanceMatrix.needsUpdate = beamC.needsUpdate = true; tagged = show;
+    show.forEach((t, i) => { const on_ = t === aim, w = mode === 'hold' && (on_ || Math.hypot(t.x - pos.x, t.z - pos.z) < 45) ? 0 : on_ ? 5 : 1.6 + t.d * 0.0016, h = on_ ? 190 : 85; M.compose(tmp3.set(t.x, 0, t.z), I4, tm2.set(w, h, w)); beams.setMatrixAt(i, M); const c = COL.set(t.color || '#D4AF61'); beamC.setXYZW(i, c.r, c.g, c.b, on_ ? 2.6 : 0.8); }); beams.count = show.length; beams.instanceMatrix.needsUpdate = beamC.needsUpdate = true; tagged = show;
   }
   const M = new THREE.Matrix4(), I4 = new THREE.Quaternion(), COL = new THREE.Color(); let tagged = [];
   function label() {
