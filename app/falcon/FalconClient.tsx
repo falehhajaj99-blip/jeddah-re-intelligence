@@ -78,10 +78,13 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
     const m: Mode = offers.get(o)?.ptype === 'land' ? 'land' : 'offers', t = targets[m].find((x) => x.id === `o:${o}`); if (t) { setMode(m); fly.current?.setTargets(targets[m]); fly.current?.go(t); } else setMsg(ar ? 'هذا العرض بلا موقع مؤكد، فلا يمكن الطيران إليه.' : 'This offer has no confirmed place, so there is nowhere to fly to.');
   }, [made, off.loaded, targets, offers, byId, ar]);
 
+  // in flight, keep the falcon above the hint and the buttons
+  useEffect(() => { if (made && !at) fly.current?.setInset(0, Math.round((stage.current?.clientHeight ?? 700) * 0.09)); }, [made, at]);
+
   // on arrival: light the edge of the plot, and get what the plot check needs
   useEffect(() => {
     setPick(null); setLine(null); setNoLine(false); const f = fly.current; if (!f) return; let live = true;
-    if (!at) { f.setInset(0, window.innerWidth > 700 ? 0 : Math.round((stage.current?.clientHeight ?? 700) * 0.09)); f.setOutline(null); return; } // on a phone, keep the falcon above the buttons
+    if (!at) { f.setOutline(null); return; }
     const big = window.innerWidth > 700, h = stage.current?.clientHeight ?? 700; f.setInset(big ? -190 : 0, big ? 0 : Math.round(h * 0.15));
     if (at.kind === 'deals') return;
     (async () => {
