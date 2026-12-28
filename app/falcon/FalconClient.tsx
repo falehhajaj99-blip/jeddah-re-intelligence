@@ -202,7 +202,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
       )}
       {msg && <div className="fmsg" role="status">{msg}<button onClick={() => setMsg('')} aria-label={T('إغلاق', 'Close')}>×</button></div>}
 
-      {at && (home || at.moved) && <div className="fhome" role="note">{at.moved && T('دبوس الإعلان يقع في الشارع، فوضعناه على القطعة المجاورة تقديراً. ', 'The ad\'s pin lies in the street, so it is shown on the plot beside it, an estimate. ')}{home && (home === 'photo' ? T('واجهة المبنى على صورة الإعلان. مقاساته تقديرية.', 'The front follows the photo in the ad. Its size is an estimate.') : T('شكل المبنى تقديري: خريطة المباني لا تحوي مبنى هنا.', 'The building is an estimate: the building map has none here.'))}</div>}
+      {at && (home || at.moved) && <div className="fhome" role="note">{at.moved && T('دبوس الإعلان يقع في الشارع، فوضعناه على القطعة المجاورة تقديراً. ', 'The ad\'s pin lies in the street, so it is shown on the plot beside it, an estimate. ')}{home && (home === 'photo' ? T('واجهة المبنى على صورة الإعلان. مقاساته تقديرية.', 'The front follows the photo in the ad. Its size is an estimate.') : T('شكل المبنى تقديري، وليس تصميمه الحقيقي.', 'The building is an estimate, not its real design.'))}</div>}
 
       {hint && !info && !msg && state === 'on' && !at && <div className="fhint high">{T('اكتب المكان في البحث ليطير إليه الصقر ويقف عنده، أو اسحب لتوجيهه. زر «قف» أو نقرتان سريعتان توقفه فوراً', 'Type a place and the falcon flies there and stops, or drag to steer. The Stop button or two quick taps stop it at once')}</div>}
       {state === 'on' && !at && (
