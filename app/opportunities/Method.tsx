@@ -40,7 +40,7 @@ export default function Method({ data, past, latest, ar, cur, prev }: { data: Di
   return (
     <section className="card" style={{ gap: 14 }}>
       <h2>{T('كيف نرتّب الأحياء؟', 'How are districts ranked?')}</h2>
-      <p style={{ margin: 0, lineHeight: 1.7 }}>{T('البيانات رسمية، أما المعادلة فمن وضع المنصة. لم نجد جهة رسمية تصدر ترتيباً لجاذبية أحياء جدة، لذلك نوضح هنا كل قاعدة وسببها.', 'The data is official; the formula is the platform’s own. We found no official ranking of Jeddah districts, so every rule and its reason is set out here.')}</p>
+      <p style={{ margin: 0, lineHeight: 1.7 }}>{T('بيانات الصفقات والإيجارات رسمية، أما المعادلة فمن وضع المنصة. لم نجد جهة رسمية تصدر ترتيباً لجاذبية أحياء جدة، لذلك نوضح هنا كل قاعدة وسببها.', 'Deals and rents are official data; the formula is the platform’s own. We found no official ranking of Jeddah districts, so every rule and its reason is set out here.')}</p>
       <ol className="help">
         <li>{T(`نأخذ أعلى 60 حياً في قيمة الصفقات خلال ${cur}، ونقارنها بـ ${prev}.`, `Take the 60 districts with the highest deal value in ${cur} and compare them with ${prev}.`)}</li>
         <li>{T(`نستبعد البيع الجماعي بسعر واحد، والحي الذي تقل صفقاته المقارنة عن 50 في أي سنة. يبقى ${list.length} حياً.`, `Leave out bulk sales at one price, and districts with fewer than 50 comparable deals in either year. ${list.length} districts remain.`)}</li>
