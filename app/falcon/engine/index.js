@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { toWorld, toLngLat, clamp, mix, ease } from './geo.js';
 import { createSky } from './sky.js';
+import { createSurfaces } from './pbr.js';
 import { createCity } from './city.js';
 import { createHomes } from './homes.js';
 import { createLandmarks } from './landmarks.js';
@@ -17,7 +18,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   const phone = matchMedia('(pointer: coarse)').matches || innerWidth < 700, cores = navigator.hardwareConcurrency || 4, hi = !phone && cores > 4;
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false });
   renderer.info.autoReset = false; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; host.appendChild(renderer.domElement);
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, 1.2, 26000), sky = createSky(renderer, scene), U = sky.U;
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, 1.2, 26000), sky = createSky(renderer, scene), U = sky.U; U.fine = hi; U.uPbr = { value: createSurfaces(renderer, hi) };
   const post = createPost(renderer);
   const marks = createLandmarks({ scene, U }), homes = createHomes({ scene, mat: marks.mat, plotAt: (lng, lat) => import('./plot.js').then((m) => m.plotAt(assets.plots, lng, lat, 16)) });
   const city = createCity({ renderer, scene, U, hi, marks: { ...marks, covers: (x, z) => marks.covers(x, z) || homes.covers(x, z) }, fileUrl: assets.buildings, onError: (e) => on.error?.(e) });
@@ -197,6 +198,6 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     setHour(h) { live = h === 'now'; tSky = time + 240; sky.set(h); post.reset(); }, setInset(x, y) { inset.x = x; inset.y = y; }, pause(v) { paused = v; prev = performance.now(); },
     here() { return toLngLat(pos.x, pos.z); }, landHere() { const [lng, lat] = toLngLat(pos.x, pos.z); const t = { id: `spot:${lng.toFixed(6)},${lat.toFixed(6)}`, kind: 'spot', lng, lat, x: pos.x, z: pos.z, label: '', color: '#D4AF61' }; arrive(t); },
     stats: () => ({ ms: slow, ratio, shown, trace, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, W, H, ...city.state, pos: pos.toArray(), mode, speed, ...renderer.info.memory }), debug: { camera, scene, renderer, pos, bird, sky, post, place, SCALE, marks, city, homes, U, targets: () => all },
-    dispose() { stop = true; cancelAnimationFrame(raf); ro.disconnect(); city.dispose(); marks.dispose(); homes.dispose(); roads.dispose(); bird.dispose(); post.dispose(); sky.dispose(); setOutline(null); beamG.dispose(); beamM.dispose(); fenceM.dispose(); renderer.dispose(); renderer.domElement.remove(); pool.forEach((b) => b.remove()); words.forEach((b) => b.remove()); },
+    dispose() { stop = true; cancelAnimationFrame(raf); ro.disconnect(); city.dispose(); marks.dispose(); homes.dispose(); roads.dispose(); bird.dispose(); post.dispose(); U.uPbr.value.dispose(); sky.dispose(); setOutline(null); beamG.dispose(); beamM.dispose(); fenceM.dispose(); renderer.dispose(); renderer.domElement.remove(); pool.forEach((b) => b.remove()); words.forEach((b) => b.remove()); },
   };
 }

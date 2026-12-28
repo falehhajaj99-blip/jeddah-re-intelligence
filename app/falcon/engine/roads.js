@@ -3,12 +3,13 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { tileSize, tileX, tileZ, tileOf, hash } from './geo.js';
 import { withAir } from './sky.js';
+import { withSurface } from './pbr.js';
 
 const WIDE = { motorway: [3, 13], trunk: [3, 12], primary: [2, 9.5], secondary: [2, 8], tertiary: [1, 5.5] };
 /** Moving cars, street lamps and palms along the real main roads (OpenStreetMap). The roads are real; what stands or drives on them is decoration. */
 export function createRoads({ scene, U, hi, heightAt }) {
   const tiles = new Map(), MAX = hi ? 340 : 150; let url = null; const got = fetch('https://tiles.openfreemap.org/planet').then((r) => r.json()).then((j) => { url = j.tiles[0]; }); got.catch(() => {});
-  const mat = (o, key, fs) => { const m = new THREE.MeshStandardMaterial(o); m.onBeforeCompile = (s) => { s.uniforms.uNight = U.uNight; withAir(s, U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aL;varying float vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=aL;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vL;uniform float uNight;').replace('#include <emissivemap_fragment>', fs); }; m.customProgramCacheKey = () => key; return m; };
+  const mat = (o, key, fs) => { const m = key === 'car' ? new THREE.MeshPhysicalMaterial(o) : new THREE.MeshStandardMaterial(o); m.onBeforeCompile = (s) => { s.uniforms.uNight = U.uNight; withAir(s, U); if (key === 'palm') withSurface(s, U, 4, 1.1, 1.6); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aL;varying float vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=aL;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vL;uniform float uNight;').replace('#include <emissivemap_fragment>', fs); }; m.customProgramCacheKey = () => key; return m; };
   // a saloon car from its side outline: 0 paint, 1 glass and tyres, 2 headlights, 3 tail lights
   const carG = (() => {
     const P = [], C = [], L = [], I = [], q = (a, c, l) => { const k = P.length / 3; a.forEach((v) => { P.push(...v); C.push(...c); L.push(l); }); I.push(k, k + 1, k + 2, k, k + 2, k + 3); };
@@ -19,7 +20,7 @@ export function createRoads({ scene, U, hi, heightAt }) {
       q([[s * 0.8 - 0.2, 0.55, -2.27], [s * 0.8 + 0.05, 0.55, -2.27], [s * 0.8 + 0.05, 0.74, -2.27], [s * 0.8 - 0.2, 0.74, -2.27]].reverse(), white, 2); q([[s * 0.75 - 0.22, 0.62, 2.27], [s * 0.75 + 0.1, 0.62, 2.27], [s * 0.75 + 0.1, 0.82, 2.27], [s * 0.75 - 0.22, 0.82, 2.27]], [0.4, 0.02, 0.01], 3); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aL', new THREE.Float32BufferAttribute(L, 1)); g.setIndex(I); const u = g.toNonIndexed(); u.computeVertexNormals(); return u;
   })();
-  const carM = mat({ vertexColors: true, roughness: 0.28, metalness: 0.35, side: THREE.DoubleSide }, 'car', 'if(vL>2.5)totalEmissiveRadiance+=vec3(1.,.03,.01)*(.25+uNight*5.);else if(vL>1.5)totalEmissiveRadiance+=vec3(1.,.9,.7)*uNight*9.;');
+  const carM = mat({ vertexColors: true, roughness: 0.42, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.06, side: THREE.DoubleSide } /* metal flake under clear lacquer */, 'car', 'if(vL>2.5)totalEmissiveRadiance+=vec3(1.,.03,.01)*(.25+uNight*5.);else if(vL>1.5)totalEmissiveRadiance+=vec3(1.,.9,.7)*uNight*9.;');
   const cars = new THREE.InstancedMesh(carG, carM, MAX); cars.castShadow = true; cars.frustumCulled = false; cars.count = 0; cars.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(cars);
   const PAINT = [[0.8, 0.8, 0.79], [0.75, 0.75, 0.74], [0.45, 0.46, 0.47], [0.06, 0.06, 0.07], [0.25, 0.26, 0.28], [0.35, 0.05, 0.04], [0.55, 0.47, 0.36], [0.07, 0.12, 0.25]].map((c) => new THREE.Color(...c));
   for (let i = 0; i < MAX; i++) cars.setColorAt(i, PAINT[Math.floor(hash(i, 3) ** 1.5 * PAINT.length)]);

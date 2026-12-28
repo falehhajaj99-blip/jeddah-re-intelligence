@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WORLD, tileSize, tileX, tileZ, tileOf, hash, clamp } from './geo.js';
 import { withAir, AIR_PARS } from './sky.js';
+import { withRelief, withSurface } from './pbr.js';
 
 const IMG = (z, x, y) => `https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
 const CZ = 16, CS = tileSize(CZ); // a block of city is one zoom 16 tile, about 570 m wide
@@ -41,7 +42,7 @@ ${NOISE}
 /* how much of a pixel a repeated band covers: sharp close up, its true average far away, never flickering */
 float fp(float x,float a,float b,float w){w=max(w,1e-4);float y=x-.5*w,z=x+.5*w;return ((floor(z)-floor(y))*(b-a)+clamp(fract(z)-a,0.,b-a)-clamp(fract(y)-a,0.,b-a))/w;}
 vec3 wallTone(float s){return s<.26?vec3(.74,.70,.63):s<.50?vec3(.66,.56,.42):s<.68?vec3(.56,.46,.34):s<.84?vec3(.55,.53,.50):s<.94?vec3(.44,.32,.22):vec3(.60,.42,.31);}
-struct Wall{vec3 col;float rough;float metal;vec3 em;};
+struct Wall{vec3 col;float rough;float metal;vec3 em;vec2 b;float open;float l;};
 Wall facade(float u,float v,float W,vec4 B,vec3 N,vec3 wp,vec3 roof){
   float H=B.z,st=B.y,s0=B.x,s1=fract(s0*7.131),s2=fract(s0*23.77),s3=fract(s0*51.93),s4=fract(s0*97.31),s5=fract(s0*173.3);
   float fh=st==2.?3.7:3.4,nf=max(1.,floor((H-.7)/fh));fh=(H-.9)/nf;
@@ -50,21 +51,26 @@ Wall facade(float u,float v,float W,vec4 B,vec3 N,vec3 wp,vec3 roof){
   float far=smoothstep(.22,.8,max(wx,wy)),par=step(nf,y);
   vec3 base=mix(wallTone(s1),roof,.22),trim=mix(base*.62,wallTone(s4)*.95,.5);
   float id=floor(x)+floor(y)*57.+floor(dot(N.xz,vec2(3.1,7.7))*3.),hc=h21(vec2(id,s0*917.)),hd=h21(vec2(id+3.7,s0*311.));
-  Wall o;o.rough=.86;o.metal=0.;o.em=vec3(0.);
+  Wall o;o.rough=.86;o.metal=0.;o.em=vec3(0.);o.b=vec2(0.);o.open=1.;o.l=step(.5,s2);
   float dirt=vn(vec2(u*.9+s0*90.,v*.16))*.6+vn(vec2(u*3.1,v*2.7+s0*40.))*.4;
   vec3 c=base*(.86+.24*dirt);
   float hw=mix(.17,.29,s3),y0=.27,y1=mix(.70,.80,s5),win=0.,shop=0.;vec3 tint=vec3(.34,.39,.43);
   if(st==3.){ /* sheds: ribbed metal */
-    c=mix(vec3(.60,.60,.58),roof,.35)*(.86+.14*sin(u*18.)*(1.-smoothstep(.05,.3,fwz(u)*3.)))*(.85+.2*dirt);o.rough=.55;o.metal=.25;
+    c=mix(vec3(.60,.60,.58),roof,.35)*(.86+.14*sin(u*18.)*(1.-smoothstep(.05,.3,fwz(u)*3.)))*(.85+.2*dirt);o.rough=.55;o.metal=.25;o.l=4.;o.b.x=cos(u*18.)*.55*(1.-smoothstep(.05,.3,fwz(u)*3.));
     float g=fp(u/7.,.25,.75,fwz(u)/7.)*fp(v,.0,1.,fwz(v))*step(v,4.2);c=mix(c,vec3(.25,.27,.29),g*.8);
   }else if(curtain){
     float m=fp(x,.03,.97,wx),sp=fp(y,.0,.24,wy);win=m*fp(y,.26,.98,wy)*(1.-par);tint=s4<.5?vec3(.26,.36,.46):vec3(.42,.36,.28);
-    c=mix(vec3(.50,.50,.50),tint*.30,m*sp);o.rough=mix(.4,.16,m*sp);o.metal=.5*m*sp;
+    c=mix(vec3(.50,.50,.50),tint*.30,m*sp);o.rough=mix(.4,.16,m*sp);o.metal=.5*m*sp;o.b=vec2(groove(u,bw,.09,fwz(u)),0.)*.5;
   }else{
     float strip=step(.56,s4)*step(.5,st+s5*.4),band=fp(x,.5-hw-.10,.5+hw+.10,wx);
     c=mix(c,trim,band*strip*.85*(1.-par));
     c*=1.-.16*fp(y,.0,.035,wy)*(1.-strip*band);
     float inx=fp(x,.5-hw,.5+hw,wx),iny=fp(y,y0,y1,wy);win=inx*iny*(1.-par);
+    { /* the reveal: the wall turns in at the edge of each window, and the pane behind it is shaded by the lintel and one jamb */
+      float X=(abs(fract(x)-.5)-hw)*bw,Yt=(fract(y)-y1)*fh,Yb=(y0-fract(y))*fh,nr=(1.-smoothstep(.04,.22,max(fwz(u),fwz(v))))*(1.-par);
+      o.b.x+=sign(fract(x)-.5)*smoothstep(.10,.0,abs(X))*step(Yt,0.)*step(Yb,0.)*-.7*nr;o.b.y+=(smoothstep(.09,.0,abs(Yt))-smoothstep(.09,.0,abs(Yb)))*-.7*step(X,0.)*nr;
+      o.open=mix(1.,mix(.35,1.,smoothstep(0.,.42,-Yt)*smoothstep(-.02,.22,-X)),win*nr);
+      o.b.y+=groove(v,fh,.05,fwz(v))*.5*(1.-win);}
     float fr=fp(x,.5-hw-.035,.5+hw+.035,wx)*fp(y,y0-.045,y1+.035,wy)*(1.-par)-win;c=mix(c,strip>.5?c*.72:vec3(.80,.77,.71),clamp(fr,0.,1.)*.75);
     if(st==4.&&s2>.35){ /* rawasheen: wooden window screens of the old houses */
       float r=fp(x,.5-hw-.09,.5+hw+.09,wx)*fp(y,.12,.93,wy)*(1.-par);vec3 w=mix(vec3(.16,.085,.04),vec3(.10,.17,.15),step(.8,s4));
@@ -92,6 +98,8 @@ Wall facade(float u,float v,float W,vec4 B,vec3 N,vec3 wp,vec3 roof){
   vec3 dark=tint*.5+room*.05*(1.-far);
   o.col=mix(c,mix(tint,tint*.6,smoothstep(.0,.1,y1-fract(y))*.0),win);o.col=mix(o.col,dark,win*.5);
   o.rough=mix(o.rough,.07+.05*hc,win);o.metal=mix(o.metal,.82,win);
+  /* no two panes hang quite true, and none is perfectly flat */
+  o.b=mix(o.b,(vec2(hc,hd)-.5)*.05+(vec2(vn(vec2(u,v)*1.1),vn(vec2(v,u)*1.1+9.))-.5)*.035,win*(1.-far));
   o.col*=mix(.55,1.,smoothstep(-.5,9.,v));
   return o;}`;
 
@@ -100,17 +108,19 @@ function cityMaterial(U, poly) {
   m.userData.u = { uSat: { value: null }, uOrg: { value: new THREE.Vector3() } };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, m.userData.u, { uNight: U.uNight, uPx: U.uPx });
-    withAir(s, U);
+    withAir(s, U); withRelief(s, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aB;varying vec4 vB;varying vec3 vF;varying float vTop;varying vec3 vWN;${poly ? 'attribute vec3 aF;' : 'attribute vec3 aIn;'}`)
       .replace('#include <begin_vertex>', poly ? `vec3 transformed=position;vB=aB;vF=vec3(aF.xy.x,position.y,aF.y);vTop=aF.z;vWN=normal;`
         : `vec3 S=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
            vec3 transformed=position;transformed.xz-=sign(position.xz)*aIn.x*.24/S.xz;transformed.y+=aIn.y/S.y;
            vec3 T_=cross(vec3(0.,1.,0.),normal);float w_=dot(abs(T_),S);vB=aB;vF=vec3((.5+dot(position,T_))*w_,transformed.y*S.y,w_);vTop=aIn.z;vWN=normalize(mat3(instanceMatrix)*(normal/(S*S)));`);
-    s.fragmentShader = s.fragmentShader.replace('varying vec3 vWP;', `varying vec3 vWP;${FACADE}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${FACADE}`)
       .replace('#include <color_fragment>', /* glsl */`
         vec2 su=(vWP.xz-uOrg.xy)/uOrg.z;vec3 roof_=pow(texture2D(uSat,su).rgb,vec3(.80));Wall w_;
-        if(vTop>.5){float g=vn(vWP.xz*1.7)*.5+vn(vWP.xz*6.)*.5;w_.col=(vB.z>42.?mix(roof_,vec3(.42),.75):roof_*.92+.01)*(.86+.28*g);if(vTop>1.5)w_.col=mix(w_.col,vec3(.66,.61,.53),.55);w_.rough=.92;w_.metal=0.;w_.em=vec3(0.);}
+        if(vTop>.5){float g=vn(vWP.xz*1.7)*.5+vn(vWP.xz*6.)*.5;w_.col=(vB.z>42.?mix(roof_,vec3(.42),.75):roof_*.92+.01)*(.86+.28*g);if(vTop>1.5)w_.col=mix(w_.col,vec3(.66,.61,.53),.55);w_.rough=.92;w_.metal=0.;w_.em=vec3(0.);w_.b=vec2(0.);w_.open=1.;w_.l=2.;}
         else w_=facade(vF.x,vF.y,vF.z,vB,normalize(vWN),vWP,textureLod(uSat,su,5.).rgb);
+        bool top_=vTop>.5;Relief r_=relief(top_?(abs(vWN.y)>.5?vWP.xz:vec2(vWP.x+vWP.z,vWP.y))/1.9:vF.xy/(w_.l>3.5?1.2:2.3)+vB.x*37.,floor(w_.l+.5));float solid_=smoothstep(.45,.15,w_.metal)*smoothstep(.12,.45,w_.rough);
+        vec2 slope_=r_.n*(top_?.8:.75)*solid_+w_.b;float open_=mix(1.,r_.o,solid_)*w_.open;w_.col*=mix(1.,.52+.52*r_.o,solid_)*mix(1.,w_.open,.55);w_.rough=clamp(w_.rough+r_.r*.34*solid_,.04,1.);
         diffuseColor.rgb=w_.col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=w_.rough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=w_.metal;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=w_.em;');
@@ -123,16 +133,20 @@ function groundMaterial(U, far) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.96, depthFunc: far ? THREE.LessEqualDepth : THREE.AlwaysDepth });
   m.userData.u = { uSat: { value: null }, uOrg: { value: new THREE.Vector3() } };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, m.userData.u, { uTime: U.uTime, uPx: U.uPx }); withAir(s, U);
-    s.fragmentShader = s.fragmentShader.replace('varying vec3 vWP;', `varying vec3 vWP;uniform sampler2D uSat;uniform vec3 uOrg;uniform float uTime,uPx;${NOISE}
+    Object.assign(s.uniforms, m.userData.u, { uTime: U.uTime, uPx: U.uPx }); withAir(s, U); withRelief(s, U);
+    s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\nuniform sampler2D uSat;uniform vec3 uOrg;uniform float uTime,uPx;${NOISE}
       vec2 wave(vec2 p,float t){vec2 g=vec2(0.);float a=1.;for(int i=0;i<4;i++){vec2 d=vec2(cos(float(i)*1.9+.6),sin(float(i)*1.9+.6));float k=dot(p,d)*(.09+.12*float(i)*float(i))+t*(.7+.35*float(i))+vn(p*.05*(1.+float(i)))*4.;g+=d*cos(k)*a;a*=.62;}return g;}`)
       .replace('#include <color_fragment>', /* glsl */`
         vec2 q_=(vWP.xz-uOrg.xy)/uOrg.z;float b_=log2(uPx);vec3 c_=texture2D(uSat,q_,b_).rgb;/* give edges in the picture their bite back */c_=max(c_+(c_-texture2D(uSat,q_,b_+2.2).rgb)*.55,c_*.45);float D_=length(vWP-cameraPosition);
         float lum_=dot(c_,vec3(.33));float sea_=smoothstep(.004,.03,min(c_.b,c_.g)-c_.r*1.12)*(1.-smoothstep(.22,.4,lum_));
         /* grain that the picture is too coarse to hold, only close up */
         float nr_=1.-smoothstep(30.,260.,D_);c_*=1.+nr_*(vn(vWP.xz*2.3)*.22+vn(vWP.xz*9.)*.22-.22);
-        c_=pow(c_,vec3(.74))*1.22;diffuseColor.rgb=mix(c_,c_*.45,sea_);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.96,.10+.12*smoothstep(200.,4000.,D_),sea_);')
+        c_=pow(c_,vec3(.74))*1.22;diffuseColor.rgb=mix(c_,c_*.45,sea_);
+        /* what the ground is made of, read from its colour: dark and grey is asphalt, green is planting, the rest sand */
+        float grey_=1.-smoothstep(.02,.07,max(c_.r,max(c_.g,c_.b))-min(c_.r,min(c_.g,c_.b))),tar_=grey_*smoothstep(.30,.14,lum_),leaf_=smoothstep(.01,.05,c_.g-max(c_.r,c_.b))*smoothstep(.34,.2,lum_);
+        Relief r_=relief(vWP.xz/(tar_>.5?1.7:3.1),tar_>.5||leaf_>.5?2.:lum_>.42?0.:3.);float am_=(1.-sea_)*(1.-smoothstep(120.,420.,D_));
+        vec2 slope_=r_.n*mix(mix(.95,.55,tar_),1.3,leaf_)*am_;float open_=mix(1.,r_.o,am_);diffuseColor.rgb*=mix(1.,.45+.62*r_.o,am_);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(clamp(mix(.95,.74,tar_)+r_.r*.3*am_,.3,1.),.10+.12*smoothstep(200.,4000.,D_),sea_);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{vec2 g_=wave(vWP.xz,uTime)*.055*(1.-.6*smoothstep(300.,5000.,D_))*sea_;normal=normalize(normal+mat3(viewMatrix)*vec3(-g_.x,0.,-g_.y));}');
   };
   m.customProgramCacheKey = () => `ground${far ? 'F' : ''}`;
@@ -160,10 +174,10 @@ const inPoly = (x, y, p) => { let c = false; for (let i = 0, j = p.length - 1; i
 
 export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) {
   const simple = boxShape(false), full = boxShape(true), plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0.5);
-  const kitMat = new THREE.MeshStandardMaterial({ roughness: 0.7 }); kitMat.onBeforeCompile = (s) => withAir(s, U); kitMat.customProgramCacheKey = () => 'kit';
+  const kitMat = new THREE.MeshStandardMaterial({ color: 0xcfcac0, roughness: 0.7 }); kitMat.onBeforeCompile = (s) => { withAir(s, U); withSurface(s, U, 0, 1.3, 0.7); }; kitMat.customProgramCacheKey = () => 'kit';
   const depthMat = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); // shadows of the real shape, with its parapet and lower roof
   depthMat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aIn;').replace('#include <begin_vertex>', 'vec3 S=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));vec3 transformed=position;transformed.xz-=sign(position.xz)*aIn.x*.24/S.xz;transformed.y+=aIn.y/S.y;'); };
-  const whiteMat = kitMat.clone(); whiteMat.color.setRGB(0.74, 0.70, 0.62); whiteMat.onBeforeCompile = kitMat.onBeforeCompile; whiteMat.customProgramCacheKey = kitMat.customProgramCacheKey;
+  const whiteMat = kitMat.clone(); whiteMat.color.setRGB(0.60, 0.575, 0.52); whiteMat.onBeforeCompile = kitMat.onBeforeCompile; whiteMat.customProgramCacheKey = kitMat.customProgramCacheKey;
   const boxG = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), tankG = new THREE.CylinderGeometry(0.5, 0.5, 1, 10).translate(0, 0.5, 0), domeG = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
   const minG = new THREE.LatheGeometry([[0, 0], [1.6, 0], [1.6, 9], [1.3, 9.6], [1.25, 18], [2.1, 19], [2.1, 20.1], [1.0, 20.2], [0.95, 26], [1.5, 26.8], [1.5, 27.6], [0.7, 27.7], [0.75, 29], [0.95, 30.4], [0.35, 32], [0.08, 33.2], [0.05, 35], [0, 35]].map(([r, y]) => new THREE.Vector2(r, y)), 14);
   const blank = new THREE.DataTexture(new Uint8Array([150, 138, 120, 255]), 1, 1); blank.colorSpace = THREE.SRGBColorSpace; blank.needsUpdate = true;
