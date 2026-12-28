@@ -19,7 +19,7 @@ export type Offer = {
   source_url: string | null; contact: string | null; notes: string | null; status: 'open' | 'closed'; created_at: string;
   ptype?: PType | null; map_district_id?: number | null; loc_approx?: boolean; loc_kind?: 'pin' | 'street' | 'district' | 'manual' | null; source?: string | null; land_use?: string | null; seen_at?: string | null;
   /** set when matching ads (same type, price, area and spot) were folded into this one */
-  repeats?: number;
+  repeats?: number; alt?: [string, string | null] | null;
   /** price or area as typed in the ad, when the ad's own text corrects it or it cannot be right */
   price_ad?: number | null; area_ad?: number | null; area_bad?: boolean | null; price_bad?: boolean; loc_sure?: boolean | null;
   /** facts read from the ad text on the server, so lists do not need the text */
@@ -76,7 +76,7 @@ async function loadOffers() {
     if (!res.ok) throw new Error(String(res.status));
     const feed = (await new Response(res.body!.pipeThrough(new DecompressionStream('gzip'))).json()) as Feed;
     const m = new Map(readFeed(feed).map((o) => [o.id, o]));
-    for (const o of (mine.data ?? []) as Offer[]) m.set(o.id, { ...(await placed(o)), repeats: m.get(o.id)?.repeats });
+    for (const o of (mine.data ?? []) as Offer[]) m.set(o.id, { ...(await placed(o)), repeats: m.get(o.id)?.repeats, alt: m.get(o.id)?.alt });
     put({ offers: [...m.values()], hidden: feed.hidden, loaded: true, err: '' });
   } catch (e) { put({ loaded: true, err: e instanceof Error ? e.message : String(e) }); }
 }

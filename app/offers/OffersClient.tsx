@@ -19,6 +19,11 @@ type D = { id: number; ar: string; en: string; med: number | null; cx: number | 
 const fold = (s: string) => s.toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
 const num = (s: string) => { const v = Number(s.replace(/[,،\s]/g, '')); return s.trim() && v >= 0 ? v : null; };
 
+/** The platforms an offer is advertised on; anything not imported was added by the team. */
+const PLATFORMS: Record<string, [string, string]> = { aqar: ['عقار', 'Aqar'], bayut: ['بيوت', 'Bayut'], team: ['إضافة الفريق', 'Added by the team'] };
+const srcOf = (s: string | null | undefined) => (!s || s === 'manual' ? 'team' : s);
+const srcsOf = (o: Offer) => (o.alt ? [srcOf(o.source), o.alt[0]] : [srcOf(o.source)]);
+
 export default function OffersClient({ ar, districts, per }: { ar: boolean; districts: D[]; per: string }) {
   const T = (a: string, e: string) => (ar ? a : e);
   const off = useOffers(), land = useLand();
@@ -31,7 +36,14 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
     for (const o of off.offers) { const id = o.map_district_id ?? o.district_id; if (id) n.set(id, (n.get(id) ?? 0) + 1); }
     return districts.filter((d) => n.has(d.id)).map((d) => ({ d, n: n.get(d.id)! })).sort((a, b) => b.n - a.n);
   }, [off.offers, districts]);
-  const [f, setF] = useState({ text: '', kind: '', status: 'open', ptype: '', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
+  const pname = (s: string) => (PLATFORMS[s] ? T(...PLATFORMS[s]) : s);
+  // the platforms that have ads now, with how many; a new platform shows up here by itself
+  const srcs = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const o of off.offers) for (const s of srcsOf(o)) n.set(s, (n.get(s) ?? 0) + 1);
+    return [...n].sort((a, b) => b[1] - a[1]);
+  }, [off.offers]);
+  const [f, setF] = useState({ src: '', text: '', kind: '', status: 'open', ptype: '', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((o) => ({ ...o, [k]: e.target.value }));
   const [shown, setShown] = useState(40);
   useEffect(() => { setShown(40); }, [f]);
@@ -59,7 +71,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
     const type = PTYPES.find((x) => x.k === u.get('ptype'))?.k, area = (k: string) => (/^\d+$/.test(u.get(k) ?? '') ? u.get(k)! : '');
     if (d || type) setF((o) => ({ ...o, district: d ? (ar ? d.ar : d.en) : o.district, ptype: type ?? o.ptype, amin: area('amin') || o.amin, amax: area('amax') || o.amax }));
   }, [byId, ar]);
-  const reset = () => setF({ text: '', kind: '', status: 'open', ptype: '', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
+  const reset = () => setF({ src: '', text: '', kind: '', status: 'open', ptype: '', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
 
   const { rows, inDistrict } = useMemo(() => {
     const f = df;
@@ -75,12 +87,13 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
     const words = fold(f.text).split(/\s+/).filter(Boolean), dq = normDistrict(f.district);
     const dIds = new Set(findDistricts(f.district, districts).map((d) => d.id));
     const pass = (o: Offer) => {
+      if (f.src && !srcsOf(o).includes(f.src)) return false;
       if (f.kind && o.kind !== f.kind) return false;
       if (f.status && o.status !== f.status) return false;
       if (f.zone && o.zone !== f.zone) return false;
       if (f.ptype && o.ptype !== f.ptype) return false;
       // every word must appear in the ad or its district name, in any order
-      if (adNo && /^(https?:\/\/\S+|\d+)$/.test(f.text.trim())) { if (!o.source_url?.includes(adNo)) return false; }
+      if (adNo && /^(https?:\/\/\S+|\d+)$/.test(f.text.trim())) { if (!o.source_url?.includes(adNo) && !o.alt?.[1]?.includes(adNo)) return false; }
       else if (words.length && !hits?.ids.has(o.id)) { const t = titles.get(o.id) ?? ''; if (!words.every((w) => t.includes(w))) return false; }
       return inR(o.price_sar, f.pmin, f.pmax) && inR(areaDoubt(o) ? null : o.area_m2, f.amin, f.amax) && inR(ppm(o), f.smin, f.smax);
     };
@@ -128,6 +141,13 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
             </select>
           </div>
         </div>
+        {srcs.length > 1 && <div className="ffield">
+          <span className="flab">{T('المنصة', 'Platform')}</span>
+          <div className="pills">
+            <button type="button" aria-pressed={!f.src} onClick={() => setF((o) => ({ ...o, src: '' }))}>{T('الكل', 'All')}</button>
+            {srcs.map(([s, n]) => <button key={s} type="button" aria-pressed={f.src === s} onClick={() => setF((o) => ({ ...o, src: s }))}>{pname(s)}{off.loaded && <> <bdi>{n0(n)}</bdi></>}</button>)}
+          </div>
+        </div>}
         <More id="of-filters" title={T('فلاتر أكثر', 'More filters')} hint={extra ? T(`${extra} مفعّلة`, `${extra} on`) : T('السعر والمساحة', 'Price and area')}>
           <div className="fgrid adv">
           <div className="ffield">
@@ -160,7 +180,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
           </div>
           </div>
         </More>
-        {(extra > 0 || f.text || f.district || f.ptype) && <div className="fact"><button type="button" className="btn ghost" onClick={reset}>{T('مسح الفلاتر', 'Clear filters')}</button></div>}
+        {(extra > 0 || f.src || f.text || f.district || f.ptype) && <div className="fact"><button type="button" className="btn ghost" onClick={reset}>{T('مسح الفلاتر', 'Clear filters')}</button></div>}
       </section>
 
       <div className="mores">
@@ -217,6 +237,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                     {cmp.kind === 'front' && <span className="ocd">{T(`${posName(o.gp!, true)}: لا تُقارن بوسيط الحي`, `${posName(o.gp!, false)}: not compared with the district median`)}</span>}
                     <div className="oca">
                       {o.source_url && <a className="btn" href={o.source_url} target="_blank" rel="noreferrer">{o.source === 'aqar' ? T('فتح الإعلان في عقار ↗', 'Open ad on Aqar ↗') : o.source === 'bayut' ? T('فتح الإعلان في بيوت ↗', 'Open ad on Bayut ↗') : T('فتح الإعلان ↗', 'Open ad ↗')}</a>}
+                      {o.alt?.[1] && <a className="btn ghost" href={o.alt[1]} target="_blank" rel="noreferrer">{T(`وفي ${pname(o.alt[0])} ↗`, `Also on ${pname(o.alt[0])} ↗`)}</a>}
                       {(locKind(o) === 'pin' || locKind(o) === 'manual')
                         ? <Link className="btn ghost" href={`/map?mode=offers&offer=${o.id}`}>{T('على الخريطة', 'On map')}</Link>
                         : <Link className="btn ghost" href={`/map?mode=offers&locate=${o.id}`}>{T('حدد الموقع', 'Pin on map')}</Link>}
@@ -237,7 +258,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                       {notes.map((x) => <p key={x} className="note">{x}</p>)}
                       {fl && <div className="rl">{fl}</div>}
                       {rl && <div className="rl"><i>{T('نظام البناء (تقدير): ', 'Building rules (estimate): ')}</i>{rl}</div>}
-                      {o.source_url && <a className="src src-asm" href={o.source_url} target="_blank" rel="noreferrer"><i aria-hidden="true" />{o.source === 'aqar' ? T(`المصدر: إعلان في عقار، آخر ظهور ${o.seen_at?.slice(0, 10) ?? ''} ↗`, `Source: Aqar ad, last seen ${o.seen_at?.slice(0, 10) ?? ''} ↗`) : T('المصدر: إعلان خارجي ↗', 'Source: external ad ↗')}</a>}
+                      {o.source_url && <a className="src src-asm" href={o.source_url} target="_blank" rel="noreferrer"><i aria-hidden="true" />{o.source === 'aqar' ? T(`المصدر: إعلان في عقار، آخر ظهور ${o.seen_at?.slice(0, 10) ?? ''} ↗`, `Source: Aqar ad, last seen ${o.seen_at?.slice(0, 10) ?? ''} ↗`) : T(`المصدر: إعلان في ${pname(srcOf(o.source))} ↗`, `Source: ad on ${pname(srcOf(o.source))} ↗`)}</a>}
                       <div className="oca">
                         <Link className="btn ghost" href={`/report/${o.id}`} prefetch={false}>{T('تقرير', 'Report')}</Link>
                         <button type="button" className="btn ghost" onClick={() => off.setStatus(o.id, o.status === 'open' ? 'closed' : 'open')}>{o.status === 'open' ? T('إغلاق', 'Close') : T('إعادة فتح', 'Reopen')}</button>

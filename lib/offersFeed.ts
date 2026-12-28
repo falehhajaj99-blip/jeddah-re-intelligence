@@ -7,7 +7,7 @@ import type { Offer } from '@/app/map/Offers';
 
 /** Columns the lists and the map need. The ad text stays on the server: a card reads its own when it opens. */
 export const FEED_COLS = ['id', 'kind', 'title', 'price_sar', 'area_m2', 'zone', 'street_w', 'district_id', 'map_district_id', 'lng', 'lat', 'ptype', 'loc_kind', 'source', 'source_url', 'land_use', 'status', 'created_at', 'seen_at',
-  'repeats', 'price_ad', 'area_ad', 'area_bad', 'loc_sure', 'feat', 'gz', 'gx', 'gp', 'ga'] as const;
+  'repeats', 'price_ad', 'area_ad', 'area_bad', 'loc_sure', 'feat', 'gz', 'gx', 'gp', 'ga', 'alt'] as const;
 export type Feed = { at: string; cols: readonly string[]; rows: unknown[][]; hidden: Record<HideReason, number> };
 
 /** Price and area checked, plus the facts read from the text, so the text itself is not needed later. */
