@@ -985,7 +985,11 @@ main>header{margin-bottom:8px}
 .fbot{position:absolute;z-index:5;bottom:14px;inset-inline:12px;display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none}
 .fhome{position:absolute;z-index:4;bottom:12px;inset-inline-start:12px;max-width:min(330px,calc(100% - 24px));background:rgba(20,16,24,.78);color:#fff;border-radius:12px;padding:7px 14px;font-size:12.5px;line-height:1.6}
 .fhint{background:rgba(20,16,24,.78);color:#fff;border-radius:999px;padding:8px 16px;font-size:13px;text-align:center}
-.fhud{color:#fff;font-size:15px;text-shadow:0 1px 6px rgba(0,0,0,.7)}.fhud b{font-family:var(--num);font-size:24px}.fhud span{margin-inline-start:16px;font-size:13px}.fhud span b{font-size:16px}
+.fwhere{max-width:100%;background:rgba(20,16,24,.78);color:#fff;border-radius:16px;padding:8px 18px 9px;text-align:center;line-height:1.5}.fwhere>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fwhere b{font-size:18px;font-weight:700}.fwhere .st{font-size:14px;color:#F1EEF4}.fwhere .sp{font-size:12px;color:#C9C3CF}.fwhere .new{animation:fnew .5s ease-out}
+.fway{position:absolute;left:0;top:0;opacity:0;transition:opacity .3s;color:#fff;font-size:12.5px;font-weight:600;white-space:nowrap;padding:1px 9px 2px;border-radius:7px;background:rgba(20,16,24,.52);will-change:transform}.fway.on{opacity:.95}.fway.big{font-size:14.5px;font-weight:700}[dir=rtl] .fway{direction:rtl}
+.fway.trade::before,.fwhere i{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#E0B64F;margin-inline-end:5px;vertical-align:middle}
+@keyframes fnew{from{opacity:.2}}@media (prefers-reduced-motion:reduce){.fwhere .new{animation:none}.fway{transition:none}}
 .fbtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;pointer-events:auto}.fbtns .btn{min-height:46px;touch-action:manipulation;-webkit-touch-callout:none}
 .glass .fbtns .btn.ghost{background:#fff;color:#1C1C1E}.fbtns .btn:disabled{opacity:.65;cursor:default}
 @media (min-width:701px){.fstage .ppanel{top:68px}}

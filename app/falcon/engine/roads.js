@@ -7,7 +7,7 @@ import { withSurface } from './pbr.js';
 
 const WIDE = { motorway: [3, 13], trunk: [3, 12], primary: [2, 9.5], secondary: [2, 8], tertiary: [1, 5.5] };
 /** Moving cars, street lamps and palms along the real main roads (OpenStreetMap). The roads are real; what stands or drives on them is decoration. */
-export function createRoads({ scene, U, hi, heightAt }) {
+export function createRoads({ scene, U, hi, heightAt, ways }) {
   const tiles = new Map(), MAX = hi ? 340 : 150; let url = null; const got = fetch('https://tiles.openfreemap.org/planet').then((r) => r.json()).then((j) => { url = j.tiles[0]; }); got.catch(() => {});
   const mat = (o, key, fs) => { const m = key === 'car' ? new THREE.MeshPhysicalMaterial(o) : new THREE.MeshStandardMaterial(o); m.onBeforeCompile = (s) => { s.uniforms.uNight = U.uNight; withAir(s, U); if (key === 'palm') withSurface(s, U, 4, 1.1, 1.6); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aL;varying float vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=aL;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vL;uniform float uNight;').replace('#include <emissivemap_fragment>', fs); }; m.customProgramCacheKey = () => key; return m; };
   // a saloon car from its side outline: 0 paint, 1 glass and tyres, 2 headlights, 3 tail lights
@@ -47,7 +47,7 @@ export function createRoads({ scene, U, hi, heightAt }) {
     const t = { lines: [], set: [], cells: [], items: null }; tiles.set(k, t);
     try {
       await got; const b = await (await fetch(url.replace('{z}', 14).replace('{x}', X).replace('{y}', Y))).arrayBuffer(); if (tiles.get(k) !== t) return;
-      const l = new VectorTile(new PbfReader(new Uint8Array(b))).layers.transportation, s = tileSize(14), x0 = tileX(X, 14), z0 = tileZ(Y, 14), lamp = [], palm = []; if (!l) return;
+      const all = new VectorTile(new PbfReader(new Uint8Array(b))).layers, l = all.transportation, s = tileSize(14), x0 = tileX(X, 14), z0 = tileZ(Y, 14), lamp = [], palm = []; if (all.transportation_name) ways?.add(k, all.transportation_name, x0, z0, s); if (!l) return;
       for (let i = 0; i < l.length; i++) {
         const f = l.feature(i), w = WIDE[f.properties.class]; if (!w || f.type !== 2 || f.properties.brunnel === 'tunnel' || f.properties.ramp) continue; const one = f.properties.oneway === 1;
         for (const g of f.loadGeometry()) {
@@ -70,7 +70,7 @@ export function createRoads({ scene, U, hi, heightAt }) {
     const f = free(palm); const by = new Map(), size = (x, z) => 0.8 + 0.5 * hash(x, z, 2); for (const q of f) { const k = `${Math.floor(q[0] / CELL)}/${Math.floor(q[1] / CELL)}`; if (!by.has(k)) by.set(k, []); by.get(k).push(q); }
     for (const [k, l] of by) { const [i, j] = k.split('/').map(Number), a = mk(l, palmG, palmM, size, true), b = mk(l, palmFarG, palmM, size, false); a.visible = false; t.cells.push({ a, b, x: (i + 0.5) * CELL, z: (j + 0.5) * CELL }); }
   }
-  const drop = (k, t) => { t.set.forEach((o) => { scene.remove(o); o.dispose(); }); tiles.delete(k); };
+  const drop = (k, t) => { t.set.forEach((o) => { scene.remove(o); o.dispose(); }); tiles.delete(k); ways?.drop(k); };
   const run = []; let look = 0;
   return {
     update(x, z, dt, time) {

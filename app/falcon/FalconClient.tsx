@@ -9,6 +9,7 @@ import { measureOf, type Measured } from '@/app/map/Measure';
 import { findDistricts } from '@/lib/districtName';
 import { mn, n0, pct } from '@/lib/format';
 import type { Flight, Hour, Hud, Target } from './engine/index.js';
+import Where from './Where';
 
 export type FlyDistrict = { id: number; ar: string; en: string; deals: number | null; val: number | null; med: number | null; mom: number | null; lng: number; lat: number; rings: [number, number][][] };
 type Mode = 'offers' | 'land' | 'deals';
@@ -77,6 +78,8 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
   }, []);
   useEffect(() => { if (made) fly.current?.setTargets(targets[mode]); }, [made, targets, mode]);
   useEffect(() => { if (made) fly.current?.setHour(hour); }, [made, hour]);
+  // which streets are commercial axes, by the city's own building-rules document
+  useEffect(() => { if (!made) return; import('@/lib/axes').then(({ nearAxes }) => fly.current?.setTrade((lng, lat) => nearAxes(lng, lat, () => 40).length > 0)).catch(() => {}); }, [made]);
 
   // a link to one offer or one district flies straight there
   const linked = useRef(false);
@@ -193,6 +196,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
           <p>{T('ثمانية عشر مركزاً ومبنى مبنية على مسقطها الحقيقي وبواجهات مأخوذة من صورها المنشورة: ستارز أفينيو، سولز، رد سي مول، مول العرب، الأندلس، السلام، جدة بارك، عزيز، يو ووك، الصيرفي، هيفاء، فلامنجو، روشان، ذا فيلج، بوليفارد، قبة سنتربوينت، سوبر دوم وبرج الشراع. الارتفاعات وأماكن البوابات واللوحات تقديرية إلا ارتفاع سوبر دوم وبرج الشراع، وسولز مبني من صورة واجهتيه الغربية والجنوبية، والجهتان الأخريان تقديريتان. بقية الأسماء من OpenStreetMap، وواجهات مبانيها وشرفاتها وغرفها للشكل فقط.', 'Eighteen centres and buildings stand on their real outline, with fronts after published photos: Stars Avenue, SOUL\'S, Red Sea Mall, Mall of Arabia, Al Andalus, Al Salaam, Jeddah Park, Aziz, U Walk, Serafi, Haifaa, Flamingo, Roshan, The Village, Boulevard KSA, the Centrepoint dome, Super Dome and Sail Tower. Heights and the places of gates and signs are estimates, except the heights of Super Dome and Sail Tower. SOUL\'S follows a photo of its west and south sides; the other two are estimates. Other names come from OpenStreetMap, and the fronts, balconies and rooms of those buildings are for looks only.')}</p>
           <p>{T('مباني الإعلانات: خريطة المباني ينقصها نحو 3500 مبنى معلن، فنضع مكانها مبنى تقديرياً. واحد وعشرون منها بواجهة مأخوذة من صورة إعلانها، ومقاساتها واتجاهها تقديرية. السماء والشمس والقمر على ساعة جدة الحقيقية.', 'Buildings of ads: the building map lacks about 3,500 advertised ones, so an estimated building stands there. Twenty-one follow the front in their ad photo; their size and direction are estimates. Sky, sun and moon follow the real time in Jeddah.')}</p>
           <p>{T('العروض: الإعلانات ذات الموقع المؤكد فقط. الصفقات: ملفات وزارة العدل تذكر الحي ولا تذكر موقع القطعة، فيقف الصقر عند وسط الحي.', 'Offers: only ads with a confirmed place. Deals: Ministry of Justice files name the district, not the plot, so the falcon stops at the middle of the district.')}</p>
+          <p>{T('أسماء الشوارع من خريطة OpenStreetMap، وحدود الأحياء من خريطة الأحياء في المنصة. النقطة الذهبية تعني محوراً تجارياً في وثيقة نظام البناء بجدة، وغيابها لا يعني أن الشارع غير تجاري.', 'Street names come from OpenStreetMap and district borders from the district map of this platform. A gold dot marks a commercial axis in the Jeddah building-rules document; a street without one may still be commercial.')}</p>
           <p dir="ltr" className="fcred">Imagery © Esri, Vantor, Earthstar Geographics · Buildings © Microsoft · Buildings, streets © OpenStreetMap contributors (ODbL) · Roads © OpenFreeMap, OpenMapTiles</p>
         </div>
       )}
@@ -203,7 +207,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
       {state === 'on' && !at && (
         <div className="fbot">
           {hint && <div className="fhint">{T('اكتب المكان في البحث ليطير إليه الصقر ويقف عنده، أو اسحب لتوجيهه', 'Type a place and the falcon flies there and stops, or drag to steer')}</div>}
-          <div className="fhud" aria-hidden="true"><b dir="ltr">{hud?.kmh ?? 0}</b> {T('كم/س', 'km/h')}<span><b dir="ltr">{hud?.alt ?? 0}</b> {T('م ارتفاع', 'm up')}</span></div>
+          {hud && <Where hud={hud} ds={ds} ar={ar} />}
           <div className="fbtns">
             {goal ? <button className="btn" onClick={() => fly.current?.halt()}>{T(`في الطريق: ${goal.label}. إيقاف`, `On the way: ${goal.label}. Stop`)}</button>
               : <button className="btn" disabled={!aim} onClick={() => aim && fly.current?.go(aim.id)}>{aim ? T(`طِر إلى ${aim.label}`, `Fly to ${aim.label}`) : off.loaded || mode === 'deals' ? T('لا هدف أمامك', 'Nothing ahead') : T('جارٍ تحميل العروض', 'Loading offers')}</button>}
@@ -218,6 +222,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
       {at && stopped && (
         <div className="fbot">
           <div className="fhint" role="status">{at.kind === 'place' ? T(`وصلنا: ${at.label}. اسحب لتدور حوله`, `Here: ${at.label}. Drag to look around it`) : T('الصقر واقف. اسحب لتنظر حولك', 'The falcon is holding still. Drag to look around')}</div>
+          {hud && <Where hud={hud} ds={ds} ar={ar} still />}
           <div className="fbtns two"><button className="btn" onClick={leave}>{T('واصل الطيران', 'Fly on')}</button><button className="btn ghost" disabled={!count} onClick={() => fly.current?.next()}>{mode === 'deals' ? T('أقرب حي', 'Nearest district') : mode === 'land' ? T('أقرب أرض معروضة', 'Nearest land for sale') : T('أقرب عرض', 'Nearest offer')}</button></div>
         </div>
       )}

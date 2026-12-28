@@ -7,6 +7,7 @@ import { createHomes } from './homes.js';
 import { createLandmarks } from './landmarks.js';
 import { createBird, SCALE } from './bird.js';
 import { createRoads } from './roads.js';
+import { createWays } from './ways.js';
 import { createPost } from './post.js';
 import { createMirror } from './mirror.js';
 import { softShadows } from './shade.js';
@@ -25,7 +26,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   const marks = createLandmarks({ scene, U }), homes = createHomes({ scene, mat: marks.mat, plotAt: (lng, lat) => import('./plot.js').then((m) => m.plotAt(assets.plots, lng, lat, 16)) });
   const city = createCity({ renderer, scene, U, hi, marks: { ...marks, covers: (x, z) => marks.covers(x, z) || homes.covers(x, z) }, fileUrl: assets.buildings, onError: (e) => on.error?.(e) });
   const heightAt = (x, z) => Math.max(city.heightAt(x, z), homes.heightAt(x, z)), roofAt = (x, z) => Math.max(city.roofAt(x, z), homes.heightAt(x, z, 0));
-  const roads = createRoads({ scene, U, hi, heightAt }), bird = await createBird({ U, glb: assets.falcon, png: assets.feathers }); scene.add(bird.root); light_(sky);
+  const ways = createWays({ tags, ar, phone, roofAt, toLngLat }), roads = createRoads({ scene, U, hi, heightAt, ways }), bird = await createBird({ U, glb: assets.falcon, png: assets.feathers }); scene.add(bird.root); light_(sky);
   const SM = hi ? 2048 : phone ? 1536 : 1024, SR = hi ? 330 : 240, light = sky.sun; light.castShadow = true; light.shadow.mapSize.set(SM, SM); light.shadow.bias = -0.0006; light.shadow.normalBias = 0.35; light.shadow.radius = soft ? SR * 2 : 2.2;
   Object.assign(light.shadow.camera, { left: -SR, right: SR, top: SR, bottom: -SR, near: 10, far: 2600 }); light.shadow.camera.updateProjectionMatrix();
 
@@ -159,6 +160,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     show.forEach((t, i) => { const on_ = t === aim, w = mode === 'hold' && (on_ || Math.hypot(t.x - pos.x, t.z - pos.z) < 45) ? 0 : on_ ? 5 : 1.6 + t.d * 0.0016, h = on_ ? 190 : 85; M.compose(tmp3.set(t.x, 0, t.z), I4, tm2.set(w, h, w)); beams.setMatrixAt(i, M); const c = COL.set(t.color || '#D4AF61'); beamC.setXYZW(i, c.r, c.g, c.b, on_ ? 2.6 : 0.8); }); beams.count = show.length; beams.instanceMatrix.needsUpdate = beamC.needsUpdate = true; tagged = show;
   }
   const M = new THREE.Matrix4(), I4 = new THREE.Quaternion(), COL = new THREE.Color(); let tagged = [];
+  const onScreen = (x, y, z, out) => { tmp3.set(x, y, z).project(camera); out[0] = tmp3.x; out[1] = tmp3.y; return tmp3.z < 1; };
   function label() {
     const used = []; let n = 0; const r = host.getBoundingClientRect();
     for (const t of tagged) {
@@ -175,6 +177,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
       if (!(mode === 'hold' && p === goal.of) && (used.some((u) => Math.abs(u[0] - x) < 150 && Math.abs(u[1] - y) < 44) || (Math.abs(x - r.width / 2) < 90 && Math.abs(y - r.height * 0.56) < 60))) continue; used.push([x, y]); const b = words[w++], t = ar ? p.ar : p.en; if (b.textContent !== t) b.textContent = t; b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; b.hidden = false;
     }
     for (; w < words.length; w++) words[w].hidden = true;
+    ways.draw(onScreen, r.width, r.height, used, time);
   }
 
   /* ----- the loop ----- */
@@ -186,7 +189,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     if (stop) return; raf = requestAnimationFrame(frame); const raw = (now - prev) / 1000; prev = now; if (paused) return; const dt = clamp(raw, 0.001, 0.06); time += dt; U.uTime.value = time; renderer.info.reset();
     steer(dt); chase(dt); wings(dt); city.step();
     if (time > tCity) { tCity = time + 0.3; marks.update(pos.x, pos.z); homes.update(pos.x, pos.z, hi ? 700 : 520); const l = Math.hypot(vel.x, vel.z) || 1; city.update(pos.x, pos.z, mode === 'hold' ? 0 : vel.x / l, mode === 'hold' ? 0 : vel.z / l); }
-    if (time > tScan) { tScan = time + 0.25; scan(); }
+    if (time > tScan) { tScan = time + 0.25; scan(); ways.scan(pos, onScreen, camera.position, mode === 'hold' && !!goal && goal.kind !== 'stop' && goal.kind !== 'place'); }
     roads.update(pos.x, pos.z, dt, time);
     U.uStep.value = frames % 16; if (frames > 3) { mirror.step(pos, dt, snapped); snapped = false; }
     // the shadow map follows the falcon in whole steps, so shadow edges stay still
@@ -199,7 +202,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     if (raw < 0.5) { ms.push(raw * 1000); sum += raw; if (ms.length > 90) sum -= ms.shift() / 1000; } frames++;
     if (frames % 45 === 0 && ms.length >= 45) { const m = [...ms].sort((a, b) => a - b)[ms.length >> 1]; slow = m; if (before && m > before * 0.93) { ratio = Math.min(top, ratio / 0.86); held = time + 30; before = 0; ms.length = 0; fit(); } // fewer dots did not help (a phone saving power, say): keep the sharp picture
       else if (m > 27 && ratio > low && time > held) { before = m; ratio = Math.max(low, ratio * 0.86); ms.length = 0; fit(); } else if ((before = 0, m < 17.5) && ratio < top && frames % 270 === 0) { ratio = Math.min(top, ratio * 1.1); ms.length = 0; fit(); } }
-    if (time > tHud) { tHud = time + 0.2; const [lng, lat] = toLngLat(pos.x, pos.z); on.hud?.({ kmh: Math.round(speed * 3.6), alt: Math.round(pos.y), lng, lat, mode, dist: goal ? Math.round(Math.hypot(goal.x - pos.x, goal.z - pos.z)) : null }); }
+    if (time > tHud) { tHud = time + 0.2; const [lng, lat] = toLngLat(pos.x, pos.z); on.hud?.({ kmh: Math.round(speed * 3.6), alt: Math.round(pos.y), lng, lat, mode, dist: goal ? Math.round(Math.hypot(goal.x - pos.x, goal.z - pos.z)) : null, head: ((-yaw * 180 / Math.PI) % 360 + 360) % 360, ...ways.under(pos.x, pos.z, mode === 'hold') }); }
     if (!started) { const s = city.state; if ((s.near && s.ready >= s.near * 0.7 && !s.queue) || time > 14) { started = true; on.ready?.(); } }
   }
   let live = (start.hour || 'now') === 'now', tSky = 240; sky.set(start.hour || 'now'); fit(); const [sx, sz] = toWorld(start.lng, start.lat); place(sx, sz, 120, start.yaw ?? 0); prev = performance.now(); raf = requestAnimationFrame(frame);
@@ -210,7 +213,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     get aim() { return aim; }, next() { const l = near.filter((t) => t !== aim && t !== last && t.d > 60); const t = l.sort((a, b) => a.d * (1 + a.a) - b.d * (1 + b.a))[0]; if (t) go(t.id); else if (all.length) go(all.reduce((a, b) => (Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) && a !== aim ? a : b)).id); },
     setHour(h) { live = h === 'now'; tSky = time + 240; sky.set(h); post.reset(); snapped = true; }, setInset(x, y) { inset.x = x; inset.y = y; }, pause(v) { paused = v; prev = performance.now(); },
     here() { return toLngLat(pos.x, pos.z); }, landHere() { const [lng, lat] = toLngLat(pos.x, pos.z); const t = { id: `spot:${lng.toFixed(6)},${lat.toFixed(6)}`, kind: 'spot', lng, lat, x: pos.x, z: pos.z, label: '', color: '#D4AF61' }; arrive(t); },
-    stats: () => ({ ms: slow, ratio, shown, trace, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, W, H, ...city.state, pos: pos.toArray(), mode, speed, ...renderer.info.memory }), debug: { camera, scene, renderer, pos, bird, sky, post, mirror, place, SCALE, marks, city, homes, U, targets: () => all },
+    setTrade: ways.setTrade, stats: () => ({ ms: slow, ratio, shown, trace, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, W, H, ...city.state, pos: pos.toArray(), mode, speed, ...renderer.info.memory }), debug: { ways, camera, scene, renderer, pos, bird, sky, post, mirror, place, SCALE, marks, city, homes, U, targets: () => all },
     dispose() { stop = true; cancelAnimationFrame(raf); ro.disconnect(); city.dispose(); marks.dispose(); homes.dispose(); roads.dispose(); bird.dispose(); post.dispose(); mirror.dispose(); U.uPbr.value.dispose(); sky.dispose(); setOutline(null); beamG.dispose(); beamM.dispose(); fenceM.dispose(); renderer.dispose(); renderer.domElement.remove(); pool.forEach((b) => b.remove()); words.forEach((b) => b.remove()); },
   };
 }

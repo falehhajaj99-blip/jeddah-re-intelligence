@@ -1,7 +1,9 @@
 export type Hour = 'now' | 'day' | 'sunset' | 'night';
 /** `type` is the kind of property in an ad: a building is put on its plot when the map has none there */
 export type Target = { quick?: boolean; type?: string | null; id: string; lng: number; lat: number; label: string; sub?: string; color?: string; kind?: string };
-export type Hud = { kmh: number; alt: number; lng: number; lat: number; mode: 'free' | 'auto' | 'hold'; dist: number | null };
+export type Hud = { kmh: number; alt: number; lng: number; lat: number; mode: 'free' | 'auto' | 'hold'; dist: number | null; head: number; on: Way | null; near: Way | null };
+/** a street: how many metres away, whether it is a main road, and whether it is a commercial axis of the building rules */
+export type Way = { name: string; m: number; trade: boolean; main: boolean };
 export type Place = { ar: string; en: string; lng: number; lat: number; x: number; z: number; rank: number; size: number; top?: number; from?: number; shaped: boolean };
 export type Flight = {
   /** named buildings; the ones modelled on their real shape come first */
@@ -13,6 +15,8 @@ export type Flight = {
   homeOf(id: string): 'photo' | 'estimate' | null;
   input: { x: number; y: number; boost: boolean }; setTargets(l: Target[]): void; readonly aim: Target | null;
   setHour(h: Hour): void; setInset(x: number, y: number): void; pause(v: boolean): void; here(): [number, number]; landHere(): void;
+  /** tells whether a spot lies on a commercial axis */
+  setTrade(f: (lng: number, lat: number) => boolean): void;
   stats(): Record<string, unknown>; dispose(): void;
 };
 export function createFlight(o: {
