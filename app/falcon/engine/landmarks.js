@@ -169,7 +169,7 @@ Skin skin(vec3 k,vec3 wp){
     vec2 q=vec2(u,v)/1.9,i_=floor(q);float far=smoothstep(.3,.9,max(wu,wv)/1.9),r=mix(step(.66,h21(i_+8.)),.33,far),j=fp(q.x,.02,.98,wu/1.9)*fp(q.y,.02,.98,wv/1.9);o.col=mix(vec3(.70,.62,.47),vec3(.84,.82,.76),r)*(.78+.22*j)*(.9+.14*vn(vec2(u,v)*.3));o.rough=.55;
   }else if(t==21){ /* folded fins laid like a weave over glass */
     float x=u/3.1,y=v/4.05,fx=wu/3.1,fy=wv/4.05;float row=floor(y),X=x+mod(row,2.)*.5,far=smoothstep(.25,.8,max(fx,fy));float w=abs(fract(X)-.5)*2.,h=fract(y);float f=mix(smoothstep(-.12,.12,w-mix(.75,.25,h)),.5,far);
-    o.col=mix(vec3(.06,.10,.13),vec3(.60,.53,.44)*(.75+.5*mix(step(.5,fract(X)),.5,far)),f);o.rough=mix(.1,.42,f);o.metal=mix(.85,.45,f);o.em=vec3(1.,.44,.12)*uNight*mix(.10,.34,f)+vec3(1.,.8,.55)*uNight*(1.-f)*step(.7,h21(vec2(floor(x/3.),row)))*.12*(1.-far);
+    o.col=mix(vec3(.06,.10,.13),vec3(.60,.53,.44)*(.75+.5*mix(step(.5,fract(X)),.5,far)),f);o.rough=mix(.1,.42,f);o.metal=mix(.85,.45,f);o.em=vec3(1.,.44,.12)*uNight*mix(.03,.15,f)+vec3(1.,.8,.55)*uNight*(1.-f)*step(.7,h21(vec2(floor(x/3.),row)))*.12*(1.-far);
   }else if(t==22){float s=fp(u/8.56,.0,.985,wu/8.56)*fp(v/8.2,.0,.985,wv/8.2);o.col=vec3(.70,.71,.71)*mix(.84,1.,s)*(.92+.12*vn(vec2(u,v)*.1));o.rough=.46;o.metal=.08;o.em=vec3(.10,.28,1.)*uNight*.22;
   }else if(t==0||t==2||t==3||t==6||t==8){
     float fh=t==6?4.1:4.25,bw=t==6?3.2:1.5;float x=u/bw,y=v/fh,fx=wu/bw,fy=wv/fh;vec2 id=vec2(floor(x),floor(y));float far=smoothstep(.25,.9,max(fx,fy));
