@@ -314,6 +314,9 @@ const NAME_ONLY = /السليمان|متعب|عسفان/;
 /** The other listed streets are found by position (lib/axes.ts), not by name. */
 export const nameOnlyHints = (roads: string[]) => streetHints(roads.filter((r) => NAME_ONLY.test(r)));
 
+/** "منطقة عمائر" / "حي فلل": the zone the advertiser states. Newer plans can differ from the Atlas. */
+const SAID = /(?<!مقابل )(?:منطق[ةه]|حي|مخطط|نظام(?: البناء)?)\s*[:(]?\s*(?:ال)?(فلل|عمائر|عماير)(?![\u0621-\u064A])/u;
+
 export type ZoneGuess = { zone: ZoneKey; ax?: AxisKey; why: { ar: string; en: string }; alt?: ZoneKey };
 /** Best guess of a land ad's zone. `ga`: what the Local Plan Atlas shows at the pin (lib/atlasZones.ts); a pin can be metres off, so this stays an estimate.
  *  `gx`: the axis the pinned plot faces (lib/axes.ts), null when its pin faces none. Many ads name the Corniche or a main
@@ -332,12 +335,17 @@ export function guessZone(o: { title?: string | null; notes?: string | null; lan
   const use = o.land_use ?? '';
   const sw = o.street_w ?? null;
   const com = /تجاري/.test(use) || /تجاري|تجارية/.test(o.title ?? '');
+  const m = text.match(SAID)?.[1], said: ZoneKey | null = m ? (m === 'فلل' ? 'sf' : 'sa') : null;
+  const claim = said === 'sf' ? t('الإعلان يذكر أنها منطقة فلل', 'The ad says it is a villa area') : t('الإعلان يذكر أنها منطقة عمائر', 'The ad says it is an apartment-building area');
   if (o.ga) {
     const hit = fromCode(o.ga), z = atlasZone(hit), gap = atlasGap(hit);
     const says = t(`أطلس المخطط المحلي 1445هـ يرسم هذا الموقع: ${atlasText(hit, true)}.`, `The Local Plan Atlas 1445H shows this spot as: ${atlasText(hit, false)}.`);
     if (com && !hit.strip && (z === 'sa' || z === 'sf' || z === 'sfa')) return { zone: z === 'sa' ? 'tr_sa' : 'tr_sf', why: t(`الإعلان يصفها تجارية، فافترضنا شارعاً تجارياً محلياً. ${says.ar}`, `The ad says commercial, so a local commercial street is assumed. ${says.en}`), alt: z };
+    if (said && gap) return { zone: said, why: t(`${claim.ar}. ${says.ar} تأكد من المخطط المعتمد للأرض.`, `${claim.en}. ${says.en} Check the plot\u2019s approved plan.`) };
+    if (said && (z === 'sa' || z === 'sf' || z === 'sfa') && (said === 'sa') !== (z === 'sa')) return { zone: z, alt: said, why: t(`${says.ar} لكن ${claim.ar}، فقد يكون لها مخطط معتمد أحدث: تأكد منه.`, `${says.en} But ${claim.en.replace('The', 'the')}, so a newer approved plan may apply: check it.`) };
     if (z || gap) return { zone: z ?? 'other', why: gap ? t(`${says.ar} ${gap.ar}`, `${says.en} ${gap.en}`) : says };
   }
+  if (said && !com) return { zone: said, why: t(`${claim.ar}.`, `${claim.en}.`), alt: said === 'sa' ? 'sf' : 'sa' };
   if (com) {
     return sw != null && sw >= 30
       ? { zone: 'tr1', why: t(`الإعلان يصفها تجارية على شارع ${sw} م، فافترضنا شارعاً تجارياً رئيساً.`, `The ad says commercial on a ${sw} m street, so a main commercial street is assumed.`), alt: 'tr_sa' }

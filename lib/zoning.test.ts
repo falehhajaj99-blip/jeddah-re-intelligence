@@ -67,4 +67,7 @@ assert.equal(guessZone({ gx: null, ga: 1 }).zone, 'sf'); assert.equal(guessZone(
 assert.equal(guessZone({ gx: null, ga: (4 << 5) | 1 }).zone, 'th1'); assert.equal(guessZone({ gx: null, ga: 1, title: 'أرض تجارية للبيع' }).zone, 'tr_sf');
 assert.equal(guessZone({ gx: 'cor_t1', ga: 1 }).zone, 'th1'); assert.equal(guessZone({ gx: null }).zone, 'sa');
 assert.equal(atlasCode({ area: 3, strip: 6, near: null }), 6 * 32 + 3);
+assert.equal(guessZone({ gx: null, ga: 20, notes: 'منطقة عماير 6 ادوار' }).zone, 'sa'); // subdivided after the Atlas
+{ const g = guessZone({ gx: null, ga: 1, notes: 'حي عماير' }); assert.equal(g.zone, 'sf'); assert.equal(g.alt, 'sa'); }
+assert.equal(guessZone({ notes: 'حي النهضه منطقة فلل' }).zone, 'sf'); assert.equal(guessZone({ gx: null, ga: 1, notes: 'مقابل مخطط عماير' }).alt, undefined);
 console.log('atlas: all checks passed');
