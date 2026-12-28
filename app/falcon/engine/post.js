@@ -24,7 +24,7 @@ export function createPost(renderer) {
   const shaft = mat(`uniform sampler2D t;uniform vec2 sun;uniform float len;
     void main(){vec2 s=(sun-vUv)*len/12.;vec2 p=vUv;vec3 c=vec3(0.);float w=1.,a=0.;for(int i=0;i<12;i++){c+=texture2D(t,p).rgb*w;a+=w;w*=.93;p+=s;}gl_FragColor=vec4(c/a,1.);}`, { t: v(null), sun: v(new THREE.Vector2()), len: v(1) });
   /* rays traced through the depth picture: short ones all round for the shade in corners, one long one to the sun for the small shadows the shadow map misses */
-  const rays = mat(`uniform sampler2D dep;uniform mat4 inv,vp;uniform vec3 eye,sun;uniform vec2 px;uniform float seed,near,far,sunK,keep;
+  const rays = mat(`uniform sampler2D dep;uniform mat4 inv,vp;uniform vec3 eye,sun,right,upv;uniform vec2 foc;uniform vec2 px;uniform float seed,near,far,sunK,keep;
     float lin(float d){return near*far/(far-d*(far-near));}
     vec3 pos(vec2 u,float d){vec4 p=inv*vec4(u*2.-1.,d*2.-1.,1.);return p.xyz/p.w;}
     void main(){float d=texture2D(dep,vUv).r;if(d>.99999||d<keep){gl_FragColor=vec4(1.);return;}
@@ -32,12 +32,16 @@ export function createPost(renderer) {
       vec3 a=pos(vUv+vec2(px.x,0.),texture2D(dep,vUv+vec2(px.x,0.)).r)-p,a2=p-pos(vUv-vec2(px.x,0.),texture2D(dep,vUv-vec2(px.x,0.)).r);if(dot(a2,a2)<dot(a,a))a=a2;
       vec3 b=pos(vUv+vec2(0.,px.y),texture2D(dep,vUv+vec2(0.,px.y)).r)-p,b2=p-pos(vUv-vec2(0.,px.y),texture2D(dep,vUv-vec2(0.,px.y)).r);if(dot(b2,b2)<dot(b,b))b=b2;
       vec3 n=normalize(cross(a,b));float g=fract(52.9829189*fract(dot(gl_FragCoord.xy+seed*5.588238,vec2(.06711056,.00583715))));
-      float R=clamp(z*.035,.7,7.),o=0.;
-      for(int i=0;i<6;i++){float k=(float(i)+g)/6.,t=k*6.2831853*2.4+g*6.283;vec3 q=vec3(cos(t)*sqrt(1.-k*k*.8),k*.9,sin(t)*sqrt(1.-k*k*.8));vec3 e=q-2.*min(dot(q,n),0.)*n;e=normalize(e+n*.35);
-        vec4 c=vp*vec4(p+n*z*.0015+e*R*(.15+.85*fract(g+float(i)*.618)),1.);vec2 u=c.xy/c.w*.5+.5;float s=lin(texture2D(dep,u).r),w=c.w-s;o+=step(z*.002,w)*smoothstep(R*2.2,R*.4,w)*step(keep,texture2D(dep,u).r);}
+      /* how much of the sky each point can see: the horizon is searched both ways along one line, which turns from frame to frame */
+      float R=clamp(z*.06,1.2,14.),g2=fract(g*7.31+seed*.618),an=3.14159265*g;vec2 dr=vec2(cos(an),sin(an));vec3 Vw=normalize(eye-p),dw=right*dr.x+upv*dr.y;
+      vec2 sp=dr*vec2(foc.x,foc.y)*min(R/z,.45)*.5;vec2 hz=vec2(-1.);
+      for(int j=0;j<2;j++){float sd=j==0?-1.:1.;for(int i=0;i<4;i++){float k=(float(i)+g2*.9+.1)/4.;vec2 u=vUv+sp*sd*k*k+dr*px*sd*1.5;float dd=texture2D(dep,u).r;vec3 e=pos(u,dd)-p;float l=length(e),ch=dot(e,Vw)/max(l,1e-4);ch=mix(ch,-1.,smoothstep(R*.45,R*1.3,l));if(j==0)hz.x=max(hz.x,ch);else hz.y=max(hz.y,ch);}}
+      vec3 od=dw-Vw*dot(dw,Vw),ax=normalize(cross(od,Vw)),pn=n-ax*dot(n,ax);float pl=max(length(pn),1e-4),cn=clamp(dot(pn,Vw)/pl,0.,1.),ga=sign(dot(od,pn))*acos(cn);
+      float h1=ga+max(-acos(clamp(hz.x,-1.,1.))-ga,-1.5707963),h2=ga+min(acos(clamp(hz.y,-1.,1.))-ga,1.5707963);
+      float ao=clamp(pl*.25*((-cos(2.*h1-ga)+cn+2.*h1*sin(ga))+(-cos(2.*h2-ga)+cn+2.*h2*sin(ga))),0.,1.);ao=ao/(ao+(1.-ao)*.82);/* light passed on between pale walls */
       float sh=1.;if(sunK>0.&&z<260.&&dot(n,sun)>.05){float L=clamp(z*.03,.6,4.);for(int i=0;i<7;i++){vec4 c=vp*vec4(p+n*z*.002+sun*L*(float(i)+.4+g*.6)/7.,1.);vec2 u=c.xy/c.w*.5+.5;float dd=texture2D(dep,u).r,w=c.w-lin(dd);if(w>z*.0025&&w<L*.5&&dd>keep){sh=mix(.45,1.,float(i)/9.);break;}}sh=mix(1.,sh,sunK*smoothstep(260.,160.,z));}
-      gl_FragColor=vec4(mix(1.,1.-o/6.*.95,smoothstep(700.,300.,z))*sh);}`,
-  { dep: v(null), inv: v(new THREE.Matrix4()), vp: v(new THREE.Matrix4()), eye: v(new THREE.Vector3()), sun: v(new THREE.Vector3()), px: v(new THREE.Vector2()), seed: v(0), near: v(1), far: v(1), sunK: v(0), keep: v(0) });
+      gl_FragColor=vec4(mix(1.,ao,.92*smoothstep(700.,300.,z))*sh);}`,
+  { dep: v(null), inv: v(new THREE.Matrix4()), vp: v(new THREE.Matrix4()), eye: v(new THREE.Vector3()), right: v(new THREE.Vector3()), upv: v(new THREE.Vector3()), foc: v(new THREE.Vector2()), sun: v(new THREE.Vector3()), px: v(new THREE.Vector2()), seed: v(0), near: v(1), far: v(1), sunK: v(0), keep: v(0) });
   /* the frames laid over each other */
   const join = mat(`uniform sampler2D t,dep,old,shade;uniform mat4 inv,prev;uniform vec2 px,jit,opx;uniform float keep,fresh,useAo,scale;
     vec3 sq(vec3 c){return c/(1.+max(c.r,max(c.g,c.b)));}
@@ -96,7 +100,7 @@ export function createPost(renderer) {
         jp2.copy(pm); crop.set(1 / rx, 0, 0, -p.x / rx, 0, 1 / ry, 0, -p.y / ry, 0, 0, 1, 0, 0, 0, 0, 1); pm.premultiply(crop); camera.projectionMatrixInverse.copy(pm).invert(); camera.layers.set(1);
         const au = renderer.shadowMap.autoUpdate, nu = renderer.shadowMap.needsUpdate; renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false; const bg = scene.background; scene.background = null; renderer.setRenderTarget(near_); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(scene, camera); scene.background = bg; renderer.shadowMap.autoUpdate = au; renderer.shadowMap.needsUpdate = nu;
         camera.layers.set(0); pm.copy(jp2); camera.projectionMatrixInverse.copy(pm).invert(); last.uniforms.own.value = near_.texture; last.uniforms.box.value.set((p.x - rx) * 0.5 + 0.5, (p.y - ry) * 0.5 + 0.5, rx, ry); }
-      if (trace) { const a = rays.uniforms; a.dep.value = main.depthTexture; a.inv.value.copy(jp).invert(); a.vp.value.copy(jp); a.sun.value.copy(sunDir); a.px.value.set(1 / W, 1 / H); a.seed.value = step; a.near.value = n; a.far.value = f; a.sunK.value = sunUp ? 1 : 0; a.keep.value = keep; draw(rays, ao); }
+      if (trace) { const a = rays.uniforms; a.dep.value = main.depthTexture; a.inv.value.copy(jp).invert(); a.vp.value.copy(jp); a.sun.value.copy(sunDir); a.eye.value.setFromMatrixPosition(camera.matrixWorld); a.right.value.setFromMatrixColumn(camera.matrixWorld, 0); a.upv.value.setFromMatrixColumn(camera.matrixWorld, 1); a.foc.value.set(pm.elements[0], pm.elements[5]); a.px.value.set(1 / W, 1 / H); a.seed.value = step; a.near.value = n; a.far.value = f; a.sunK.value = sunUp ? 1 : 0; a.keep.value = keep; draw(rays, ao); }
       first.uniforms.t.value = main.texture; first.uniforms.px.value.set(1 / W, 1 / H); first.uniforms.cut.value = 1.15 / exposure; draw(first, down[0]);
       blur.uniforms.k.value = 0;
       for (let i = 1; i < 5; i++) { blur.uniforms.t.value = down[i - 1].texture; blur.uniforms.add.value = down[0].texture; blur.uniforms.px.value.set(1 / down[i - 1].width, 1 / down[i - 1].height); draw(blur, down[i]); }

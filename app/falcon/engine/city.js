@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WORLD, tileSize, tileX, tileZ, tileOf, hash, clamp } from './geo.js';
 import { withAir, AIR_PARS } from './sky.js';
-import { withRelief, withSurface } from './pbr.js';
+import { withRelief, withSurface, ROOM } from './pbr.js';
 
 const IMG = (z, x, y) => `https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
 const CZ = 16, CS = tileSize(CZ); // a block of city is one zoom 16 tile, about 570 m wide
@@ -39,6 +39,7 @@ uniform sampler2D uSat;uniform vec3 uOrg;uniform float uNight;
 uniform float uPx;float fwz(float x){return fwidth(x)*uPx;}
 varying vec4 vB;varying vec3 vF;varying float vTop;varying vec3 vWN;
 ${NOISE}
+${ROOM}
 /* how much of a pixel a repeated band covers: sharp close up, its true average far away, never flickering */
 float fp(float x,float a,float b,float w){w=max(w,1e-4);float y=x-.5*w,z=x+.5*w;return ((floor(z)-floor(y))*(b-a)+clamp(fract(z)-a,0.,b-a)-clamp(fract(y)-a,0.,b-a))/w;}
 vec3 wallTone(float s){return s<.26?vec3(.74,.70,.63):s<.50?vec3(.66,.56,.42):s<.68?vec3(.56,.46,.34):s<.84?vec3(.55,.53,.50):s<.94?vec3(.44,.32,.22):vec3(.60,.42,.31);}
@@ -88,16 +89,18 @@ Wall facade(float u,float v,float W,vec4 B,vec3 N,vec3 wp,vec3 roof){
   /* light behind the glass. Close up, the ray through the pane is followed into the room to its walls, floor and lamp */
   float p=clamp(uNight*(st==2.?.62:.46),0.,.8),lit=max(mix(step(1.-p,hc),p,far),shop*step(.05,uNight));
   vec3 warm=mix(vec3(1.,.56,.24),vec3(1.,.80,.56),hd),room=vec3(.5);
-  if(max(wx,wy)<.10&&win>.01){
-    vec3 V=normalize(wp-cameraPosition),T=normalize(cross(vec3(0.,1.,0.),N)),d=vec3(dot(V,T),V.y,max(-dot(V,N),1e-3)),q=vec3(fract(x)*bw,fract(y)*fh,0.),S=vec3(bw,fh,4.6);
-    vec3 t=(mix(vec3(0.),S,step(0.,d))-q)/(d+vec3(equal(d,vec3(0.)))*1e-4);float tm=min(t.x,min(t.y,t.z));vec3 h=q+d*tm;
-    room=t.z<=tm?vec3(.62,.54,.45)*(.8+.4*step(.45,fract(h.x*.6+hd))):t.y<=tm?(d.y>0.?vec3(.85)+3.*(1.-smoothstep(.35,.6,length(h.xz-S.xz*.5))):vec3(.28,.19,.13)):vec3(.52,.45,.38);
-    float cur=smoothstep(.0,.03,abs(fract(x)-.5)-hw*mix(.35,.95,hd));room=mix(room,vec3(.72,.62,.48)*(.75+.25*sin(u*40.)),cur*.85);
+  float in_=smoothstep(.17,.09,max(wx,wy))*win;vec3 day=vec3(0.);
+  if(in_>.01){
+    vec4 rm=roomIn(vec2(fract(x)*bw,fract(y)*fh),vec3(bw,fh,4.6),N,wp,hd);
+    float cur=smoothstep(.0,.03,abs(fract(x)-.5)-hw*mix(.35,.95,hd))*(1.-shop)*step(st,2.);vec3 cl=vec3(.72,.62,.48)*(.75+.25*sin(u*40.));
+    room=mix(vec3(.5),mix(rm.rgb,cl,cur*.85),in_);
+    /* by day the room is lit through its own window and grows dim further in */
+    float fr=1.-abs(dot(normalize(wp-cameraPosition),N));day=mix(rm.rgb*exp(-rm.a*.42),cl*.75,cur*.85)*(1.-fr*fr*fr)*in_*(1.-uNight);
   }
   o.em+=win*warm*room*lit*(st==2.?2.6:2.1)*smoothstep(0.,.12,uNight)*mix(1.,.3,uNight);
-  vec3 dark=tint*.5+room*.05*(1.-far);
+  o.em+=day*(curtain?.10:.17);vec3 dark=tint*.42;
   o.col=mix(c,mix(tint,tint*.6,smoothstep(.0,.1,y1-fract(y))*.0),win);o.col=mix(o.col,dark,win*.5);
-  o.rough=mix(o.rough,.07+.05*hc,win);o.metal=mix(o.metal,.82,win);
+  o.rough=mix(o.rough,.07+.05*hc,win);o.metal=mix(o.metal,mix(.82,.55,in_),win);
   /* no two panes hang quite true, and none is perfectly flat */
   o.b=mix(o.b,(vec2(hc,hd)-.5)*.05+(vec2(vn(vec2(u,v)*1.1),vn(vec2(v,u)*1.1+9.))-.5)*.035,win*(1.-far));
   o.col*=mix(.55,1.,smoothstep(-.5,9.,v));
@@ -135,19 +138,36 @@ function groundMaterial(U, far) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, m.userData.u, { uTime: U.uTime, uPx: U.uPx }); withAir(s, U); withRelief(s, U);
     s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\nuniform sampler2D uSat;uniform vec3 uOrg;uniform float uTime,uPx;${NOISE}
-      vec2 wave(vec2 p,float t){vec2 g=vec2(0.);float a=1.;for(int i=0;i<4;i++){vec2 d=vec2(cos(float(i)*1.9+.6),sin(float(i)*1.9+.6));float k=dot(p,d)*(.09+.12*float(i)*float(i))+t*(.7+.35*float(i))+vn(p*.05*(1.+float(i)))*4.;g+=d*cos(k)*a;a*=.62;}return g;}`)
+#define MIRK sea_
+#define MIRR 420.
+      /* the sea: seven trains of waves running before the north-westerly, each at the speed its length gives it. What is too fine to draw becomes roughness instead.
+         xy: slope, z: height, w: slope lost */
+      /* open water in the picture: near black but never quite grey, or clearly blue-green */
+      float water(vec3 c){float l=dot(c,vec3(.33)),r=(min(c.g,c.b)-c.r)/(l+.0006);return max(smoothstep(.016,.007,l)*smoothstep(.04,.14,r),smoothstep(.12,.32,r)*smoothstep(.16,.07,l));}
+      float vq(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+      vec4 swell(vec2 p,float t,float px){vec4 o=vec4(0.);float L=26.,s=.012;p+=(vec2(vq(p*.017),vq(p*.017+7.))-.5)*13.+(vec2(vq(p*.09+3.),vq(p*.09+19.))-.5)*1.6;float n1=vq(p*.031+t*.03),n2=vq(p*.13-t*.04),n3=vq(p*.4+5.);
+        for(int i=0;i<14;i++){float f=float(i),a=.92+sin(f*f*1.7+f*2.4+.6)*1.25,k=6.2831853/L,w=smoothstep(.42,.16,px/L);vec2 d=vec2(cos(a),sin(a));float h=dot(p,d)*k-t*sqrt(9.81*k)+f*1.7,am=s*(.25+1.5*(i%3==0?n1:i%3==1?n2:n3)*(.5+n2));
+          o.xy+=d*cos(h)*am*w;o.z+=sin(h)*am/k*w;o.w+=am*am*.5*(1.-w);L*=.775;s*=1.12;}return o;}`)
       .replace('#include <color_fragment>', /* glsl */`
         vec2 q_=(vWP.xz-uOrg.xy)/uOrg.z;float b_=log2(uPx);vec3 c_=texture2D(uSat,q_,b_).rgb;/* give edges in the picture their bite back */c_=max(c_+(c_-texture2D(uSat,q_,b_+2.2).rgb)*.55,c_*.45);float D_=length(vWP-cameraPosition);
-        float lum_=dot(c_,vec3(.33));float sea_=smoothstep(.004,.03,min(c_.b,c_.g)-c_.r*1.12)*(1.-smoothstep(.22,.4,lum_));
+        float lum_=dot(c_,vec3(.33));float foam_=0.;float sea_=smoothstep(.004,.03,min(c_.b,c_.g)-c_.r*1.12)*(1.-smoothstep(.22,.4,lum_));
+        /* open water is near black in the picture: read it over 25 m, so that no shadow of a house passes for it */
+        float wide_=float(textureSize(uSat,0).x),lod_=max(log2(wide_*25./uOrg.z),log2(max(length(fwidth(q_))*wide_,1e-6)));vec3 b3=textureLod(uSat,q_,lod_).rgb,b6=textureLod(uSat,q_,max(lod_-2.3,0.)).rgb;float near_=1.-water(b3);
+        sea_=max(sea_*step(near_,.98),max(smoothstep(.75,.35,near_),water(b6)*max(smoothstep(.998,.88,near_),smoothstep(.30,.55,(min(b6.g,b6.b)-b6.r)/(dot(b6,vec3(.33))+.004))))*smoothstep(.10,.045,lum_));
         /* grain that the picture is too coarse to hold, only close up */
         float nr_=1.-smoothstep(30.,260.,D_);c_*=1.+nr_*(vn(vWP.xz*2.3)*.22+vn(vWP.xz*9.)*.22-.22);
-        c_=pow(c_,vec3(.74))*1.22;diffuseColor.rgb=mix(c_,c_*.45,sea_);
+        c_=pow(c_,vec3(.74))*1.22;diffuseColor.rgb=c_;vec4 sw_=vec4(0.);
+        if(sea_>.01){ /* the picture's own frozen ripples are blurred away; its colour still tells how deep the water is */
+          float px_=max(length(fwidth(vWP.xz))*uPx,.02);sw_=swell(vWP.xz,uTime,px_);float sh_=smoothstep(.03,.13,b3.g);
+          vec3 w3=mix(vec3(.003,.020,.036),mix(vec3(.010,.105,.115),b3*vec3(.5,1.05,1.),.45),sh_);w3+=vec3(.004,.050,.048)*clamp(sw_.z*1.6+.15,0.,1.)*(.4+sh_);
+          float lace=vn(vWP.xz*.55+sw_.xy*14.)*.45+vn(vWP.xz*1.9-uTime*.12)*.33+vn(vWP.xz*6.3+uTime*.2)*.22,wash_=near_*smoothstep(.46,.72,lace+.12*sin(near_*14.-uTime*.8+vn(vWP.xz*.05)*7.)),cap_=smoothstep(.60,.84,lace)*smoothstep(.60,.85,vn(vWP.xz*.045+uTime*.05))*smoothstep(.0,.12,sw_.z);
+          foam_=clamp(wash_*.55+cap_*.35,0.,1.)*(1.-smoothstep(500.,2500.,D_));diffuseColor.rgb=mix(c_,mix(w3,vec3(.62),foam_),sea_);}
         /* what the ground is made of, read from its colour: dark and grey is asphalt, green is planting, the rest sand */
         float grey_=1.-smoothstep(.02,.07,max(c_.r,max(c_.g,c_.b))-min(c_.r,min(c_.g,c_.b))),tar_=grey_*smoothstep(.30,.14,lum_),leaf_=smoothstep(.01,.05,c_.g-max(c_.r,c_.b))*smoothstep(.34,.2,lum_);
         Relief r_=relief(vWP.xz/(tar_>.5?1.7:3.1),tar_>.5||leaf_>.5?2.:lum_>.42?0.:3.);float am_=(1.-sea_)*(1.-smoothstep(120.,420.,D_));
         vec2 slope_=r_.n*mix(mix(.95,.55,tar_),1.3,leaf_)*am_;float open_=mix(1.,r_.o,am_);diffuseColor.rgb*=mix(1.,.45+.62*r_.o,am_);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(clamp(mix(.95,.74,tar_)+r_.r*.3*am_,.3,1.),.10+.12*smoothstep(200.,4000.,D_),sea_);')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{vec2 g_=wave(vWP.xz,uTime)*.055*(1.-.6*smoothstep(300.,5000.,D_))*sea_;normal=normalize(normal+mat3(viewMatrix)*vec3(-g_.x,0.,-g_.y));}');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(clamp(mix(.95,.74,tar_)+r_.r*.3*am_,.3,1.),clamp(sqrt(sqrt(.0016+sw_.w*1.6))*.62+foam_*.5,.07,.9),sea_);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{vec2 g_=sw_.xy*sea_;normal=normalize(normal+mat3(viewMatrix)*vec3(-g_.x,0.,-g_.y));}');
   };
   m.customProgramCacheKey = () => `ground${far ? 'F' : ''}`;
   return m;
@@ -170,6 +190,7 @@ function boxShape(detail) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('aIn', new THREE.Float32BufferAttribute(K, 3)); g.setIndex(I); return g;
 }
 
+const joined = (L) => { const g = new THREE.BufferGeometry(), I = []; let n = 0; for (const k of ['position', 'normal']) g.setAttribute(k, new THREE.Float32BufferAttribute(L.flatMap((q) => [...q.attributes[k].array]), 3)); for (const q of L) { I.push(...[...q.index.array].map((i) => i + n)); n += q.attributes.position.count; q.dispose(); } g.setIndex(I); return g; };
 const inPoly = (x, y, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
 
 export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) {
@@ -179,6 +200,9 @@ export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) 
   depthMat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aIn;').replace('#include <begin_vertex>', 'vec3 S=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));vec3 transformed=position;transformed.xz-=sign(position.xz)*aIn.x*.24/S.xz;transformed.y+=aIn.y/S.y;'); };
   const whiteMat = kitMat.clone(); whiteMat.color.setRGB(0.60, 0.575, 0.52); whiteMat.onBeforeCompile = kitMat.onBeforeCompile; whiteMat.customProgramCacheKey = kitMat.customProgramCacheKey;
   const boxG = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), tankG = new THREE.CylinderGeometry(0.5, 0.5, 1, 10).translate(0, 0.5, 0), domeG = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+  const partMat = kitMat.clone(); partMat.color.setRGB(1, 1, 1); partMat.onBeforeCompile = kitMat.onBeforeCompile; partMat.customProgramCacheKey = kitMat.customProgramCacheKey; const tint = new THREE.Color();
+  // a balcony one unit wide, high and deep: slab, solid front and two cheeks
+  const balcG = joined([[1, 0.15, 1, 0, 0, 0], [1, 0.85, 0.1, 0, 0.15, 0.45], [0.035, 0.85, 0.9, -0.4825, 0.15, -0.05], [0.035, 0.85, 0.9, 0.4825, 0.15, -0.05]].map(([w, h, d, x, y, z]) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z)));
   const minG = new THREE.LatheGeometry([[0, 0], [1.6, 0], [1.6, 9], [1.3, 9.6], [1.25, 18], [2.1, 19], [2.1, 20.1], [1.0, 20.2], [0.95, 26], [1.5, 26.8], [1.5, 27.6], [0.7, 27.7], [0.75, 29], [0.95, 30.4], [0.35, 32], [0.08, 33.2], [0.05, 35], [0, 35]].map(([r, y]) => new THREE.Vector2(r, y)), 14);
   const blank = new THREE.DataTexture(new Uint8Array([150, 138, 120, 255]), 1, 1); blank.colorSpace = THREE.SRGBColorSpace; blank.needsUpdate = true;
   const chunks = new Map(), tiles = new Map(), farT = new Map(); let index = null, base = 0, closed = false;
@@ -256,6 +280,20 @@ export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) 
       for (const m of [dm, mm]) { m.castShadow = true; m.boundingSphere = sphere(60); c.group.add(m); }
     }
   }
+  /** Grown from the same numbers that paint each wall, so that every part sits on its own window: balconies, ledges, cornices and shop canopies.
+      Typical of the city, not a survey of the one house. */
+  const fr = (v) => v - Math.floor(v), tone = (s) => (s < 0.26 ? [0.74, 0.70, 0.63] : s < 0.5 ? [0.66, 0.56, 0.42] : s < 0.68 ? [0.56, 0.46, 0.34] : s < 0.84 ? [0.55, 0.53, 0.50] : s < 0.94 ? [0.44, 0.32, 0.22] : [0.60, 0.42, 0.31]);
+  function dress(out, x, z, tx, tz, nx, nz, W, b) {
+    const st = b.f & 7, H = b.h, s0 = Math.fround(b.s); if (st === 3 || b.f & 16 || H > 70 || W < 3.2) return;
+    const s1 = fr(s0 * 7.131), s2 = fr(s0 * 23.77), s3 = fr(s0 * 51.93), s4 = fr(s0 * 97.31), s5 = fr(s0 * 173.3), curtain = st === 2 && (s5 > 0.52 || H > 45);
+    let fh = st === 2 ? 3.7 : 3.4; const nf = Math.max(1, Math.floor((H - 0.7) / fh)); fh = (H - 0.9) / nf; const bays = Math.max(1, Math.floor(W / (2.7 + 1.6 * s2))), bw = W / bays, a = Math.atan2(-tz, tx), c = tone(s1), k = tone(s4).map((v, i) => v * 0.475 + c[i] * 0.31);
+    const bar = (l, u0, u1, y, h, d, col) => l.push([x + tx * (u0 + u1) / 2 + nx * d / 2, y, z + tz * (u0 + u1) / 2 + nz * d / 2, u1 - u0, h, d, a, col]);
+    if (s3 > 0.3) bar(out.bars, -0.32, W + 0.32, H - 0.62, 0.3, 0.34, k);
+    if (curtain) return; const strip = s4 >= 0.56 && st + s5 * 0.4 >= 0.5;
+    if (!strip && s3 > 0.62) for (let i = 1; i < nf; i++) bar(out.bars, -0.08, W + 0.08, i * fh - 0.07, 0.16, 0.13, k);
+    if (st === 1 && s4 < 0.34) for (let j = 1; j < nf; j++) for (let i = 0; i < bays; i++) if (fr(i * 0.5 + s2) >= 0.5) bar(out.balc, (i + 0.07) * bw, (i + 0.93) * bw, j * fh - 0.06, 1.12, 1.15, s5 > 0.5 ? c : k);
+    if ((st === 2 || (st === 1 && s5 > 0.55)) && nf > 1) bar(out.bars, 0.15, W - 0.15, fh * 0.715, 0.12, 1.25, s4 > 0.5 ? [0.16, 0.15, 0.14] : k);
+  }
   /** what stands on roofs here: stair rooms, water tanks, cooling units */
   function furnish(c) {
     const { box, poly } = c.data, bx = [], tk = [];
@@ -266,8 +304,12 @@ export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) 
       for (let i = 0; i < n; i++) { [u, v] = at(in_(i + 5, w), in_(i + 15, d)); if (hash(s, i + 25) < 0.55) tk.push([u, y, v, 1.5, 1.5 + hash(s, i + 30) * 0.8, 1.5, 0]); else bx.push([u, y, v, 1.1, 1.0, 0.8, a]); }
     };
     box.forEach((b) => put(b.x, b.z, b.h, b.w, b.d, b.a, b.s, b.f & 7)); poly.forEach((b) => { if (inPoly(b.c[0], b.c[1], b.p)) put(b.c[0], b.c[1], b.h + 0.95, Math.sqrt(b.A) * 0.45, Math.sqrt(b.A) * 0.45, 0, b.s, b.f & 7); });
-    c.kit = [[bx, boxG, kitMat], [tk, tankG, whiteMat]].filter(([l]) => l.length).map(([l, g, mt]) => {
-      const m = new THREE.InstancedMesh(g, mt, l.length); l.forEach(([x, y, z, w, h, d, a], i) => { Q.setFromAxisAngle(UP, -a); m.setMatrixAt(i, M.compose(v1.set(x, y, z), Q, v2.set(w, h, d))); });
+    const out = { bars: [], balc: [] };
+    for (const b of box) { const ca = Math.cos(b.a), sa = Math.sin(b.a), X = b.x - c.x0, Z = b.z - c.z0; for (const [lx, lz, L, D] of [[0, 1, b.w, b.d], [1, 0, b.d, b.w], [0, -1, b.w, b.d], [-1, 0, b.d, b.w]]) { const nx = lx * ca - lz * sa, nz = lx * sa + lz * ca, tx = nz, tz = -nx; dress(out, X + nx * D / 2 - tx * L / 2, Z + nz * D / 2 - tz * L / 2, tx, tz, nx, nz, L, b); } }
+    for (const b of poly) { let A = 0; const p = b.p, n = p.length; for (let i = 0; i < n; i++) { const q = p[(i + 1) % n]; A += p[i][0] * q[1] - q[0] * p[i][1]; } const sg = Math.sign(A) || 1;
+      for (let i = 0; i < n; i++) { const a = p[i], q = p[(i + 1) % n], l = Math.hypot(q[0] - a[0], q[1] - a[1]); if (l < 3.2) continue; const nx = (q[1] - a[1]) / l * sg, nz = -(q[0] - a[0]) / l * sg, tx = nz, tz = -nx, o = tx * (q[0] - a[0]) + tz * (q[1] - a[1]) > 0 ? a : q; dress(out, o[0] - c.x0, o[1] - c.z0, tx, tz, nx, nz, l, b); } }
+    c.kit = [[bx, boxG, kitMat], [tk, tankG, whiteMat], [out.bars, boxG, partMat], [out.balc, balcG, partMat]].filter(([l]) => l.length).map(([l, g, mt]) => {
+      const m = new THREE.InstancedMesh(g, mt, l.length); l.forEach(([x, y, z, w, h, d, a, col], i) => { Q.setFromAxisAngle(UP, col ? a : -a); m.setMatrixAt(i, M.compose(v1.set(x, y, z), Q, v2.set(w, h, d))); if (col) m.setColorAt(i, tint.setRGB(...col)); });
       m.castShadow = m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(CS / 2, 20, CS / 2), CS * 0.76); c.group.add(m); return m;
     });
   }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { toWorld, tileSize, tileX, tileZ, tileOf, clamp, mix } from './geo.js';
 import { withAir } from './sky.js';
-import { withRelief } from './pbr.js';
+import { withRelief, ROOM } from './pbr.js';
 import { K, shape, rect } from './shape.js';
 import { MALLS } from './malls.js';
 
@@ -137,6 +137,7 @@ uniform float uNight;uniform float uTime;varying vec3 vK;varying vec3 vNW;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 float fp(float x,float a,float b,float w){w=max(w,1e-4);float y=x-.5*w,z=x+.5*w;return ((floor(z)-floor(y))*(b-a)+clamp(fract(z)-a,0.,b-a)-clamp(fract(y)-a,0.,b-a))/w;}
+${ROOM}
 struct Skin{vec3 col;float rough;float metal;vec3 em;vec2 b;float open;float l;};
 /* the picture on the screens: slow dunes of light, our own, not anyone's advertisement */
 vec3 show(vec2 p){float t=uTime*.22;vec3 c=vec3(.004,.012,.03);
@@ -159,7 +160,7 @@ Skin skin(vec3 k,vec3 wp){
       o.col=mix(c*dust*mix(1.,1.14,cor),mix(vec3(.05,.065,.08),c*.42,jamb),op);o.rough=mix(.75,.15,op*(1.-jamb));o.metal=.5*op*(1.-jamb);o.em=vec3(1.,.72,.42)*uNight*op*(.05+.10*step(.45,h21(id+3.)));
     }else if(g_==5){float x=u/2.6,y=v/2.4,fx=wu/2.6,fy=wv/2.4;vec2 id=vec2(floor(x/3.),floor(y));float far=smoothstep(.3,1.,max(fx,fy)),r=h21(id+5.),m=1.-fp(x,.045,.955,fx)*fp(y,.03,.97,fy)*(1.-fp(y,.70,.725,fy)*step(.5,r));
       float cur=step(.45,h21(id+11.))*(r<.7?fp(x/3.,.0,.16,fx/3.)+fp(x/3.,.84,1.,fx/3.):1.),fold=.8+.2*sin(u*24.)*(1.-far);vec3 in_=mix(vec3(.028,.034,.040)*(.7+.6*smoothstep(.0,1.,fract(y))),vec3(.40,.365,.31)*fold,clamp(cur,0.,1.)*.62);
-      o.col=mix(in_,vec3(.022),m);o.rough=mix(.05,.4,m);o.metal=.22*(1.-m);o.b=mix((vec2(r,h21(id+23.))-.5)*.045+(vec2(vn(vec2(u,v)*1.2),vn(vec2(v,u)*1.2+9.))-.5)*.03,vec2(groove(u,2.6,.10,wu),0.)*.8,m)*(1.-far);float lit=step(1.-.46*smoothstep(.1,1.,uNight),h21(id+17.));o.em=mix(vec3(1.,.70,.38),vec3(1.,.86,.68),h21(id+3.))*(1.-m)*vec3(1.,.86,.66)*(.004+lit*(.10+.17*cur*fold)*(.55+.45*r))*uNight;
+      o.col=mix(in_,vec3(.022),m);o.rough=mix(.05,.4,m);o.metal=.40*(1.-m);if(far<.9){vec4 r4=roomIn(vec2(fract(x/3.)*7.8,fract(y)*2.4+.2),vec3(7.8,2.9,5.5),normalize(vNW),wp,r);o.em+=r4.rgb*exp(-r4.a*.36)*(1.-cur*.7)*(1.-m)*(1.-far)*.12*(1.-uNight);}o.b=mix((vec2(r,h21(id+23.))-.5)*.045+(vec2(vn(vec2(u,v)*1.2),vn(vec2(v,u)*1.2+9.))-.5)*.03,vec2(groove(u,2.6,.10,wu),0.)*.8,m)*(1.-far);float lit=step(1.-.46*smoothstep(.1,1.,uNight),h21(id+17.));o.em+=mix(vec3(1.,.70,.38),vec3(1.,.86,.68),h21(id+3.))*(1.-m)*vec3(1.,.86,.66)*(.004+lit*(.10+.17*cur*fold)*(.55+.45*r))*uNight;
     }else{ /* big panes in slim frames */
       float x=u/2.6,y=v/2.4,fx=wu/2.6,fy=wv/2.4;vec2 id=vec2(floor(x),floor(y));float far=smoothstep(.25,.9,max(fx,fy)),r=mix(h21(id+5.),.5,far),m=1.-fp(x,.025,.975,fx)*fp(y,.03,.97,fy);
       o.col=mix((c*.62+.012)*(.88+.24*r),vec3(.10,.11,.12),m);o.rough=.07+.05*r;o.metal=.85*(1.-m*.5);float lit=mix(step(.42,h21(vec2(floor(x/3.),id.y)+17.)),.58,far);
@@ -187,6 +188,7 @@ Skin skin(vec3 k,vec3 wp){
     vec3 glass=t==6?vec3(.075,.15,.34):t==8?vec3(.20,.27,.30):vec3(.115,.215,.33);glass*=mix(.82+.36*r,1.,far);
     o.col=mix(glass,glass*1.5+vec3(.02,.03,.04),sp*.55);o.col=mix(o.col,vec3(.05,.065,.085),clamp(mull*.75+line*.6,0.,1.));o.rough=mix(.085+.05*r,.30,sp*.5);o.metal=.88;
     o.em=mix(vec3(1.,.72,.42),vec3(.80,.90,1.),h21(rm+3.))*lit*(1.-sp)*(1.-mull)*mix(.42,.17,uNight)*step(.02,uNight);
+    float in_=smoothstep(.20,.08,max(fx/2.,fy))*(1.-sp)*(1.-mull);if(t!=3&&t!=6&&in_>.01){vec4 r4=roomIn(vec2(fract(x/5.)*bw*5.,fract(y)*fh),vec3(bw*5.,fh,6.5),normalize(vNW),wp,h21(rm+3.));o.em=mix(o.em,o.em*r4.rgb*2.2,in_)+r4.rgb*exp(-r4.a*.34)*.085*in_*(1.-uNight);o.metal=mix(o.metal,.70,in_);}
     if(t==6){ /* bands of ribs across, a column of deep windows and two louvred plant floors */
       float rib=fp(y*4.,.0,.35,fy*4.);o.col=mix(glass*1.15,vec3(.10,.20,.46),rib*.55);o.rough=.30;o.metal=.55;float belt=1.-fp(v/21.,.018,.982,wv/21.);o.col*=1.-.6*belt;
       float w=step(3.,u)*step(u,14.)*fp((v-52.)/37.5,.0,.21,wv/37.5);o.col=mix(o.col,vec3(.03,.05,.08),w);o.rough=mix(o.rough,.08,w);

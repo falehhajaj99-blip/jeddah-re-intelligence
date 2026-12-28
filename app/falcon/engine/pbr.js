@@ -23,6 +23,23 @@ void main(){float e=1./512.;vec2 p=uv_;float h=H(p),k=uL<.5?.0075:uL<1.5?.010:uL
   float o=0.;for(int i=0;i<8;i++){float a=float(i)*.7854;o+=max(0.,H(p+vec2(cos(a),sin(a))*(i%2==0?.006:.014))-h);}
   gl_FragColor=vec4(clamp(g*.5+.5,0.,1.),clamp(.5+(fbm(p+.4,vec2(7.),5)-.5)*.9+(.5-h)*.35,0.,1.),clamp(1.-o*.62,0.,1.));}`;
 
+/** Interior mapping: a flat pane shows a room with depth. The ray through the glass is followed to the walls, floor, ceiling and furniture of a box behind it. */
+export const ROOM = /* glsl */`
+float hr(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+/* q: where on the room's front, S: its width, height and depth. rgb: what is seen, a: how deep in it lies */
+vec4 roomIn(vec2 q,vec3 S,vec3 N,vec3 wp,float s){
+  vec3 V=normalize(wp-cameraPosition),T=normalize(cross(vec3(0.,1.,0.),N)),d=vec3(dot(V,T),V.y,max(abs(dot(V,N)),.02)),o=vec3(q,0.);
+  vec3 t=(mix(vec3(0.),S,step(0.,d))-o)/(d+vec3(equal(d,vec3(0.)))*1e-4);float m=min(t.x,min(t.y,t.z));vec3 h=o+d*m,c;
+  vec3 wall=mix(vec3(.60,.53,.44),mix(vec3(.56,.60,.60),vec3(.70,.66,.60),fract(s*7.7)),step(.4,s));
+  if(t.z<=m){c=wall*.92;float a=abs(h.x-S.x*(.3+.4*s)),b=abs(h.y-S.y*.58);if(a<.62&&b<.42)c=a>.55||b>.35?vec3(.10,.07,.04):vec3(.25+.4*s,.30,.42-.3*s);/* a picture on the back wall, or a door */
+    else if(abs(h.x-S.x*.86)<.45&&h.y<2.1)c=vec3(.20,.13,.08);}
+  else if(t.y<=m)c=d.y>0.?vec3(.80)+2.6*(1.-smoothstep(.28,.5,length(h.xz-S.xz*.5))):mix(vec3(.34,.24,.16),vec3(.34,.10,.07)*(.7+.5*s),step(abs(h.x-S.x*.5),S.x*.3)*step(abs(h.z-S.z*.5),S.z*.28));
+  else c=wall*.78;
+  /* furniture on a plane half way in: a sofa or a table, and a tall cupboard or a plant */
+  float z=S.z*(.42+.2*s),k=z/d.z;if(k<m){vec2 f=o.xy+d.xy*k;float x=(f.x-S.x*(.22+.3*s))/(S.x*.42);if(x>0.&&x<1.&&f.y<(x<.12||x>.88?.68:.86)&&f.y>.08){c=mix(vec3(.30,.27,.24),vec3(.16,.20,.22),step(.5,fract(s*13.)))*(.7+.5*step(f.y,.45));m=k;h.z=z;}
+    else if(abs(f.x-S.x*(.86-.72*step(.5,s)))<.30&&f.y<1.75*(.7+.4*s)){c=s>.6?vec3(.06,.13,.04):vec3(.22,.15,.09);m=k;h.z=z;}}
+  return vec4(c,h.z);}`;
+
 export function createSurfaces(renderer, fine) {
   const N = 512, L = 5, rt = new THREE.WebGLRenderTarget(N, N, { depthBuffer: false }), scene = new THREE.Scene(), cam = new THREE.Camera(), data = new Uint8Array(N * N * 4 * L);
   const m = new THREE.ShaderMaterial({ uniforms: { uL: { value: 0 } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: 'varying vec2 uv_;void main(){uv_=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: BAKE }), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false; scene.add(q);

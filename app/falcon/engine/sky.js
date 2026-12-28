@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { heavens } from './sun.js';
+import { MIRROR_PARS, mirrorUniforms } from './mirror.js';
 
 /** The hours the view offers. el/az: the sun's height and compass direction in degrees; night: how many windows and lamps are lit. */
 export const HOURS = {
@@ -62,7 +63,7 @@ export function createSky(renderer, scene) {
   const bake = new THREE.ShaderMaterial({ uniforms: { uSun: { value: new THREE.Vector3() }, uMie: { value: 1 }, uClouds: { value: 1 } }, vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: BAKE, depthTest: false, depthWrite: false });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bake), qs = new THREE.Scene(), qc = new THREE.Camera(); quad.frustumCulled = false; qs.add(quad);
   const pm = new THREE.PMREMGenerator(renderer); let env = null;
-  const U = { uAir: { value: air.texture }, uHaze: { value: 1e-4 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uNight: { value: 0 }, uTime: { value: 0 }, uPx: { value: 1 } }; // uPx: how much finer the shown picture is than the drawn one
+  const U = { uAir: { value: air.texture }, uHaze: { value: 1e-4 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uNight: { value: 0 }, uTime: { value: 0 }, uPx: { value: 1 }, uStep: { value: 0 }, mirror: mirrorUniforms() }; // uPx: how much finer the shown picture is than the drawn one
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { t: { value: full.texture }, uSunDir: U.uSunDir, uDisc: { value: 1 }, uTrue: { value: new THREE.Vector3(0, 1, 0) }, uMoon: { value: new THREE.Vector3(0, -1, 0) }, uStars: { value: 0 }, uTime: U.uTime },
     vertexShader: 'varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position*100.,1.);gl_Position=p;}',
@@ -102,15 +103,27 @@ export function createSky(renderer, scene) {
   return { set, sun, lamps: [sun, glow], U, dir: U.uSunDir.value, get hour() { return hour; }, dispose() { full.dispose(); air.dispose(); env?.dispose(); pm.dispose(); bake.dispose(); dome.geometry.dispose(); dome.material.dispose(); } };
 }
 
+/** Panes and water mirror the city itself; everything rough keeps the plain light of the sky. */
+const MIRROR = /* glsl */`#include <lights_fragment_maps>
+#ifdef STANDARD
+#ifndef MIRK
+#define MIRK (smoothstep(.12,.45,metalnessFactor)*smoothstep(.26,.14,roughnessFactor))
+#define MIRR 170.
+#endif
+{float k_=MIRK;if(k_>.01){vec3 r_m=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);radiance=mix(radiance,mirrored(vWP,r_m,radiance,MIRR,roughnessFactor*7.),k_);}}
+#endif`;
+
 /** Aerial perspective: what is far takes on the scattered light of the air in that direction, blue losing most on the way. */
-export const AIR_PARS = /* glsl */`uniform sampler2D uAir;uniform float uHaze;varying vec3 vWP;${EQ}
+export const AIR_PARS = /* glsl */`${MIRROR_PARS}
+uniform sampler2D uAir;uniform float uHaze;varying vec3 vWP;${EQ}
 vec3 through(vec3 c,vec3 p){vec3 v=p-cameraPosition;float d=length(v);v/=max(d,.001);
   float low=mix(1.,.55,clamp(cameraPosition.y/900.,0.,1.));
   vec3 T=exp(-vec3(1.,1.18,1.5)*uHaze*low*max(d-40.,0.));
   return c*T+textureLod(uAir,eq(normalize(vec3(v.x,max(v.y,0.)+.035,v.z))),0.).rgb*(1.-T);}`;
 export function withAir(shader, U) {
-  Object.assign(shader.uniforms, { uAir: U.uAir, uHaze: U.uHaze });
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${AIR_PARS}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb=through(gl_FragColor.rgb,vWP);');
+  Object.assign(shader.uniforms, { uAir: U.uAir, uHaze: U.uHaze, uStep: U.uStep }); { const { blank, ...m } = U.mirror; Object.assign(shader.uniforms, m); }
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${AIR_PARS}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb=through(gl_FragColor.rgb,vWP);')
+    .replace('#include <lights_fragment_maps>', MIRROR);
   if (!shader.vertexShader.includes('varying vec3 vWP')) shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
     .replace('#include <project_vertex>', '#include <project_vertex>\n{vec4 w_=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nw_=instanceMatrix*w_;\n#endif\nvWP=(modelMatrix*w_).xyz;}');
 }

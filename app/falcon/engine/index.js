@@ -8,6 +8,8 @@ import { createLandmarks } from './landmarks.js';
 import { createBird, SCALE } from './bird.js';
 import { createRoads } from './roads.js';
 import { createPost } from './post.js';
+import { createMirror } from './mirror.js';
+import { softShadows } from './shade.js';
 
 /** the lamps of the scene also light the falcon's own layer */
 const light_ = (sky) => sky.lamps.forEach((l) => l.layers.enable(1));
@@ -17,14 +19,14 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), FWD = V(0, 0, -1)
 export async function createFlight({ host, tags, assets, start, on, ar = false, units = { km: 'km', m: 'm' } }) {
   const phone = matchMedia('(pointer: coarse)').matches || innerWidth < 700, cores = navigator.hardwareConcurrency || 4, hi = !phone && cores > 4;
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false });
-  renderer.info.autoReset = false; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; host.appendChild(renderer.domElement);
+  renderer.info.autoReset = false; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; const soft = softShadows(renderer); renderer.shadowMap.autoUpdate = false; host.appendChild(renderer.domElement);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, 1.2, 26000), sky = createSky(renderer, scene), U = sky.U; U.fine = hi; U.uPbr = { value: createSurfaces(renderer, hi) };
   const post = createPost(renderer);
   const marks = createLandmarks({ scene, U }), homes = createHomes({ scene, mat: marks.mat, plotAt: (lng, lat) => import('./plot.js').then((m) => m.plotAt(assets.plots, lng, lat, 16)) });
   const city = createCity({ renderer, scene, U, hi, marks: { ...marks, covers: (x, z) => marks.covers(x, z) || homes.covers(x, z) }, fileUrl: assets.buildings, onError: (e) => on.error?.(e) });
   const heightAt = (x, z) => Math.max(city.heightAt(x, z), homes.heightAt(x, z)), roofAt = (x, z) => Math.max(city.roofAt(x, z), homes.heightAt(x, z, 0));
   const roads = createRoads({ scene, U, hi, heightAt }), bird = await createBird({ U, glb: assets.falcon, png: assets.feathers }); scene.add(bird.root); light_(sky);
-  const SM = hi ? 2048 : phone ? 1536 : 1024, SR = hi ? 330 : 240, light = sky.sun; light.castShadow = true; light.shadow.mapSize.set(SM, SM); light.shadow.bias = -0.0006; light.shadow.normalBias = 0.35; light.shadow.radius = 2.2;
+  const SM = hi ? 2048 : phone ? 1536 : 1024, SR = hi ? 330 : 240, light = sky.sun; light.castShadow = true; light.shadow.mapSize.set(SM, SM); light.shadow.bias = -0.0006; light.shadow.normalBias = 0.35; light.shadow.radius = soft ? SR * 2 : 2.2;
   Object.assign(light.shadow.camera, { left: -SR, right: SR, top: SR, bottom: -SR, near: 10, far: 2600 }); light.shadow.camera.updateProjectionMatrix();
 
   /* ----- targets ----- */
@@ -33,7 +35,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   const beamM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime, k: { value: 1 } },
     vertexShader: 'attribute vec4 aC;varying vec4 c;varying float h,e;void main(){c=aC;h=position.y;vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);vec3 v=normalize(w.xyz-cameraPosition),n=normalize(vec3(position.x,0.,position.z));e=abs(dot(v,n));gl_Position=projectionMatrix*viewMatrix*w;}',
     fragmentShader: 'varying vec4 c;varying float h,e;uniform float uTime,k;void main(){float a=pow(1.-h,1.6)*e*e*c.a;a*=.8+.2*sin(h*26.-uTime*4.);gl_FragColor=vec4(c.rgb*a*k,1.);}' });
-  const beams = new THREE.InstancedMesh(beamG, beamM, BMAX), beamC = new THREE.InstancedBufferAttribute(new Float32Array(BMAX * 4), 4); beamG.setAttribute('aC', beamC); beams.frustumCulled = false; beams.count = 0; beams.renderOrder = 5; scene.add(beams);
+  const beams = new THREE.InstancedMesh(beamG, beamM, BMAX), beamC = new THREE.InstancedBufferAttribute(new Float32Array(BMAX * 4), 4); beamG.setAttribute('aC', beamC); beams.frustumCulled = false; beams.count = 0; beams.renderOrder = 5; let snapped = true; const mirror = createMirror(renderer, scene, U, hi, [beams]); scene.add(beams);
   const fenceM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime, k: beamM.uniforms.k, col: { value: new THREE.Color(1, 0.75, 0.3) } },
     vertexShader: 'attribute vec2 q;varying vec2 v;void main(){v=q;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 v;uniform float uTime,k;uniform vec3 col;void main(){float a=v.y<.0?.10:pow(1.-v.y,2.2)*.75+smoothstep(.07,.0,v.y)*2.;gl_FragColor=vec4(col*a*(.85+.15*sin(uTime*2.5))*k,1.);}' });
   let fence = null;
@@ -60,7 +62,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   /* ----- flying ----- */
   const pos = V(), vel = V(), q = new THREE.Quaternion(), camP = V(), camL = V(), camU = V(0, 1, 0), input = { x: 0, y: 0, boost: false }, tmp = V(), tm2 = V(), qa = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
   let yaw = 0, pitch = 0, roll = 0, speed = 34, mode = 'free', holdT = 0, arrivedAt = 0, orbit = 0, flapT = 0, snap = true, time = 0;
-  function place(x, z, y, dir) { pos.set(x, Math.max(y, heightAt(x, z) + 15), z); yaw = dir; pitch = -0.05; roll = 0; speed = 38; q.setFromEuler(eul.set(pitch, yaw, 0)); snap = true; post.reset(); city.update(x, z, -Math.sin(yaw), -Math.cos(yaw)); }
+  function place(x, z, y, dir) { pos.set(x, Math.max(y, heightAt(x, z) + 15), z); yaw = dir; pitch = -0.05; roll = 0; speed = 38; q.setFromEuler(eul.set(pitch, yaw, 0)); snap = true; post.reset(); snapped = true; city.update(x, z, -Math.sin(yaw), -Math.cos(yaw)); }
   const find = (id) => all.find((t) => t.id === id);
   /** Fly to a target. One far across the city is first brought near, so no one waits out minutes of travel. */
   function go(id) {
@@ -181,17 +183,18 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   function fit() { W = Math.max(2, host.clientWidth); H = Math.max(2, host.clientHeight); const s = Math.min(shown, Math.max(1, Math.sqrt(4.2e6 / (W * H)))), r = Math.min(ratio, s); U.uPx.value = r / s; renderer.setPixelRatio(s); renderer.setSize(W, H); post.size(Math.round(W * r) & ~1, Math.round(H * r) & ~1, Math.round(W * s), Math.round(H * s)); camera.aspect = W / H; }
   const ro = new ResizeObserver(fit); ro.observe(host);
   function frame(now) {
-    if (stop) return; raf = requestAnimationFrame(frame); const raw = (now - prev) / 1000; prev = now; if (paused) return; const dt = clamp(raw, 0.001, 0.06); time += dt; U.uTime.value = time;
+    if (stop) return; raf = requestAnimationFrame(frame); const raw = (now - prev) / 1000; prev = now; if (paused) return; const dt = clamp(raw, 0.001, 0.06); time += dt; U.uTime.value = time; renderer.info.reset();
     steer(dt); chase(dt); wings(dt); city.step();
     if (time > tCity) { tCity = time + 0.3; marks.update(pos.x, pos.z); homes.update(pos.x, pos.z, hi ? 700 : 520); const l = Math.hypot(vel.x, vel.z) || 1; city.update(pos.x, pos.z, mode === 'hold' ? 0 : vel.x / l, mode === 'hold' ? 0 : vel.z / l); }
     if (time > tScan) { tScan = time + 0.25; scan(); }
     roads.update(pos.x, pos.z, dt, time);
+    U.uStep.value = frames % 16; if (frames > 3) { mirror.step(pos, dt, snapped); snapped = false; }
     // the shadow map follows the falcon in whole steps, so shadow edges stay still
     if (light.visible) { const s = SR * 2 / SM * 8, f = tmp.copy(FWD).applyQuaternion(q); const cx = Math.round((pos.x + f.x * SR * 0.55) / s) * s, cz = Math.round((pos.z + f.z * SR * 0.55) / s) * s; light.target.position.set(cx, 0, cz); light.position.copy(sky.dir).multiplyScalar(1300).add(light.target.position); }
     if (frames % shadeEvery === 0 || frames < 5) renderer.shadowMap.needsUpdate = true;
     if (live && time > tSky) { tSky = time + 240; if (time > 5) sky.set('now'); } // the sun moves a degree in four minutes
     beamM.uniforms.k.value = (0.55 - 0.32 * U.uNight.value) / sky.hour.exposure;
-    renderer.info.reset(); post.render(scene, camera, { exposure: sky.hour.exposure, sunDir: sky.dir, sunUp: sky.hour.el > -0.3, bird: pos, reach: 0.62 * SCALE, time, trace }); label();
+    post.render(scene, camera, { exposure: sky.hour.exposure, sunDir: sky.dir, sunUp: sky.hour.el > -0.3, bird: pos, reach: 0.62 * SCALE, time, trace }); label();
     // hold the frame rate by drawing fewer dots, never by dropping things from the city
     if (raw < 0.5) { ms.push(raw * 1000); sum += raw; if (ms.length > 90) sum -= ms.shift() / 1000; } frames++;
     if (frames % 45 === 0 && ms.length >= 45) { const m = [...ms].sort((a, b) => a - b)[ms.length >> 1]; slow = m; if (before && m > before * 0.93) { ratio = Math.min(top, ratio / 0.86); held = time + 30; before = 0; ms.length = 0; fit(); } // fewer dots did not help (a phone saving power, say): keep the sharp picture
@@ -205,9 +208,9 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     homeOf: (id) => homes.of(id), go, release, setOutline, input, places, visit, halt,
     setTargets(l) { all = l.map((t) => { const [x, z] = toWorld(t.lng, t.lat); return { ...t, x, z }; }); homes.set(all, city.roofAt, city.known); if (mode === 'free') aim = null; tScan = 0; },
     get aim() { return aim; }, next() { const l = near.filter((t) => t !== aim && t !== last && t.d > 60); const t = l.sort((a, b) => a.d * (1 + a.a) - b.d * (1 + b.a))[0]; if (t) go(t.id); else if (all.length) go(all.reduce((a, b) => (Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) && a !== aim ? a : b)).id); },
-    setHour(h) { live = h === 'now'; tSky = time + 240; sky.set(h); post.reset(); }, setInset(x, y) { inset.x = x; inset.y = y; }, pause(v) { paused = v; prev = performance.now(); },
+    setHour(h) { live = h === 'now'; tSky = time + 240; sky.set(h); post.reset(); snapped = true; }, setInset(x, y) { inset.x = x; inset.y = y; }, pause(v) { paused = v; prev = performance.now(); },
     here() { return toLngLat(pos.x, pos.z); }, landHere() { const [lng, lat] = toLngLat(pos.x, pos.z); const t = { id: `spot:${lng.toFixed(6)},${lat.toFixed(6)}`, kind: 'spot', lng, lat, x: pos.x, z: pos.z, label: '', color: '#D4AF61' }; arrive(t); },
-    stats: () => ({ ms: slow, ratio, shown, trace, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, W, H, ...city.state, pos: pos.toArray(), mode, speed, ...renderer.info.memory }), debug: { camera, scene, renderer, pos, bird, sky, post, place, SCALE, marks, city, homes, U, targets: () => all },
-    dispose() { stop = true; cancelAnimationFrame(raf); ro.disconnect(); city.dispose(); marks.dispose(); homes.dispose(); roads.dispose(); bird.dispose(); post.dispose(); U.uPbr.value.dispose(); sky.dispose(); setOutline(null); beamG.dispose(); beamM.dispose(); fenceM.dispose(); renderer.dispose(); renderer.domElement.remove(); pool.forEach((b) => b.remove()); words.forEach((b) => b.remove()); },
+    stats: () => ({ ms: slow, ratio, shown, trace, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, W, H, ...city.state, pos: pos.toArray(), mode, speed, ...renderer.info.memory }), debug: { camera, scene, renderer, pos, bird, sky, post, mirror, place, SCALE, marks, city, homes, U, targets: () => all },
+    dispose() { stop = true; cancelAnimationFrame(raf); ro.disconnect(); city.dispose(); marks.dispose(); homes.dispose(); roads.dispose(); bird.dispose(); post.dispose(); mirror.dispose(); U.uPbr.value.dispose(); sky.dispose(); setOutline(null); beamG.dispose(); beamM.dispose(); fenceM.dispose(); renderer.dispose(); renderer.domElement.remove(); pool.forEach((b) => b.remove()); words.forEach((b) => b.remove()); },
   };
 }
