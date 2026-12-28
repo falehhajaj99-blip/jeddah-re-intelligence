@@ -23,6 +23,9 @@ const num = (s: string) => { const v = Number(s.replace(/[,،\s]/g, '')); return
 const PLATFORMS: Record<string, [string, string]> = { aqar: ['عقار', 'Aqar'], bayut: ['بيوت', 'Bayut'], team: ['إضافة الفريق', 'Added by the team'] };
 const srcOf = (s: string | null | undefined) => (!s || s === 'manual' ? 'team' : s);
 const srcsOf = (o: Offer) => (o.alt ? [srcOf(o.source), o.alt[0]] : [srcOf(o.source)]);
+/** The ad's links, the chosen platform's first. */
+const linksOf = (o: Offer, first: string) => ([[srcOf(o.source), o.source_url], ...(o.alt ? [o.alt] : [])] as [string, string | null][])
+  .filter((x): x is [string, string] => !!x[1]).sort((a, b) => Number(b[0] === first) - Number(a[0] === first));
 
 export default function OffersClient({ ar, districts, per }: { ar: boolean; districts: D[]; per: string }) {
   const T = (a: string, e: string) => (ar ? a : e);
@@ -236,8 +239,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                     {diff != null && <span className={`ocd ${diff <= 0 ? 'good' : 'high'}`}><bdi dir="ltr">{`${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`}</bdi> {cmp.kind === 'land' ? T('عن وسيط صفقات أراضي الحي', 'vs district land deals') : T('عن وسيط الحي', 'vs district median')}</span>}
                     {cmp.kind === 'front' && <span className="ocd">{T(`${posName(o.gp!, true)}: لا تُقارن بوسيط الحي`, `${posName(o.gp!, false)}: not compared with the district median`)}</span>}
                     <div className="oca">
-                      {o.source_url && <a className="btn" href={o.source_url} target="_blank" rel="noreferrer">{o.source === 'aqar' ? T('فتح الإعلان في عقار ↗', 'Open ad on Aqar ↗') : o.source === 'bayut' ? T('فتح الإعلان في بيوت ↗', 'Open ad on Bayut ↗') : T('فتح الإعلان ↗', 'Open ad ↗')}</a>}
-                      {o.alt?.[1] && <a className="btn ghost" href={o.alt[1]} target="_blank" rel="noreferrer">{T(`وفي ${pname(o.alt[0])} ↗`, `Also on ${pname(o.alt[0])} ↗`)}</a>}
+                      {linksOf(o, f.src).map(([p, url], i) => <a key={p} className={i ? 'btn ghost' : 'btn'} href={url} target="_blank" rel="noreferrer">{i ? T(`وفي ${pname(p)} ↗`, `Also on ${pname(p)} ↗`) : p === 'team' ? T('فتح الإعلان ↗', 'Open ad ↗') : T(`فتح الإعلان في ${pname(p)} ↗`, `Open ad on ${pname(p)} ↗`)}</a>)}
                       {(locKind(o) === 'pin' || locKind(o) === 'manual')
                         ? <Link className="btn ghost" href={`/map?mode=offers&offer=${o.id}`}>{T('على الخريطة', 'On map')}</Link>
                         : <Link className="btn ghost" href={`/map?mode=offers&locate=${o.id}`}>{T('حدد الموقع', 'Pin on map')}</Link>}

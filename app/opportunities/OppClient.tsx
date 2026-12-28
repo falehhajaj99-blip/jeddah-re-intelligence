@@ -69,7 +69,7 @@ export default function OppClient({ data, past, latest, ar, initial, cur: P, pre
 
       {GROUPS.map((g) => { const xs = list.filter((x) => groupOf(x.p, max) === g); return xs.length > 0 && (
         <section key={g} className="card oppg">
-          <div className="ogh"><h2>{GN[g]} <span className="note">{T(`${xs.length} أحياء`, `${xs.length} districts`)}</span></h2><span className="note">{T(`من ${from(g)} إلى ${to(g)} نقاط`, `${from(g)} to ${to(g)} points`)}</span></div>
+          <div className="ogh"><h2>{GN[g]} <span className="note">{T(`${xs.length} ${xs.length > 10 ? 'حياً' : 'أحياء'}`, `${xs.length} districts`)}</span></h2><span className="note">{T(`من ${from(g)} إلى ${to(g)} نقاط`, `${from(g)} to ${to(g)} points`)}</span></div>
           <div className="orow ohead" aria-hidden="true"><span>{T('الحي', 'District')}</span><span>{T('النقاط', 'Points')}</span>{on.map((t) => <span key={t}>{Q[t].l}</span>)}</div>
           {xs.map(({ d, p }) => (
             <details key={d.id} className="od" open={d.id === initial || undefined}>
