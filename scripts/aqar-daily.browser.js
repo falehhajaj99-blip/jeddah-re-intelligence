@@ -9,7 +9,7 @@
   const dh = (a) => { try { return decodeURIComponent(a.getAttribute('href')); } catch { return ''; } };
   const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
   const num = (s) => { const v = parseFloat(String(s ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(v) ? v : null; };
-  const S = { ads: {}, jobs: {}, stop: null, err: [], req: 0, known: {}, todo: [], checked: {}, pinned: {}, nopin: [], phase: '' };
+  const S = window.AQ?.S ?? { ads: {}, jobs: {}, stop: null, err: [], req: 0, known: {}, todo: [], checked: {}, pinned: {}, nopin: [], phase: '' };
   const rpc = async (fn, rows) => { for (let k = 0; k < 4; k++) { try { const r = await fetch(SB + 'rpc/' + fn, { method: 'POST', headers: H, body: JSON.stringify({ rows }) });
     if (r.ok) return await r.json(); S.err.push([fn, r.status, (await r.text()).slice(0, 150)]); } catch (e) { S.err.push([fn, String(e)]); } await wait(2000 * (k + 1)); } throw new Error(fn); };
   const page = async (p) => { for (let k = 0; k < 3 && !S.stop; k++) { try { S.req++; const r = await fetch(enc(p));
@@ -31,26 +31,28 @@
     if (!S.ads[id]) fresh++;
     // a promoted card is short: keep the fuller one
     if (!S.ads[id] || (S.ads[id].area == null && li['area.svg'])) S.ads[id] = { id, cat: seg[1], dist: seg[4].replace(/^حي-/, '').replace(/-/g, ' '),
-      price: num(prices.at(-1)), n: prices.length, area: num(li['area.svg']?.replace('م²', '')), sw: num(li['street.svg']), use: li['pinned-note.svg'] ?? null, title, text: (title + ' ' + body).slice(0, 600), href: 'https://sa.aqar.fm' + href };
+      price: num(prices.at(-1)), n: prices.length, area: num(li['area.svg']?.replace('م²', '')), sw: num(li['street.svg']), use: li['pinned-note.svg'] ?? null, title, text: (title + ' ' + body).slice(0, 600).toWellFormed(), href: 'https://sa.aqar.fm' + href };
   } return fresh; };
   // every district of every type; the page says how many ads the list has
   const crawl = async (cats = CATS) => { S.phase = 'crawl'; const q = [];
     await lanes(2, cats.flatMap((c) => ['شمال-جدة', 'جنوب-جدة'].map((r) => `/${c}/جدة/${r}`)), async (p) => { const x = await page(p); if (!x?.d) return; take(x.d);
       for (const h of new Set([...x.d.querySelectorAll('a[href]')].map(dh))) if (/^\/[^/]+\/جدة\/[^/]+\/حي-[^/]+$/.test(h) && h.split('/')[1] === p.split('/')[1] && !/-\d{6,8}$/.test(h) && !(h in S.jobs)) { S.jobs[h] = null; q.push(h); } }, 700);
     S.districts = q.length;
-    await lanes(3, q, async (p) => { const own = (d) => cards(d).filter((a) => dh(a).startsWith(p + '/')); const j = S.jobs[p] = { n: 0, got: 0, pages: 0 }, ids = new Set();
-      for (let i = 1; i <= 200 && !S.stop; i++) { const x = await page(i > 1 ? p + '/' + i : p); if (!x?.d) { j.fail = i; break; }
+    await lanes(3, q, async (p) => { const own = (d) => cards(d).filter((a) => dh(a).startsWith(p + '/')); const j = S.jobs[p] = { n: 0, got: 0, pages: 0 }, ids = new Set(); let dry = 0;
+      for (let i = 1; i <= 260 && !S.stop; i++) { const x = await page(i > 1 ? p + '/' + i : p); if (!x?.d) { j.fail = i; break; }
         const o = own(x.d); if (i === 1) j.n = num(o.find((a) => a.getAttribute('count'))?.getAttribute('count')) ?? 0;
         const before = ids.size; o.forEach((a) => ids.add(dh(a).match(/\d+$/)[0])); take(x.d); j.pages = i; j.got = ids.size;
-        if (ids.size === before || i * 20 >= j.n) break; await wait(700); } }, 700);
+        dry = ids.size === before ? dry + 1 : 0; if (dry >= 8 || i * 20 >= j.n) break; // some pages repeat ads already seen
+        await wait(700); } }, 700);
     S.phase = 'crawled'; };
   const known = async () => { S.known = {}; for (let last = '0';;) { const r = await fetch(`${SB}offers?select=ext_id,price_sar,area_m2,gone,source_url&source=eq.aqar&ext_id=gt.${last}&order=ext_id.asc&limit=1000`, { headers: H });
     if (!r.ok) throw new Error('known ' + r.status); const a = await r.json(); a.forEach((x) => { S.known[x.ext_id] = x; }); if (a.length < 1000) break; last = a.at(-1).ext_id; } return Object.keys(S.known).length; };
-  const plan = () => { const near = (a, b) => a == null || b == null || Math.abs(a - b) <= Math.max(1, b * 0.001), A = Object.values(S.ads), K = S.known;
-    S.fresh = A.filter((a) => !K[a.id]); S.back = A.filter((a) => K[a.id]?.gone); S.changed = A.filter((a) => K[a.id] && !K[a.id].gone && !(near(a.price, +(K[a.id].price_sar ?? NaN) || null) && near(a.area, K[a.id].area_m2)));
+  // since: the highest ad number of the last import; older ads we never held are counted in unseen, not added
+  const plan = (since = Math.max(...Object.keys(S.known).map(Number))) => { const near = (a, b) => a == null || b == null || Math.abs(a - b) <= Math.max(1, b * 0.001), A = Object.values(S.ads), K = S.known;
+    S.unseen = A.filter((a) => !K[a.id]); S.fresh = S.unseen.filter((a) => +a.id > since); S.back = A.filter((a) => K[a.id]?.gone); S.changed = A.filter((a) => K[a.id] && !K[a.id].gone && !(near(a.price, +(K[a.id].price_sar ?? NaN) || null) && near(a.area, K[a.id].area_m2)));
     S.missing = Object.values(K).filter((k) => !k.gone && !S.ads[k.ext_id]);
     S.todo = [...S.missing.map((k) => [k.ext_id, k.source_url]), ...[...S.fresh, ...S.back, ...S.changed].map((a) => [a.id, a.href])];
-    return { listed: A.length, known: Object.keys(K).length, fresh: S.fresh.length, back: S.back.length, changed: S.changed.length, missing: S.missing.length }; };
+    return { listed: A.length, known: Object.keys(K).length, unseen: S.unseen.length, fresh: S.fresh.length, back: S.back.length, changed: S.changed.length, missing: S.missing.length }; };
   const sendNew = async () => { let n = 0; for (let i = 0; i < S.fresh.length; i += 50) n += await rpc('import_listings', S.fresh.slice(i, i + 50).map(({ n: _, ...a }) => a)); return n; };
 
   // one line per piece of text, as shown on the page
@@ -67,5 +69,15 @@
     return { id, state: 'live', price, area: ar >= 0 ? num(L.slice(end + ar + 1, end + ar + 2)[0].replace(/م.*$/, '')) : null, label, added: dt ? `${dt[3]}-${dt[2]}-${dt[1]}` : null, conf: /موقع دقيق|قام المعلن بتأكيد موقع/.test(body), body }; };
   const check = async () => { S.phase = 'check'; const q = S.todo.filter(([id]) => !S.checked[id]), out = []; const flush = async (min) => { while (out.length >= min && out.length) { const b = out.splice(0, 50); await rpc('import_ad_check', b.map(({ L, ...r }) => r)); b.forEach((r) => { S.checked[r.id] = r.L ? r : r.state; }); } };
     await lanes(3, q, async ([id, url]) => { const x = await page(decodeURIComponent(new URL(url).pathname)); if (!x) return; out.push(x.d ? read(x.d, id) : { id, state: 'not_found' }); await flush(50); }, 500); await flush(1); S.phase = 'checked'; };
-  window.AQ = { S, page, take, read, lines, crawl, known, plan, sendNew, check, rpc, wait };
+  // the map on the ad page has an "open in Google Maps" link once its marker is pressed; ads that hide the place (طلب تسويق) are left without one
+  const pins = async (list = S.fresh.map((a) => [a.id, a.href]), n = 3) => { S.phase = 'pins'; const q = list.filter(([id]) => S.checked[id] === 'live' && !S.pinned[id] && !S.nopin.includes(id)), out = [];
+    const flush = async (min) => { while (out.length >= min && out.length) { const b = out.splice(0, 40); await rpc('import_ad_pins', b); b.forEach((r) => { S.pinned[r.id] = 1; }); } };
+    await Promise.all([...Array(n)].map(async () => { const f = document.createElement('iframe'); f.style.cssText = 'width:1200px;height:2400px;position:absolute;left:0;top:0'; document.body.append(f);
+      while (q.length && !S.stop) { const [id, url] = q.shift(); f.src = url; let g = null, m;
+        for (let i = 0; i < 45 && !g; i++) { await wait(1000); const d = f.contentDocument; if (!d || !decodeURIComponent(f.contentWindow.location.href).endsWith(id)) continue;
+          if (i > 6 && d.body?.textContent.includes('طلب تسويق') && !d.querySelector('.leaflet-container')) break;
+          if ((m = d.querySelector('.leaflet-marker-icon'))) { m.click(); await wait(900); g = d.querySelector('a[href*="maps.google"]')?.href.match(/q=([\d.]+),([\d.]+)/); } }
+        if (g) out.push({ source: 'aqar', id, lat: +g[1], lng: +g[2], url: g[0] }); else S.nopin.push(id); await flush(20); }
+      f.remove(); })); await flush(1); S.phase = 'pinned'; };
+  window.AQ = { S, page, take, read, lines, crawl, known, plan, sendNew, check, pins, rpc, wait };
 })();
