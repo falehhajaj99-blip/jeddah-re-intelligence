@@ -4,7 +4,10 @@
 (() => {
   const SB = 'https://gqazxregllzezeahjvwo.supabase.co/rest/v1/', KEY = 'sb_publishable_-z4knO4aw3SBpviSxqraNA_F7qXeKTX';
   const H = { apikey: KEY, 'Content-Type': 'application/json' };
-  const wait = (ms) => new Promise((f) => setTimeout(f, ms));
+  // a hidden pane slows its own timers to about one a minute; a worker's timer keeps the intended pause
+  const tick = new Worker(URL.createObjectURL(new Blob(['onmessage=(e)=>setTimeout(()=>postMessage(e.data[0]),e.data[1])']))), due = new Map(); let tickNo = 0;
+  tick.onmessage = (e) => { due.get(e.data)?.(); due.delete(e.data); };
+  const wait = (ms) => new Promise((f) => { due.set(++tickNo, f); tick.postMessage([tickNo, ms]); });
   const CATS = ['شقق-للبيع', 'أراضي-للبيع', 'فلل-للبيع', 'عمائر-للبيع', 'دور-للبيع', 'محلات-للبيع', 'استراحة-للبيع', 'مستودعات-للبيع', 'مكاتب-للبيع'];
   const dh = (a) => { try { return decodeURIComponent(a.getAttribute('href')); } catch { return ''; } };
   const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
