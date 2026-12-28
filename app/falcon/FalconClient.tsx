@@ -139,6 +139,8 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
   const turn = () => { const h = HOURS[(HOURS.findIndex((x) => x[0] === hour) + 1) % HOURS.length]; setHour(h[0]); const m = T(`الوقت: ${h[1]}`, `Time: ${h[2]}`); setMsg(m); setTimeout(() => setMsg((x) => (x === m ? '' : x)), 2200); };
   const change = (m: Mode) => { setMsg(''); if (at) fly.current?.release(); setMode(m); };
   const leave = () => fly.current?.release();
+  /** closing a card leaves the falcon where it is, so nothing is lost from view */
+  const shut = () => fly.current?.halt();
   const boost = (v: boolean) => { if (fly.current) fly.current.input.boost = v; };
   const o = at?.kind === 'offer' ? offers.get(at.id.slice(2)) : undefined, dd = at?.kind === 'deals' ? byId.get(Number(at.id.slice(2))) : undefined;
   const count = targets[mode].length, stopped = at?.kind === 'place' || at?.kind === 'stop';
@@ -202,10 +204,10 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
         </div>
       )}
 
-      {o && !pick && <OfferCard key={o.id} o={o} ar={ar} readOnly med={byId.get(o.district_id ?? -1)?.med ?? byId.get(o.map_district_id ?? -1)?.med ?? null} onClose={leave} onStatus={() => {}} onRemove={() => {}}
+      {o && !pick && <OfferCard key={o.id} o={o} ar={ar} readOnly med={byId.get(o.district_id ?? -1)?.med ?? byId.get(o.map_district_id ?? -1)?.med ?? null} onClose={shut} onStatus={() => {}} onRemove={() => {}}
         onCheck={() => { void import('@/lib/axes').then(({ plotAxes }) => setPick(spot(o.lng!, o.lat!, plotAxes(o.lng!, o.lat!)))); }} />}
-      {pick && <PlotPanel key={`${pick.lng},${pick.lat}`} pick={pick} ar={ar} onClose={() => (o ? setPick(null) : leave())} measured={line} noLine={noLine} />}
-      {dd && <DealsCard d={dd} ar={ar} cur={cur} prev={prev} onClose={leave} />}
+      {pick && <PlotPanel key={`${pick.lng},${pick.lat}`} pick={pick} ar={ar} onClose={() => (o ? setPick(null) : shut())} measured={line} noLine={noLine} />}
+      {dd && <DealsCard d={dd} ar={ar} cur={cur} prev={prev} onClose={shut} />}
 
       {state !== 'on' && (
         <div className="fload" role="status">

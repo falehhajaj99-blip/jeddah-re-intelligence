@@ -80,11 +80,11 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   /** Stop in the air, right here */
   function halt() { const [lng, lat] = toLngLat(pos.x, pos.z); arrive({ id: 'stop', kind: 'stop', label: '', color: '#D4AF61', lng, lat, x: pos.x, z: pos.z, alt: pos.y }); }
   function resumeFrom() { if (mode === 'hold') { speed = 20; pitch = 0.25; } holdT = 0; }
-  function release() { if (mode === 'hold') { last = goal ?? aim; setOutline(null); if (!face) yaw = Math.atan2(camera.position.x - pos.x, camera.position.z - pos.z); } /* go on the way one is looking */ resumeFrom(); goal = null; mode = 'free'; on.goal?.(null); }
+  function release() { if (mode === 'hold') { quiet = time + 6; last = goal ?? aim; setOutline(null); if (!face) yaw = Math.atan2(camera.position.x - pos.x, camera.position.z - pos.z); } /* go on the way one is looking */ resumeFrom(); goal = null; mode = 'free'; on.goal?.(null); }
   /** above the roofs around the spot, so the plot and its street are in view */
   const perch = (t) => Math.max(roofAt(t.x, t.z), heightAt(t.x, t.z), 12);
   /** in front of an ad's building, far enough to see its whole face and high enough to look over what stands between */
-  let face = null, faceT = 0, spin = 0, lift = 0;
+  let face = null, faceT = 0, spin = 0, lift = 0, quiet = 0;
   /** how far from the building the falcon waits: always close enough to the eye to be seen */
   const stand = (b) => Math.max(b.R * 0.56, b.R - 42);
   function front(h) {
@@ -122,7 +122,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     roll = mix(roll, -tx * 0.95, ease(3.2, dt)); yaw += Math.sin(roll) * dt * clamp(46 / Math.max(speed, 20), 0.55, 1.25); pitch = mix(pitch, clamp(ty, -1, 1) * 0.85, ease(2.6, dt));
     speed = mix(speed, want, ease(want > speed ? 0.9 : 1.2, dt)); q.slerp(qa.setFromEuler(eul.set(pitch, yaw, roll)), ease(9, dt)); vel.copy(FWD).applyQuaternion(q).multiplyScalar(speed); pos.addScaledVector(vel, dt); if (pos.y < need - 5) pos.y = mix(pos.y, need, ease(4, dt)); pos.y = Math.max(pos.y, 5);
     if (mode === 'free') {
-      if (aim && aim !== last && Math.hypot(aim.x - pos.x, aim.z - pos.z) < 38 && pos.y < 95) { arrive(aim); return; }
+      if (time > quiet && aim && aim !== last && Math.hypot(aim.x - pos.x, aim.z - pos.z) < 38 && pos.y < 95) { arrive(aim); return; }
       if (last && Math.hypot(last.x - pos.x, last.z - pos.z) > 160) last = null;
     }
   }
