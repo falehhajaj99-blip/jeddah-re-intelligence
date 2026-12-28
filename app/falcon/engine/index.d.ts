@@ -1,11 +1,13 @@
 export type Hour = 'now' | 'day' | 'sunset' | 'night';
 /** `type` is the kind of property in an ad: a building is put on its plot when the map has none there */
-export type Target = { type?: string | null; id: string; lng: number; lat: number; label: string; sub?: string; color?: string; kind?: string };
+export type Target = { quick?: boolean; type?: string | null; id: string; lng: number; lat: number; label: string; sub?: string; color?: string; kind?: string };
 export type Hud = { kmh: number; alt: number; lng: number; lat: number; mode: 'free' | 'auto' | 'hold'; dist: number | null };
 export type Place = { ar: string; en: string; lng: number; lat: number; x: number; z: number; rank: number; size: number; top?: number; from?: number; shaped: boolean };
 export type Flight = {
   /** named buildings; the ones modelled on their real shape come first */
   readonly places: Place[]; visit(p: Place): void;
+  /** stop in the air where the falcon is; a drag then turns the view */
+  halt(): void;
   go(t: string | Target): void; release(): void; next(): void; setOutline(ring: [number, number][] | null): void;
   /** what stands on the plot of an ad: copied from its photo, an estimate, or nothing of ours */
   homeOf(id: string): 'photo' | 'estimate' | null;

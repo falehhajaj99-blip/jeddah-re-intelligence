@@ -992,5 +992,5 @@ main>header{margin-bottom:8px}
 @media (max-width:700px){
   .ftop{flex-wrap:wrap}.ftop .mmode{flex:1 1 100%}.ftop .msearch{flex:1}
   .mapstage.fstage .ppanel{max-height:52%!important}.fstage.landed .ftop{display:none}.fhome{bottom:auto;top:12px}.finfo,.fmsg{top:118px}
-  .fbtns{display:grid;grid-template-columns:repeat(3,1fr);width:100%}.fbtns .btn{padding:0 8px;justify-content:center}.fbtns .btn:first-child{grid-column:1/-1}
+  .fbtns{display:grid;grid-template-columns:repeat(4,1fr);width:100%;gap:6px}.fbtns .btn{padding:0 4px;font-size:13.5px;justify-content:center;white-space:nowrap}.fbtns.two{grid-template-columns:1fr 1fr}.fbtns.two .btn:first-child{grid-column:auto!important}.fbtns .btn:first-child{grid-column:1/-1}
 }

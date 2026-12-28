@@ -19,6 +19,8 @@ const money = (v: number | null, ar: boolean) => (!v ? '' : v >= 1e6 ? `${(v / 1
 const inRing = (x: number, y: number, r: [number, number][]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > y !== r[j][1] > y && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
 /** letters only, so SOUL'S is found as souls, and أ as ا */
 const plain = (s: string) => s.toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[^a-z0-9\u0621-\u064a]/g, '');
+/** a place pasted as "21.59, 39.11" or as a full Google Maps link */
+const placeIn = (s: string): [number, number] | null => { const n = '(-?\\d{1,2}\\.\\d+)', m = s.match(new RegExp(`!3d${n}!4d${n}`)) ?? s.match(new RegExp(`${n}\\s*(?:,|%2C|،|\\s)\\s*\\+?${n}`, 'i')); if (!m) return null; const a = Number(m[1]), b = Number(m[2]), [lat, lng] = a > 30 ? [b, a] : [a, b]; return lat > 20.9 && lat < 22.4 && lng > 38.8 && lng < 39.7 ? [lng, lat] : null; };
 const HOURS: [Hour, string, string][] = [['now', 'وقت جدة الآن', 'Jeddah time now'], ['day', 'النهار', 'Day'], ['sunset', 'الغروب', 'Sunset'], ['night', 'الليل', 'Night']];
 
 /** A falcon flown over Jeddah: it aims at an offer, a plot for sale or a district's deals, and opens the details on arrival. */
@@ -89,6 +91,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
     setPick(null); setLine(null); setNoLine(false); setHome(null); const f = fly.current; if (!f) return; let live = true;
     if (!at) { f.setOutline(null); return; }
     const big = window.innerWidth > 700, h = stage.current?.clientHeight ?? 700; f.setInset(big ? -190 : 0, big ? 0 : Math.round(h * 0.15));
+    if (at.kind === 'place' || at.kind === 'stop') { f.setInset(0, 0); return; }
     if (at.kind === 'deals') return;
     setHome(f.homeOf(at.id));
     (async () => {
@@ -111,29 +114,37 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
     const up = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; show(false); if (fly.current) { fly.current.input.x = 0; fly.current.input.y = 0; } };
     const typing = (e: KeyboardEvent) => e.target instanceof HTMLElement && !!e.target.closest('input,textarea,select,button,a,.ppanel');
     const apply = () => { const f = fly.current; if (!f) return; const k = (...a: string[]) => (a.some((c) => keys.has(c)) ? 1 : 0); f.input.x = k('ArrowRight', 'KeyD') - k('ArrowLeft', 'KeyA'); f.input.y = k('ArrowUp', 'KeyW') - k('ArrowDown', 'KeyS'); f.input.boost = !!k('Space', 'ShiftLeft'); };
-    const kd = (e: KeyboardEvent) => { if (e.metaKey || e.ctrlKey || e.altKey || typing(e)) return; if (/^(Arrow|Key[WASD]$|Space$|ShiftLeft$)/.test(e.code)) { e.preventDefault(); keys.add(e.code); setHint(false); apply(); } else if (e.code === 'KeyN') fly.current?.next(); else if (e.code === 'Escape') fly.current?.release(); };
+    const kd = (e: KeyboardEvent) => { if (e.metaKey || e.ctrlKey || e.altKey || typing(e)) return; if (/^(Arrow|Key[WASD]$|Space$|ShiftLeft$)/.test(e.code)) { e.preventDefault(); keys.add(e.code); setHint(false); apply(); } else if (e.code === 'KeyN') fly.current?.next(); else if (e.code === 'KeyX') fly.current?.halt(); else if (e.code === 'Escape') fly.current?.release(); };
     const ku = (e: KeyboardEvent) => { if (keys.delete(e.code)) apply(); }, blur = () => { keys.clear(); apply(); };
     el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); window.addEventListener('keydown', kd); window.addEventListener('keyup', ku); window.addEventListener('blur', blur);
     return () => { el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', blur); };
   }, []);
 
-  const matches = useMemo(() => (find.trim() ? findDistricts(find, ds).slice(0, 5) : []), [find, ds]);
+  const matches = useMemo(() => (find.trim() ? findDistricts(find, ds).slice(0, 6) : []), [find, ds]);
   // named buildings too: the ones with their real shape first
   const spots = useMemo(() => { const k = plain(find); if (k.length < 2 || !made) return []; return (fly.current?.places ?? []).filter((p) => plain(p.en).includes(k) || plain(p.ar).includes(k)).sort((a, b) => b.rank - a.rank).slice(0, 5); }, [find, made]);
-  const flyTo = (d: FlyDistrict) => {
-    setFind(''); setMsg(''); const f = fly.current; if (!f) return; let t = targets.deals.find((x) => x.id === `d:${d.id}`);
-    if (mode !== 'deals') { const near = (x: Target) => Math.hypot((x.lng - d.lng) * 0.93, x.lat - d.lat); const own = targets[mode].filter((x) => { const o = offers.get(x.id.slice(2)); return o && (o.map_district_id ?? o.district_id) === d.id; }); t = own.sort((a, b) => near(a) - near(b))[0]; }
-    if (t) f.go(t); else setMsg(T(`لا توجد ${mode === 'land' ? 'أراضٍ' : 'عروض'} بموقع مؤكد في ${d.ar}.`, `No ${mode === 'land' ? 'land' : 'offers'} with a confirmed place in ${d.en}.`));
-  };
+  /** to the middle of the district itself, whatever the falcon is looking for */
+  const flyTo = (d: FlyDistrict) => fly.current?.go({ id: `d:${d.id}`, kind: 'deals', lng: d.lng, lat: d.lat, color: '#7FD6A0', label: name(d), sub: '', quick: true });
+  // everything the typed words could mean, the closest name first
+  const results = useMemo(() => {
+    const k = plain(find), rank = (...n: string[]) => Math.min(...n.map(plain).map((x) => (x === k ? 0 : x.startsWith(k) ? 1 : 2)));
+    return [...matches.map((d) => ({ key: `d${d.id}`, name: name(d), kind: T('حي', 'district'), r: matches.length === 1 ? 0 : rank(d.ar, d.ar.replace(/^(حي\s+)?ال/, ''), d.en), go: () => flyTo(d) })),
+      ...spots.map((p) => ({ key: `p${p.lng},${p.lat}`, name: ar ? p.ar : p.en, kind: p.shaped ? T('بشكله المعروف', 'real shape') : T('مبنى', 'building'), r: rank(p.ar, p.en) - (p.shaped ? 0.5 : 0), go: () => fly.current?.visit(p) }))].sort((a, b) => a.r - b.r).slice(0, 8);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matches, spots, find, ar]);
+  const pinned = useMemo(() => placeIn(find), [find]);
+  const take = (go: () => void) => { setFind(''); setMsg(''); setHint(false); (document.activeElement as HTMLElement | null)?.blur(); go(); };
+  const toPin = (p: [number, number]) => fly.current?.go({ id: `spot:${p[0]},${p[1]}`, kind: 'spot', lng: p[0], lat: p[1], label: T('الموقع', 'the place'), color: '#7FD6A0', quick: true });
+  const enter = () => { if (!find.trim()) return; if (pinned) take(() => toPin(pinned)); else if (results.length) take(results[0].go); else setMsg(/maps\.app\.goo\.gl|goo\.gl\/maps/.test(find) ? T('الرابط المختصر لا يحمل الموقع. افتحه ثم انسخ الإحداثيات أو الرابط الكامل.', 'A short link does not hold the place. Open it, then copy the coordinates or the full link.') : T('لم أجد حياً أو مبنى بهذا الاسم. جرّب اسماً أقصر أو الصق الإحداثيات.', 'No district or building by that name. Try a shorter name or paste coordinates.')); };
   const turn = () => { const h = HOURS[(HOURS.findIndex((x) => x[0] === hour) + 1) % HOURS.length]; setHour(h[0]); const m = T(`الوقت: ${h[1]}`, `Time: ${h[2]}`); setMsg(m); setTimeout(() => setMsg((x) => (x === m ? '' : x)), 2200); };
   const change = (m: Mode) => { setMsg(''); if (at) fly.current?.release(); setMode(m); };
   const leave = () => fly.current?.release();
   const boost = (v: boolean) => { if (fly.current) fly.current.input.boost = v; };
   const o = at?.kind === 'offer' ? offers.get(at.id.slice(2)) : undefined, dd = at?.kind === 'deals' ? byId.get(Number(at.id.slice(2))) : undefined;
-  const count = targets[mode].length;
+  const count = targets[mode].length, stopped = at?.kind === 'place' || at?.kind === 'stop';
 
   return (
-    <div className={`mapstage glass fstage${at ? ' landed' : ''}`} ref={stage}>
+    <div className={`mapstage glass fstage${at && !stopped ? ' landed' : ''}`} ref={stage}>
       <div className="fview" ref={host} role="application" aria-label={T('تحليق فوق جدة: اسحب للتوجيه', 'Flight over Jeddah: drag to steer')} />
       <div className="ftags" ref={tags} />
       <div className="fstick" ref={stick} hidden><i /></div>
@@ -144,8 +155,11 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
           {([['offers', 'عروض', 'Offers'], ['land', 'أراضي', 'Land'], ['deals', 'صفقات الأحياء', 'District deals']] as const).map(([k, a, e]) => <button key={k} aria-pressed={mode === k} onClick={() => change(k)}>{T(a, e)}</button>)}
         </span>
         <div className="msearch">
-          <input value={find} onChange={(e) => setFind(e.target.value)} placeholder={T('طِر إلى حي أو مبنى', 'Fly to a district or building')} aria-label={T('ابحث عن حي أو مبنى', 'Search a district or building')} />
-          {matches.length + spots.length > 0 && <ul className="suggest">{spots.map((p) => <li key={`${p.lng},${p.lat}`}><button onClick={() => { setFind(''); setAt(null); setHint(false); (document.activeElement as HTMLElement | null)?.blur(); fly.current?.visit(p); }}><span>{ar ? p.ar : p.en}</span><span className="fkind">{p.shaped ? T('بشكله المعروف', 'real shape') : T('مبنى', 'building')}</span></button></li>)}{matches.map((d) => <li key={d.id}><button onClick={() => flyTo(d)}><span>{name(d)}</span><span className="num">{n0(d.med)}</span></button></li>)}</ul>}
+          <input value={find} enterKeyHint="go" onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); enter(); } }} placeholder={T('اكتب حياً أو مبنى ليطير إليه', 'Type a district or building')} aria-label={T('ابحث عن حي أو مبنى', 'Search a district or building')} />
+          {(pinned || results.length > 0) && <ul className="suggest">
+            {pinned ? <li><button onClick={() => take(() => toPin(pinned))}><span>{T('طِر إلى هذا الموقع', 'Fly to this place')}</span><span className="num" dir="ltr">{pinned[1].toFixed(4)}, {pinned[0].toFixed(4)}</span></button></li>
+              : results.map((r) => <li key={r.key}><button onClick={() => take(r.go)}><span>{r.name}</span><span className="fkind">{r.kind}</span></button></li>)}
+          </ul>}
         </div>
         <button className="mbtn" onClick={turn} title={T('وقت اليوم', 'Time of day')} aria-label={T(`وقت اليوم: ${HOURS.find((h) => h[0] === hour)![1]}`, `Time of day: ${HOURS.find((h) => h[0] === hour)![2]}`)}>
           <svg viewBox="0 0 24 24" aria-hidden="true">{hour === 'now' ? <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.2 2" /></> : hour === 'night' ? <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /> : <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" /></>}</svg>
@@ -168,15 +182,23 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
 
       {state === 'on' && !at && (
         <div className="fbot">
-          {hint && <div className="fhint">{T('اسحب لتوجيه الصقر، أو اضغط على سعر ليطير إليه', 'Drag to steer, or tap a price to fly to it')}</div>}
+          {hint && <div className="fhint">{T('اكتب المكان في البحث ليطير إليه الصقر ويقف عنده، أو اسحب لتوجيهه', 'Type a place and the falcon flies there and stops, or drag to steer')}</div>}
           <div className="fhud" aria-hidden="true"><b dir="ltr">{hud?.kmh ?? 0}</b> {T('كم/س', 'km/h')}<span><b dir="ltr">{hud?.alt ?? 0}</b> {T('م ارتفاع', 'm up')}</span></div>
           <div className="fbtns">
-            {goal ? <button className="btn" onClick={leave}>{T(`في الطريق: ${goal.label}. إيقاف`, `On the way: ${goal.label}. Stop`)}</button>
+            {goal ? <button className="btn" onClick={() => fly.current?.halt()}>{T(`في الطريق: ${goal.label}. إيقاف`, `On the way: ${goal.label}. Stop`)}</button>
               : <button className="btn" disabled={!aim} onClick={() => aim && fly.current?.go(aim.id)}>{aim ? T(`طِر إلى ${aim.label}`, `Fly to ${aim.label}`) : off.loaded || mode === 'deals' ? T('لا هدف أمامك', 'Nothing ahead') : T('جارٍ تحميل العروض', 'Loading offers')}</button>}
             <button className="btn ghost" disabled={!count} onClick={() => fly.current?.next()}>{T('التالي', 'Next')}</button>
             <button className="btn ghost" onPointerDown={() => boost(true)} onPointerUp={() => boost(false)} onPointerLeave={() => boost(false)} onPointerCancel={() => boost(false)} onContextMenu={(e) => e.preventDefault()}>{T('أسرع', 'Faster')}</button>
+            <button className="btn ghost" onClick={() => fly.current?.halt()}>{T('قف هنا', 'Stop here')}</button>
             <button className="btn ghost" onClick={() => fly.current?.landHere()}>{T('افحص الأرض', 'Check plot')}</button>
           </div>
+        </div>
+      )}
+
+      {at && stopped && (
+        <div className="fbot">
+          <div className="fhint" role="status">{at.kind === 'place' ? T(`وصلنا: ${at.label}. اسحب لتدور حوله`, `Here: ${at.label}. Drag to look around it`) : T('الصقر واقف. اسحب لتنظر حولك', 'The falcon is holding still. Drag to look around')}</div>
+          <div className="fbtns two"><button className="btn" onClick={leave}>{T('واصل الطيران', 'Fly on')}</button><button className="btn ghost" disabled={!count} onClick={() => fly.current?.next()}>{mode === 'deals' ? T('أقرب حي', 'Nearest district') : mode === 'land' ? T('أقرب أرض معروضة', 'Nearest land for sale') : T('أقرب عرض', 'Nearest offer')}</button></div>
         </div>
       )}
 

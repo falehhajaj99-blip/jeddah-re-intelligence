@@ -53,6 +53,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   const words = Array.from({ length: phone ? 2 : 3 }, () => { const b = document.createElement('span'); b.className = 'fname'; b.hidden = true; tags.appendChild(b); return b; }); let named = [];
   function nameScan() {
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw), c = []; if (mode !== 'hold') for (const p of places) { const dx = p.x - pos.x, dz = p.z - pos.z, d = Math.hypot(dx, dz); if (d > (p.shaped ? 900 + p.size : 340) || d < p.size * 0.6 + 20 || (dx * fx + dz * fz) / d < 0.72) continue; c.push([p.rank * 170 - d - (named.includes(p) ? -90 : 0), p]); }
+    if (mode === 'hold' && goal.of) c.push([0, goal.of]); // the name over the building one came to see
     named = c.sort((a, b) => b[0] - a[0]).slice(0, words.length + 2).map(([, p]) => { p.h = (p.shaped ? p.top : Math.max(9, roofAt(p.x, p.z))) + 5; return p; });
   }
 
@@ -64,49 +65,58 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   /** Fly to a target. One far across the city is first brought near, so no one waits out minutes of travel. */
   function go(id) {
     const t = typeof id === 'object' ? id : find(id); if (!t) return; if (t.x == null) [t.x, t.z] = toWorld(t.lng, t.lat);
-    const d = Math.hypot(t.x - pos.x, t.z - pos.z); goal = aim = t; last = null; setOutline(null); on.aim?.(t); on.goal?.(t); resumeFrom();
-    if (d > 2300) { on.jump?.(); setTimeout(() => { if (goal !== t) return; const a = Math.atan2(pos.x - t.x, pos.z - t.z), r = 1300; place(t.x + Math.sin(a) * r, t.z + Math.cos(a) * r, 135, a); mode = 'auto'; }, 260); }
+    const d = Math.hypot(t.x - pos.x, t.z - pos.z), near_ = t.quick ? 560 : 1300; goal = aim = t; last = null; setOutline(null); on.aim?.(t); on.goal?.(t); resumeFrom();
+    if (d > (t.quick ? 1500 : 2300)) { on.jump?.(); setTimeout(() => { if (goal !== t) return; const a = t.look ? Math.atan2(t.look.f[0], t.look.f[1]) : Math.atan2(pos.x - t.x, pos.z - t.z); marks.update(t.x, t.z); place(t.x + Math.sin(a) * near_, t.z + Math.cos(a) * near_, Math.max(110, t.alt ?? 0), a); mode = 'auto'; }, 260); }
     mode = 'auto';
   }
-  /** Come up on a building from its best side, high enough to see it whole, and leave the wings to the person */
+  /** A named building as something to stand in front of: how wide, how tall, and which way it is best seen */
+  function lookOf(p, f) { const r = p.size, top = p.shaped ? p.top : Math.max(9, roofAt(p.x, p.z)); return { W: r * (p.shaped ? 1.5 : 2.6), D: r * 1.4, over: p.shaped ? 0 : 20, top, f, c: [p.x, p.z], far: 620, open: true }; }
+  /** Fly to a named building and stop in front of it */
   function visit(p) {
-    if (mode === 'hold') release(); goal = null; aim = null; mode = 'free'; on.goal?.(null); on.jump?.(); setTimeout(() => { const a = Math.PI - (p.from ?? 215) * Math.PI / 180, r = 230 + p.size * 1.15 + ((p.top ?? 0) > 100 ? 560 : Math.max(0, (p.top ?? 0) - 60) * 0.8); marks.update(p.x, p.z); place(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r, clamp(46 + p.size * 0.16 + (p.top ?? 0) * 0.3, 50, 170), a); tScan = 0; }, 260);
+    const a = p.from != null ? Math.PI - p.from * Math.PI / 180 : p.shaped ? Math.PI - 215 * Math.PI / 180 : Math.atan2(pos.x - p.x, pos.z - p.z), look = lookOf(p, [Math.sin(a), Math.cos(a)]), b = front(look), u = stand(b), c = Math.cos(b.a), n = Math.sin(b.a);
+    const x = p.x + (look.f[0] * c - look.f[1] * n) * u, z = p.z + (look.f[1] * c + look.f[0] * n) * u, [lng, lat] = toLngLat(x, z);
+    go({ id: `p:${p.lng},${p.lat}`, kind: 'place', label: ar ? p.ar : p.en, color: '#7FD6A0', lng, lat, x, z, look, of: p, alt: mix(b.mid, b.y, u / b.R), quick: true });
   }
+  /** Stop in the air, right here */
+  function halt() { const [lng, lat] = toLngLat(pos.x, pos.z); arrive({ id: 'stop', kind: 'stop', label: '', color: '#D4AF61', lng, lat, x: pos.x, z: pos.z, alt: pos.y }); }
   function resumeFrom() { if (mode === 'hold') { speed = 20; pitch = 0.25; } holdT = 0; }
-  function release() { if (mode === 'hold') { last = goal ?? aim; setOutline(null); } resumeFrom(); goal = null; mode = 'free'; on.goal?.(null); }
+  function release() { if (mode === 'hold') { last = goal ?? aim; setOutline(null); if (!face) yaw = Math.atan2(camera.position.x - pos.x, camera.position.z - pos.z); } /* go on the way one is looking */ resumeFrom(); goal = null; mode = 'free'; on.goal?.(null); }
   /** above the roofs around the spot, so the plot and its street are in view */
   const perch = (t) => Math.max(roofAt(t.x, t.z), heightAt(t.x, t.z), 12);
   /** in front of an ad's building, far enough to see its whole face and high enough to look over what stands between */
-  let face = null, faceT = 0;
+  let face = null, faceT = 0, spin = 0, lift = 0;
+  /** how far from the building the falcon waits: always close enough to the eye to be seen */
+  const stand = (b) => Math.max(b.R * 0.56, b.R - 42);
   function front(h) {
-    const v = Math.tan((W > H ? 50 : 60) * Math.PI / 360), wide = v * W / H * (W > 700 ? 0.5 : 0.86), R = h.D / 2 + clamp(Math.max((h.W * 0.5 + 2) / wide, (h.top * 0.62) / (v * 0.72)), 24, 95), mid = h.top * 0.46; let best = null;
+    const v = Math.tan((W > H ? 50 : 60) * Math.PI / 360), wide = h.open ? Math.max(v * W / H, v * 0.85) * 0.9 : v * W / H * (W > 700 ? 0.5 : 0.86), R = h.D / 2 + clamp(Math.max((h.W * 0.5 + 2) / wide, (h.top * 0.62) / (v * 0.72)), 24, h.far ?? 95), mid = h.top * 0.46; let best = null;
     for (const a of [0.42, -0.42, 0.15, -0.15, 0.75, -0.75]) {
-      const c = Math.cos(a), s = Math.sin(a), d = [h.f[0] * c - h.f[1] * s, h.f[1] * c + h.f[0] * s]; let y = Math.max(h.top * 0.62, 7);
+      const c = Math.cos(a), s = Math.sin(a), d = [h.f[0] * c - h.f[1] * s, h.f[1] * c + h.f[0] * s]; let y = h.over ? h.top + h.over : Math.max(h.top * 0.62, 7, h.open ? (R - 70) * 0.36 : 0);
       for (let k = 0; k < 14; k++, y += 4) { let ok = true; for (let i = 1; i <= 12 && ok; i++) { const q = h.D / 2 + 3 + (R - h.D / 2 - 3) * i / 12, w = (q - h.D / 2) / (R - h.D / 2); if (roofAt(h.c[0] + d[0] * q, h.c[1] + d[1] * q) + 1.5 > mix(h.top * 0.25, y, w)) ok = false; } if (ok) break; }
       const cost = y + Math.abs(a) * 5; if (!best || cost < best.cost - 0.5) best = { cost, a, y, R, mid, h };
     }
     return best;
   }
-  function arrive(t) { face = null; faceT = 0; mode = 'hold'; goal = aim = t; holdT = 0; arrivedAt = perch(t); orbit = Math.atan2(camera.position.x - t.x, camera.position.z - t.z); on.arrive?.(t); }
+  function arrive(t) { face = null; faceT = spin = lift = 0; mode = 'hold'; goal = aim = t; holdT = 0; arrivedAt = t.kind === 'stop' ? t.alt - 12 : perch(t); orbit = Math.atan2(camera.position.x - t.x, camera.position.z - t.z); on.arrive?.(t); }
 
   function steer(dt) {
-    let tx, ty, want; const k = input.x || input.y; if (k && mode === 'auto') { mode = 'free'; goal = null; on.goal?.(null); } if (k && mode === 'hold') release();
+    let tx, ty, want; const k = Math.hypot(input.x, input.y) > 0.45; if (k && mode === 'auto') { mode = 'free'; goal = null; on.goal?.(null); } // a light touch does not break off a flight
+    if (mode === 'hold') { const w = input.x * dt * clamp(60 / (face?.R ?? 60), 0.12, 0.9); spin -= w; orbit -= w; lift = clamp(lift + input.y * dt * 0.35 * (face?.R ?? 40), face ? -face.y * 0.6 : -4, (face?.R ?? 40) * 0.9); }
     if (mode === 'hold') {
       // over the plot: slow, wings beating, feet down
-      holdT += dt; arrivedAt = mix(arrivedAt, perch(goal), ease(1.5, dt)); const e = ease(1.7, dt);
+      holdT += dt; if (goal.kind !== 'stop') arrivedAt = mix(arrivedAt, perch(goal), ease(1.5, dt)); const e = ease(1.7, dt);
       if (time > faceT) { faceT = time + (face ? 2 : 0.4); // looked at again, as more buildings may have come up in between
-        const h = homes.at(goal.id); if (h) face = front(h); }
-      if (face) { const { h, y, R, mid } = face, a = face.a + Math.sin(holdT * 0.16) * 0.16, s = face.a > 0 ? -1 : 1, u = R * 0.56, v = Math.min(h.W * 0.34, 8, 0.44 * R * Math.tan((W > H ? 25 : 30) * Math.PI / 180) * W / H * (W > 700 ? 0.36 : 0.5)) * s, fx = h.f[0], fz = h.f[1], c = Math.cos(a), n = Math.sin(a), dx = fx * c - fz * n, dz = fz * c + fx * n; tmp.set(h.c[0] + dx * u - dz * v, mix(mid, y, 0.56) + R * (W > H ? 0.085 : 0.05), h.c[1] + dz * u + dx * v); tmp.y = Math.max(tmp.y, heightAt(tmp.x, tmp.z) + 4); tmp.x += Math.sin(time * 0.6) * 0.5; tmp.y += Math.sin(time * 1.1) * 0.4; if (heightAt(pos.x, pos.z) + 3 > pos.y) tmp.set(pos.x, heightAt(pos.x, pos.z) + 6, pos.z); }
-      else tmp.set(goal.x + Math.sin(time * 0.6) * 0.7, arrivedAt + 12 + Math.sin(time * 1.1) * 0.5, goal.z + Math.cos(time * 0.5) * 0.7); vel.subVectors(tmp, pos).multiplyScalar(e / Math.max(dt, 1e-3)); pos.lerp(tmp, e); speed = mix(speed, vel.length(), 0.2);
+        const h = goal.of ? lookOf(goal.of, goal.look.f) : homes.at(goal.id); if (h) face = front(h); }
+      if (face) { const { h, y, R, mid } = face, a = face.a + spin + Math.sin(holdT * 0.16) * 0.16 * Math.min(1, 95 / R), s = face.a > 0 ? -1 : 1, u = stand(face), v = Math.min(h.W * 0.34, 8, (R - u) * Math.tan((W > H ? 25 : 30) * Math.PI / 180) * W / H * (W > 700 ? 0.36 : 0.5)) * s, fx = h.f[0], fz = h.f[1], c = Math.cos(a), n = Math.sin(a), dx = fx * c - fz * n, dz = fz * c + fx * n; tmp.set(h.c[0] + dx * u - dz * v, mix(mid, y + lift, u / R) + (R - u) * (W > H ? 0.19 : 0.11), h.c[1] + dz * u + dx * v); tmp.y = Math.max(tmp.y, heightAt(tmp.x, tmp.z) + 4); tmp.x += Math.sin(time * 0.6) * 0.5; tmp.y += Math.sin(time * 1.1) * 0.4; if (heightAt(pos.x, pos.z) + 3 > pos.y) tmp.set(pos.x, heightAt(pos.x, pos.z) + 6, pos.z); }
+      else tmp.set(goal.x + Math.sin(time * 0.6) * 0.7, arrivedAt + 12 + Math.sin(time * 1.1) * 0.5, goal.z + Math.cos(time * 0.5) * 0.7); vel.subVectors(tmp, pos).multiplyScalar(e / Math.max(dt, 1e-3)).clampLength(0, 90); pos.addScaledVector(vel, dt); speed = mix(speed, vel.length(), 0.2);
       yaw += dt * 0.05; pitch = mix(pitch, 0.42, e); roll = mix(roll, Math.sin(time * 0.9) * 0.06, e); q.slerp(qa.setFromEuler(eul.set(pitch, yaw, roll)), ease(5, dt)); return;
     }
     if (mode === 'auto') {
       const dx = goal.x - pos.x, dz = goal.z - pos.z, d = Math.hypot(dx, dz), dir = Math.atan2(-dx, -dz); let dy = dir - yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); tx = clamp(-dy * 1.9, -1, 1);
-      const alt = clamp(d * 0.17 + 16, 20, 150); ty = clamp((alt - pos.y) / 45, -0.75, 0.7); want = d > 900 ? 92 : clamp(d * 0.17 + 14, 16, 84); if (Math.abs(dy) > 0.9) want = Math.min(want, 34);
+      const alt = Math.max(clamp(d * 0.17 + 16, 20, 150), goal.alt ?? 0); ty = clamp((alt - pos.y) / 45, -0.75, 0.7); want = d > 900 ? 92 : goal.quick ? clamp(d * 0.28 + 14, 16, 92) : clamp(d * 0.17 + 14, 16, 84); if (Math.abs(dy) > 0.9) want = Math.min(want, 34);
       if (d < 30) { arrive(goal); return; }
     } else { tx = input.x; ty = input.y; want = (input.boost ? 82 : 36) - pitch * 30; }
     // beside a tall tower, not through it
-    if (!(goal && Math.hypot(goal.x - pos.x, goal.z - pos.z) < 260)) { const l = Math.hypot(vel.x, vel.z) || 1, a = marks.around(pos.x, pos.z, pos.y, vel.x / l, vel.z / l); if (a) tx = clamp(tx - a * 1.3, -1, 1); }
+    if (!(goal && Math.hypot(goal.x - pos.x, goal.z - pos.z) < (goal.look ? 60 : 260))) { const l = Math.hypot(vel.x, vel.z) || 1, a = marks.around(pos.x, pos.z, pos.y, vel.x / l, vel.z / l); if (a) tx = clamp(tx - a * 1.3, -1, 1); }
     // never through a building: look ahead and rise in time
     let top = 0; for (const s of [0, 0.45, 0.9, 1.5]) top = Math.max(top, heightAt(pos.x + vel.x * s, pos.z + vel.z * s) - (s > 1 ? 4 : 0)); const need = top + 7, gap = pos.y - need; if (gap < 14) ty = Math.max(ty, clamp((14 - gap) / 14, 0, 1) * 1.0 - 0.06); if (pos.y > 620) ty = Math.min(ty, -0.1);
     roll = mix(roll, -tx * 0.95, ease(3.2, dt)); yaw += Math.sin(roll) * dt * clamp(46 / Math.max(speed, 20), 0.55, 1.25); pitch = mix(pitch, clamp(ty, -1, 1) * 0.85, ease(2.6, dt));
@@ -119,8 +129,8 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   const inset = { x: 0, y: 0 }, ins = { x: 0, y: 0 };
   function chase(dt) {
     const land = W > H, D = (land ? 7.2 : 7.2) + speed * 0.045;
-    if (mode === 'hold' && face) { const { h, y, R, mid } = face, a = face.a + Math.sin(holdT * 0.16) * 0.16, c = Math.cos(a), n = Math.sin(a); tmp.set(h.c[0] + (h.f[0] * c - h.f[1] * n) * R, y, h.c[1] + (h.f[1] * c + h.f[0] * n) * R); tm2.set(h.c[0], mid, h.c[1]); camU.lerp(FU, ease(3, dt)); }
-    else if (mode === 'hold') { orbit += dt * 0.10; const r = land ? 17 : 23; tmp.set(pos.x + Math.sin(orbit) * r, pos.y + (land ? 7.5 : 9), pos.z + Math.cos(orbit) * r); tm2.set(pos.x, pos.y - 3.5, pos.z); camU.lerp(FU, ease(3, dt)); }
+    if (mode === 'hold' && face) { const { h, y, R, mid } = face, a = face.a + spin + Math.sin(holdT * 0.16) * 0.16 * Math.min(1, 95 / R), c = Math.cos(a), n = Math.sin(a); tmp.set(h.c[0] + (h.f[0] * c - h.f[1] * n) * R, y + lift, h.c[1] + (h.f[1] * c + h.f[0] * n) * R); tm2.set(h.c[0], mid, h.c[1]); camU.lerp(FU, ease(3, dt)); }
+    else if (mode === 'hold') { if (goal.kind !== 'stop') orbit += dt * 0.10; const r = land ? 17 : 23; tmp.set(pos.x + Math.sin(orbit) * r, pos.y + (land ? 7.5 : 9) + lift, pos.z + Math.cos(orbit) * r); tm2.set(pos.x, pos.y - 3.5, pos.z); camU.lerp(FU, ease(3, dt)); }
     else { tmp.set(0, 0, 1).applyQuaternion(q); tmp.y = tmp.y * 0.75; tmp.normalize().multiplyScalar(D).add(pos); tmp.y += land ? 3.9 : 4.3; tm2.copy(FWD).applyQuaternion(q).multiplyScalar(9).add(pos); tm2.y += 0.9; tmp3.set(0, 1, 0).applyAxisAngle(V(0, 0, 1).applyAxisAngle(FU, yaw), roll * 0.30); camU.lerp(tmp3, ease(4, dt)).normalize(); }
     if (mode !== 'hold') { camP.addScaledVector(vel, dt * 0.85); camL.addScaledVector(vel, dt * 0.85); } // keep close at any speed, lag only in the turns
     const e = snap ? 1 : ease(mode === 'hold' ? 1.6 : 6, dt); camP.lerp(tmp, e); camL.lerp(tm2, snap ? 1 : ease(mode === 'hold' ? 3 : 9, dt)); snap = false; camP.y = Math.max(camP.y, heightAt(camP.x, camP.z) + 2.5, 3);
@@ -160,7 +170,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     for (let i = n; i < pool.length; i++) pool[i].hidden = true;
     let w = 0; for (const p of named) {
       if (w >= words.length) break; tmp3.set(p.x, p.h, p.z).project(camera); if (tmp3.z > 1 || Math.abs(tmp3.x) > 0.86 || tmp3.y > (p.shaped ? 1.6 : 0.7) || tmp3.y < -0.45) continue; const x = (tmp3.x * 0.5 + 0.5) * r.width, y = (0.5 - Math.min(tmp3.y, 0.62) * 0.5) * r.height;
-      if (used.some((u) => Math.abs(u[0] - x) < 150 && Math.abs(u[1] - y) < 44) || (Math.abs(x - r.width / 2) < 90 && Math.abs(y - r.height * 0.56) < 60)) continue; used.push([x, y]); const b = words[w++], t = ar ? p.ar : p.en; if (b.textContent !== t) b.textContent = t; b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; b.hidden = false;
+      if (!(mode === 'hold' && p === goal.of) && (used.some((u) => Math.abs(u[0] - x) < 150 && Math.abs(u[1] - y) < 44) || (Math.abs(x - r.width / 2) < 90 && Math.abs(y - r.height * 0.56) < 60))) continue; used.push([x, y]); const b = words[w++], t = ar ? p.ar : p.en; if (b.textContent !== t) b.textContent = t; b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; b.hidden = false;
     }
     for (; w < words.length; w++) words[w].hidden = true;
   }
@@ -192,7 +202,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   let live = (start.hour || 'now') === 'now', tSky = 240; sky.set(start.hour || 'now'); fit(); const [sx, sz] = toWorld(start.lng, start.lat); place(sx, sz, 120, start.yaw ?? 0); prev = performance.now(); raf = requestAnimationFrame(frame);
   renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); stop = true; on.lost?.(); });
   return {
-    homeOf: (id) => homes.of(id), go, release, setOutline, input, places, visit,
+    homeOf: (id) => homes.of(id), go, release, setOutline, input, places, visit, halt,
     setTargets(l) { all = l.map((t) => { const [x, z] = toWorld(t.lng, t.lat); return { ...t, x, z }; }); homes.set(all, city.roofAt, city.known); if (mode === 'free') aim = null; tScan = 0; },
     get aim() { return aim; }, next() { const l = near.filter((t) => t !== aim && t !== last && t.d > 60); const t = l.sort((a, b) => a.d * (1 + a.a) - b.d * (1 + b.a))[0]; if (t) go(t.id); else if (all.length) go(all.reduce((a, b) => (Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) && a !== aim ? a : b)).id); },
     setHour(h) { live = h === 'now'; tSky = time + 240; sky.set(h); post.reset(); }, setInset(x, y) { inset.x = x; inset.y = y; }, pause(v) { paused = v; prev = performance.now(); },
