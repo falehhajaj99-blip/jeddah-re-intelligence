@@ -945,3 +945,9 @@ main>header{margin-bottom:8px}
 }
 /* the median of each class under the mixed one; tap to filter by it */
 .kcls{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:14px;color:var(--muted);text-decoration:none;padding-top:8px;margin-top:4px;border-top:1px solid var(--line)}.kcls b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+
+/* building zones from the Local Plan Atlas: legend under the map, and the note in the plot check */
+.mzones{flex:1 1 100%;min-width:0;font-size:13px}.mzones p{margin:0 0 8px;font-size:14px;line-height:1.6}.mzones p.mexp{font-size:12.5px;margin:8px 0 0}
+.mzones ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 16px}.mzones li{display:flex;align-items:center;gap:6px;line-height:1.5}
+.mzones li i,.patlas i{flex:none;width:14px;height:14px;border-radius:4px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
+.patlas{margin:8px 0;padding:10px 12px;border-radius:12px;background:var(--fill);font-size:13.5px;line-height:1.6}.patlas p{margin:0}.patlas p+p{margin-top:6px;font-size:12.5px;color:var(--muted)}.patlas p:first-child{display:flex;gap:8px;align-items:flex-start}.patlas i{margin-top:4px}

@@ -55,3 +55,16 @@ assert.equal(plotAxes(39.19, 21.60).some((x) => x.k.startsWith('cor')), false);
 assert.equal(offerAxis({ lng: 39.10126, lat: 21.67363, area_m2: 1600 }), null);
 assert.equal(offerAxis({ lng: 39.10126, lat: 21.67363, area_m2: 1600, title: 'أرض للبيع في شارع طريق الكورنيش, حي المرجان' }), 'cor_gap');
 console.log('axes: all checks passed');
+
+// Local Plan Atlas zones (lib/atlasGrid.ts)
+import { atlasReader } from './atlasGrid';
+import { atlasCode, atlasZone } from './atlasZones';
+const at = atlasReader(), z0 = (lng: number, lat: number) => atlasZone(at(lng, lat, 12));
+assert.equal(z0(39.112, 21.656), 'th1'); // on King Abdulaziz Road: the strip's blurred edge is not a local street
+assert.equal(at(39.187, 21.4838, 12).area, 25); // historic Al Balad
+assert.equal(at(50, 10, 12).area, null); // outside the maps
+assert.equal(guessZone({ gx: null, ga: 1 }).zone, 'sf'); assert.equal(guessZone({ gx: null, ga: 8 }).zone, 'other');
+assert.equal(guessZone({ gx: null, ga: (4 << 5) | 1 }).zone, 'th1'); assert.equal(guessZone({ gx: null, ga: 1, title: 'أرض تجارية للبيع' }).zone, 'tr_sf');
+assert.equal(guessZone({ gx: 'cor_t1', ga: 1 }).zone, 'th1'); assert.equal(guessZone({ gx: null }).zone, 'sa');
+assert.equal(atlasCode({ area: 3, strip: 6, near: null }), 6 * 32 + 3);
+console.log('atlas: all checks passed');

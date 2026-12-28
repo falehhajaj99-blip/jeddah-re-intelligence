@@ -42,7 +42,7 @@ export default function OfferRules({ o, ar }: { o: Offer; ar: boolean }) {
       {g && <p className="note">{ar ? g.why.ar : g.why.en}</p>}
       {alt?.ok && g?.alt && <p className="note">{T('البديل', 'Alternative')}: {zname(g.alt, ar)} = {alt.floors} {T('طوابق', 'floors')} · {alt.coverage}% · {T('معامل', 'FAR')} {alt.far ?? '–'}{alt.gfa ? ` · ${n0(alt.gfa)} ${T('م²', 'm²')}` : ''}</p>}
       {r.setbacks.length > 0 && <p className="note">{T('الارتدادات', 'Setbacks')}: {r.setbacks.map((s) => (ar ? s.ar : s.en)).join(' ')}</p>}
-      <p className="note muted">{T('المصدر: أنظمة وضوابط البناء، المخطط المحلي لمدينة جدة 1447هـ', 'Source: Jeddah Local Plan building regulations 1447 AH')}{r.refs.length ? ` · ${r.refs.join('، ')}` : ''}. {T('للاسترشاد فقط؛ النطاق الرسمي للقطعة في الأطلس العمراني لبلدي.', 'Guidance only; the plot\u2019s official zone is in the Balady urban atlas.')}</p>
+      <p className="note muted">{T('المصدر: أنظمة وضوابط البناء، المخطط المحلي لمدينة جدة 1447هـ', 'Source: Jeddah Local Plan building regulations 1447 AH')}{r.refs.length ? ` · ${r.refs.join('، ')}` : ''}. {T('للاسترشاد فقط؛ النطاق الرسمي للقطعة لدى الأمانة وفي خرائط بلدي.', 'Guidance only; the plot\u2019s official zone is in the Balady urban atlas.')}</p>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 'use client';
+import { atlasCode } from '@/lib/atlasZones';
 import { useEffect, useState } from 'react';
 import { sb } from '@/lib/supabaseClient';
 import { ZONES, type ZoneKey } from '@/lib/zoning';
@@ -23,6 +24,8 @@ export type Offer = {
   price_ad?: number | null; area_ad?: number | null; area_bad?: boolean | null; price_bad?: boolean; loc_sure?: boolean | null;
   /** facts read from the ad text on the server, so lists do not need the text */
   feat?: { w: number | null; f: string[]; s: number | null; c: boolean } | null; gz?: string | null; gx?: string | null;
+  /** what the Local Plan Atlas shows at the pin (lib/atlasZones.ts) */
+  ga?: number | null;
   /** on the sea or Corniche, on a main street, behind one, or inside the district (commercial or residential); null without a confirmed pin */
   gp?: Pos | null; lite?: boolean;
 };
@@ -60,8 +63,11 @@ let loading: Promise<void> | null = null;
 const subs = new Set<(s: Store) => void>();
 const put = (s: Partial<Store>) => { store = { ...store, ...s }; subs.forEach((f) => f(store)); };
 
+/** The Atlas zone under a pin; the offer still works when it can't be read. */
+const zoneAt = async (lng: number, lat: number) => { try { return (await import('@/lib/atlas')).atlasAt(lng, lat).then((h) => atlasCode(h) || null, () => null); } catch { return null; } };
+
 /** The position needs the coast line, so it is loaded only when the team's own pins have to be placed. */
-const placed = async (row: Offer): Promise<Offer> => { const o = enrich(row); return { ...o, gp: (await import('@/lib/position')).positionOf(o) }; };
+const placed = async (row: Offer): Promise<Offer> => { const o = enrich({ ...row, ga: row.ptype === 'land' && row.lng != null && row.lat != null && (row.loc_kind === 'pin' || row.loc_kind === 'manual') ? await zoneAt(row.lng, row.lat) : null }); return { ...o, gp: (await import('@/lib/position')).positionOf(o) }; };
 
 /** The checked list (/api/offers) plus, read live, whatever the team added, pinned or closed. */
 async function loadOffers() {
@@ -96,7 +102,7 @@ export function useOffers() {
   /** Pin an offer by hand at the exact spot (kept through later imports). */
   const setLoc = async (id: string, lng: number, lat: number) => {
     const { error } = await sb().from('offers').update({ lng, lat, loc_kind: 'manual', loc_approx: false }).eq('id', id);
-    if (!error) { const was = store.offers.find((o) => o.id === id); const at = { lng, lat, loc_kind: 'manual' as const, loc_approx: false, ...(was?.ptype === 'land' ? { gx: (await import('@/lib/axes')).offerAxis({ ...was, lng, lat }) } : {}) };
+    if (!error) { const was = store.offers.find((o) => o.id === id); const at = { lng, lat, loc_kind: 'manual' as const, loc_approx: false, ...(was?.ptype === 'land' ? { gx: (await import('@/lib/axes')).offerAxis({ ...was, lng, lat }), ga: await zoneAt(lng, lat), gz: null } : {}) };
       patch(id, was ? { ...at, gp: (await import('@/lib/position')).positionOf({ ...was, ...at }) } : at); void refreshOffers(); }
     return error?.message ?? '';
   };

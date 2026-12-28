@@ -4,6 +4,7 @@
  *  from and that the Atlas is the final word for a given plot.
  *  Page numbers are the document's own (ص n من 140). */
 
+import { atlasGap, atlasText, atlasZone, fromCode } from './atlasZones';
 export type ZoneKey = 'sf' | 'sfa' | 'sa' | 'th1' | 'th2' | 'tr1' | 'tr_sa' | 'tr_sf' | 'tb' | 'other';
 
 export const ZONES: { k: ZoneKey; code: string; ar: string; en: string }[] = [
@@ -41,7 +42,7 @@ const t = (ar: string, en: string) => ({ ar, en });
 /** The document's axes, split into its own segments (Art. 5/3, 6/3; Tables 2 and 3). Geometry: lib/axes.json. */
 type Ax = { zone: 'th1' | 'th2' | 'tr1'; ar: string; en: string; seg?: { ar: string; en: string }; ref: string; note?: { ar: string; en: string } };
 const COR_USE = t('الاستعمال على طريق الكورنيش: سكني ترفيهي سياحي (5/4، ص 35).', 'Use on the Corniche: residential, leisure and tourism (5/4, p.35).');
-const COR_SEA = t(`${COR_USE.ar} موقع ميدان فرس البحر مأخوذ من شكل 3 (ص 34) بدقة نحو 200 م، فتأكد منه للقطع القريبة من خط عرض 21.6525.`, `${COR_USE.en} The place of Seahorse Sq is read from Figure 3 (p.34) to within about 200 m, so check plots near latitude 21.6525.`);
+const COR_SEA = t(`${COR_USE.ar} موقع ميدان فرس البحر مأخوذ من أطلس المخطط المحلي 1445هـ بدقة نحو 100 م، فتأكد منه للقطع القريبة من خط عرض 21.6543.`, `${COR_USE.en} The place of Seahorse Sq is read from the Local Plan Atlas 1445H to within about 100 m, so check plots near latitude 21.6543.`);
 const EAST = t('امتداد المحور شرق طريق الحرمين يُعامل كشارع تجاري رئيس، بعد تنفيذ خط التنظيم المقترح.', 'East of Haramain Road the axis is treated as a main commercial street, once the planned road line is carried out.');
 const A = <T extends Record<string, Ax>>(x: T) => x;
 export const AXIS = A({
@@ -124,7 +125,7 @@ export function plotRules(zone: ZoneKey, area: number, streetW: number | null, a
     case 'cor_2f': return two(60, 1.2, [a.ref], [t('هذا الجزء من الكورنيش طابقان لجميع المساحات.', 'This stretch of the Corniche is two floors for every plot size.')]);
     case 'cor_m2': return { ...two(60, 1.2, [a.ref], [t('المعامل 1.2 محسوب من طابقين × 60%؛ الوثيقة لا تكتبه لهذا الجزء.', 'FAR 1.2 is worked out from two floors × 60%; the document does not state it for this stretch.')]), annex: t('ملحق (28/1-2)', 'Annex (28/1-2)') };
     case 'layth': return { ...two(65, 1.3, [a.ref], [t('هذا الجدول للأراضي المتأثرة بتوسعة الطريق ضمن مخططات تقسيمية؛ الارتدادات الخاصة بها: أمامي 3 إلى 5.5 م وجانبي 2 م.', 'This table is for plots affected by the road widening inside subdivision plans; their setbacks: front 3 to 5.5 m, sides 2 m.')]), floorsText: t('أرضي + ميزانين + أول + ملحق علوي', 'Ground + mezzanine + first + roof annex'), setbacks: [] };
-    case 'cor_gap': return none(t('جداول الوثيقة لا تذكر هذا الجزء من الكورنيش ضمن المحاور التجارية. نظامه من لوحات أطلس المخطط المحلي.', 'The document\u2019s tables don\u2019t list this stretch of the Corniche among the commercial axes. Its rule is on the Local Plan Atlas panels.'));
+    case 'cor_gap': return none(t('جداول الوثيقة لا تذكر هذا الجزء من الكورنيش ضمن المحاور التجارية. والأطلس لا يرسم فيه شريطاً تجارياً: على البحر ت ب وخلفه فيلات س ف.', 'The document\u2019s tables don\u2019t list this stretch of the Corniche among the commercial axes. The Atlas draws no commercial strip there either: seafront zone on the sea and villas behind.'));
     case 'ka_mid': return none(t('حسب مشروع الكورنيش الأوسط: من شارع الأمير محمد بن عبدالعزيز إلى شارع يحيى المالكي خمسة طوابق متعددة الاستعمالات، ومنه إلى شارع الحمراء فيلات طابقان، مع الرجوع إلى اللجنة الأمنية. حدد موقع القطعة من شارع يحيى المالكي.', 'Under the Middle Corniche project: five mixed-use floors from Prince Mohammed bin Abdulaziz St to Yahya Al Maliki St, then two-floor villas down to Hamra St, subject to the security committee. Check which side of Yahya Al Maliki St the plot is on.'));
     case 'cor_z': {
       if (area < 400) return { ...g, refs: [a.ref, ...g.refs], notes };
@@ -314,13 +315,14 @@ const NAME_ONLY = /السليمان|متعب|عسفان/;
 export const nameOnlyHints = (roads: string[]) => streetHints(roads.filter((r) => NAME_ONLY.test(r)));
 
 export type ZoneGuess = { zone: ZoneKey; ax?: AxisKey; why: { ar: string; en: string }; alt?: ZoneKey };
-/** Best guess of a land ad's zone. The plot's real zone is on the municipal atlas (not open data), so this is always labelled an estimate.
+/** Best guess of a land ad's zone. `ga`: what the Local Plan Atlas shows at the pin (lib/atlasZones.ts); a pin can be metres off, so this stays an estimate.
  *  `gx`: the axis the pinned plot faces (lib/axes.ts), null when its pin faces none. Many ads name the Corniche or a main
  *  road only as "close to it", so the ad's words count only when there is no pin to check them against. */
-export function guessZone(o: { title?: string | null; notes?: string | null; land_use?: string | null; street_w?: number | null; gx?: string | null }): ZoneGuess {
+export function guessZone(o: { title?: string | null; notes?: string | null; land_use?: string | null; street_w?: number | null; gx?: string | null; ga?: number | null }): ZoneGuess {
   const text = `${o.title ?? ''} ${o.notes ?? ''}`;
   if (/(?:أرض|ارض|للبيع)[^.\n]{0,40}على البحر مباشر|شاطئ خاص/.test(text)) return { zone: 'tb', why: t('الإعلان يذكر أن الأرض على البحر مباشرة، فافترضنا المنطقة البحرية (المادة 7).', 'The ad says the plot is directly on the sea, so the seafront zone is assumed (Art. 7).'), alt: 'sf' };
-  if (o.gx && o.gx in AXIS) {
+  const sea = !!o.ga && !(o.ga >> 5) && (o.ga & 31) === 7; // the sea side of the Corniche, not the plots facing it
+  if (o.gx && o.gx in AXIS && !sea) {
     const k = o.gx as AxisKey;
     return { zone: AXIS[k].zone, ax: k, why: t(`موقع الأرض على ${axisLabel(k, true)}، وله جدول في الوثيقة (${AXIS[k].ref}).`, `The plot\u2019s pin is on ${axisLabel(k, false)}, which the document lists (${AXIS[k].ref}).`) };
   }
@@ -329,7 +331,14 @@ export function guessZone(o: { title?: string | null; notes?: string | null; lan
   if (h) return { zone: h.zone, why: t(`الشارع "${h.road}" مذكور في قوائم المادتين 5/3 و6/3${h.seg ? ` (${h.seg})` : ''}.`, `"${h.road}" is listed in Art. 5/3 / 6/3${h.seg ? ` (${h.seg})` : ''}.`) };
   const use = o.land_use ?? '';
   const sw = o.street_w ?? null;
-  if (/تجاري/.test(use) || /تجاري|تجارية/.test(o.title ?? '')) {
+  const com = /تجاري/.test(use) || /تجاري|تجارية/.test(o.title ?? '');
+  if (o.ga) {
+    const hit = fromCode(o.ga), z = atlasZone(hit), gap = atlasGap(hit);
+    const says = t(`أطلس المخطط المحلي 1445هـ يرسم هذا الموقع: ${atlasText(hit, true)}.`, `The Local Plan Atlas 1445H shows this spot as: ${atlasText(hit, false)}.`);
+    if (com && !hit.strip && (z === 'sa' || z === 'sf' || z === 'sfa')) return { zone: z === 'sa' ? 'tr_sa' : 'tr_sf', why: t(`الإعلان يصفها تجارية، فافترضنا شارعاً تجارياً محلياً. ${says.ar}`, `The ad says commercial, so a local commercial street is assumed. ${says.en}`), alt: z };
+    if (z || gap) return { zone: z ?? 'other', why: gap ? t(`${says.ar} ${gap.ar}`, `${says.en} ${gap.en}`) : says };
+  }
+  if (com) {
     return sw != null && sw >= 30
       ? { zone: 'tr1', why: t(`الإعلان يصفها تجارية على شارع ${sw} م، فافترضنا شارعاً تجارياً رئيساً.`, `The ad says commercial on a ${sw} m street, so a main commercial street is assumed.`), alt: 'tr_sa' }
       : { zone: 'tr_sa', why: t('الإعلان يصفها تجارية، فافترضنا شارعاً تجارياً محلياً في منطقة عمائر.', 'The ad says commercial, so a local commercial street in an apartment area is assumed.'), alt: 'tr1' };

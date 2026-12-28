@@ -15,6 +15,8 @@ import { findDistricts } from '@/lib/districtName';
 import LandPrices, { useLand } from '@/components/LandPrices';
 import Measure, { EMPTY, measureOf, paintShape, type Measured } from './Measure';
 import { plotTiles } from '@/lib/plotTiles';
+import { atlasAt, atlasTiles } from '@/lib/atlas';
+import { ATLAS_AREA, ATLAS_STRIP, atlasText, type AtlasHit } from '@/lib/atlasZones';
 import { corners, type LL } from '@/lib/measure';
 import { nameOnlyHints, type ZoneKey } from '@/lib/zoning';
 import type { Map as MLMap, MapMouseEvent, Marker } from 'maplibre-gl';
@@ -251,6 +253,9 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   // plain white map from above, or the real city: satellite imagery, tilted camera and 3D buildings
   const real = base === 'real';
   const bld = bldPick ?? (real || base === 'light');
+  const [zones, setZones] = useState(false); // land-use zones of the Local Plan Atlas
+  const [zoneSel, setZoneSel] = useState<AtlasHit | null>(null); // the zone under the last tap
+  const zonesRef = useRef(false); zonesRef.current = zones;
   const plotsOn = plots && base !== 'light';
   const pickBase = (k: Base) => {
     setBase(k); setBld(null);
@@ -319,6 +324,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
             omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors' },
             sat: { type: 'raster', tiles: [`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19, attribution: 'Imagery © Esri, Vantor, Earthstar Geographics' },
             plots: { type: 'vector', url: plotTiles(), attribution: 'Plots © OSM, Overture, Microsoft (ODbL)' },
+            atlas: { type: 'raster', url: atlasTiles(), tileSize: 256, attribution: 'Zones: Jeddah Municipality, Local Plan Atlas 1445H' },
             lbl: { type: 'raster', tiles: [`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19 },
             roads: { type: 'raster', tiles: [`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`], tileSize: 256, maxzoom: 19 },
             d: { type: 'geojson', data: fc as unknown as GeoJSON.FeatureCollection, promoteId: 'id' },
@@ -331,6 +337,8 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
             { id: 'fill', type: 'fill', source: 'd', paint: { 'fill-color': '#8C8676', 'fill-opacity': 0.55 } },
             { id: 'ext', type: 'fill-extrusion', source: 'd', layout: { visibility: 'none' }, paint: { 'fill-extrusion-color': '#8C8676', 'fill-extrusion-opacity': 0.85, 'fill-extrusion-height': ['*', ['coalesce', ['get', 'deals'], 0], 6] } },
             { id: 'line', type: 'line', source: 'd', paint: { 'line-color': '#FFFFFF', 'line-opacity': 0.55, 'line-width': 0.8 } },
+            // land-use zones of the Local Plan Atlas, off until asked for
+            { id: 'atlas', type: 'raster', source: 'atlas', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.55, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } },
             // estimated plot lines, as on /satellite: thin white with a soft dark edge, only from close up
             { id: 'pf', type: 'fill', source: 'plots', 'source-layer': 'plots', minzoom: 15, paint: { 'fill-color': '#FFFFFF', 'fill-opacity': ['case', ['boolean', ['feature-state', 'on'], false], 0.28, 0] } },
             { id: 'ps', type: 'line', source: 'plots', 'source-layer': 'plots', minzoom: 15, paint: { 'line-color': '#000000', 'line-opacity': 0.35, 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 0.8, 18, 2.6, 20, 4.5] } },
@@ -372,12 +380,15 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
         // close up, a tap is about the plot under the finger: name it under the map and leave the view where it is
         const pf = map.getZoom() >= 15 && map.getLayoutProperty('pl', 'visibility') !== 'none' ? map.queryRenderedFeatures(e.point, { layers: ['pf'] })[0] : undefined;
         if (pf?.id != null) { setPlotSel({ id: Number(pf.id), area: Number(pf.properties.a), k: Number(pf.properties.k), did: id }); return; }
+        if (zonesRef.current) return;
         openDistrict(id); };
       map.on('click', 'fill', click); map.on('click', 'ext', click);
       // plot check / add offer: any spot on the map, inside a district polygon or not
       map.on('click', (e: MapMouseEvent) => {
         if (drawingRef.current) return; // the measuring tool takes these clicks
-        const t = toolRef.current; if (t === 'none') return;
+        const t = toolRef.current;
+        // with the zones showing, a tap names the zone under it
+        if (t === 'none') { if (zonesRef.current) atlasAt(e.lngLat.lng, e.lngLat.lat).then(setZoneSel, () => setZoneSel(null)); return; }
         const f = map.queryRenderedFeatures(e.point, { layers: ['fill'] })[0];
         const did = f ? Number(f.id) : null;
         const p = did ? byId.get(did)?.properties : undefined;
@@ -569,7 +580,8 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     map.setPaintProperty('ext', 'fill-extrusion-color', colorExpr as never);
     // normal view: no colours and no borders; the fill stays invisible so districts remain clickable
     // plain imagery while measuring; over the satellite image the colours fade as you move in, so the ground shows clearly
-    map.setPaintProperty('fill', 'fill-opacity', (clean || drawing ? 0 : base === 'light' ? opacity : ['interpolate', ['linear'], ['zoom'], 12.5, opacity, 14.5, 0]) as never);
+    map.setPaintProperty('fill', 'fill-opacity', (clean || drawing || zones ? 0 : base === 'light' ? opacity : ['interpolate', ['linear'], ['zoom'], 12.5, opacity, 14.5, 0]) as never);
+    map.setLayoutProperty('atlas', 'visibility', zones && !drawing ? 'visible' : 'none');
     for (const id of ['ps', 'pl']) map.setLayoutProperty(id, 'visibility', plotsOn && !drawing ? 'visible' : 'none');
     map.setLayoutProperty('pf', 'visibility', drawing ? 'none' : 'visible'); // unseen, it still gives the plot check its outline
     map.setLayoutProperty('fill', 'visibility', threeD && !clean ? 'none' : 'visible');
@@ -590,7 +602,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
     map.setFilter('bld', onSat ? ['>', ['coalesce', ['get', 'render_height'], 5], 6] : null);
     map.setLayoutProperty('bldu', 'visibility', bld && onSat ? 'visible' : 'none');
     if (map.getLayer('bld')) map.setLayoutProperty('bld', 'visibility', bld ? 'visible' : 'none');
-  }, [ready, colorExpr, opacity, threeD, base, bld, plotsOn, clean, showOffers, drawing]);
+  }, [ready, colorExpr, opacity, threeD, base, bld, plotsOn, zones, clean, showOffers, drawing]);
 
   // light up the tapped plot
   useEffect(() => {
@@ -947,6 +959,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
               </label>
             )}
             {base !== 'light' && <label className="opt chk"><input type="checkbox" checked={plots} onChange={(e) => setPlots(e.target.checked)} />{ar ? 'حدود القطع التقديرية (قرّب لتظهر)' : 'Estimated plot lines (zoom in to see)'}</label>}
+            <label className="opt chk"><input type="checkbox" checked={zones} onChange={(e) => { setZones(e.target.checked); setZoneSel(null); }} />{ar ? 'نطاقات البناء (أطلس جدة 1445هـ)' : 'Building zones (Jeddah Atlas 1445H)'}</label>
             <label className="opt chk"><input type="checkbox" checked={showPins} onChange={(e) => setShowPins(e.target.checked)} />{ar ? 'دبابيس الأسعار' : 'Price pins'}</label>
             {<label className="opt chk"><input type="checkbox" checked={showOffers} onChange={(e) => setShowOffers(e.target.checked)} />{ar ? `عروض البيع (${n0(openN)})` : `Offers for sale (${n0(openN)})`}</label>}
             <label className="opt chk"><input type="checkbox" checked={tilt} onChange={(e) => setTilt(e.target.checked)} />{ar ? 'منظور مائل ثلاثي الأبعاد' : 'Tilted 3D camera'}</label>
@@ -1148,20 +1161,28 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
             </>
           )}
           <details className="fdet"><summary>{ar ? 'المصادر' : 'Sources'}</summary><p className="note msrc">{ar
-            ? 'المصادر: صفقات وزارة العدل (أ)؛ حدود الأحياء من نسخة غير رسمية لبيانات العنوان الوطني (ج)، وليست حدوداً رسمية؛ الصور وأسماء الشوارع من Esri؛ المباني من OpenStreetMap؛ حدود القطع تقدير المنصة من بيانات OpenStreetMap وOverture وMicrosoft المفتوحة.'
-            : 'Sources: MoJ deeds (A); district boundaries from an unofficial copy of National Address data (C), not official borders; imagery and street names by Esri; buildings from OpenStreetMap; plot lines are estimated by the platform from open OpenStreetMap, Overture and Microsoft data.'}</p></details>
+            ? 'المصادر: صفقات وزارة العدل (أ)؛ حدود الأحياء من نسخة غير رسمية لبيانات العنوان الوطني (ج)، وليست حدوداً رسمية؛ الصور وأسماء الشوارع من Esri؛ المباني من OpenStreetMap؛ حدود القطع تقدير المنصة من بيانات OpenStreetMap وOverture وMicrosoft المفتوحة؛ نطاقات البناء من أطلس المخطط المحلي (أمانة جدة 1445هـ).'
+            : 'Sources: MoJ deeds (A); district boundaries from an unofficial copy of National Address data (C), not official borders; imagery and street names by Esri; buildings from OpenStreetMap; plot lines are estimated by the platform from open OpenStreetMap, Overture and Microsoft data; building zones from the Local Plan Atlas (Jeddah Municipality, 1445H).'}</p></details>
         </aside>
       )}
       </div>
 
       {/* what the map is showing, under it */}
       <div className="mfoot">
+        {zones && <div className="mzones">
+          <p role="status">{zoneSel ? <>{ar ? 'الأطلس يرسم هذا الموقع: ' : 'The Atlas shows this spot as: '}<b>{atlasText(zoneSel, ar) || (ar ? 'بلا لون (شارع أو خارج اللوحات)' : 'no colour (a street, or outside its maps)')}</b></> : ar ? 'اضغط أي مكان لتعرف نطاقه. الشريط على الشارع هو النطاق التجاري.' : 'Tap anywhere to see its zone. A band along a street is the commercial zone.'}</p>
+          <ul>{[4, 23, 5, 6].map((k) => <li key={`s${k}`}><i style={{ background: ATLAS_STRIP[k].color }} />{ATLAS_STRIP[k].code} {ar ? ATLAS_STRIP[k].ar : ATLAS_STRIP[k].en}</li>)}
+            {[1, 2, 3, 7].map((k) => <li key={k}><i style={{ background: ATLAS_AREA[k].color }} />{ATLAS_AREA[k].code} {ar ? ATLAS_AREA[k].ar : ATLAS_AREA[k].en}</li>)}</ul>
+          <details className="fdet"><summary>{ar ? 'بقية الألوان ودقة الأطلس' : 'Other colours and how exact this is'}</summary>
+            <ul>{Object.keys(ATLAS_AREA).map(Number).filter((k) => ![1, 2, 3, 7].includes(k)).map((k) => <li key={k}><i style={{ background: ATLAS_AREA[k].color }} />{ar ? ATLAS_AREA[k].ar : ATLAS_AREA[k].en}</li>)}</ul>
+            <p className="mexp">{ar ? 'مقروءة من ألوان خرائط أطلس المخطط المحلي (أمانة جدة 1445هـ) بعد مطابقتها على الشوارع: نحو 10 م في أغلب المدينة، وحتى 40 م في طيبة والجنوب والمليساء. ثول غير مشمولة. تصلح لمعرفة النطاق ولا تصلح حدوداً دقيقة للقطع.' : 'Read from the colours of the Local Plan Atlas maps (Jeddah Municipality, 1445H) after matching them to the streets: about 10 m in most of the city, up to 40 m in Taibah, the south and Al Mulaysa. Thuwal is not covered. Good for finding the zone, not for exact plot borders.'}</p></details>
+        </div>}
         {plotsOn && !far && <div className="mplot" role="status">
           {plotSel && <p><b>{plotSel.k === 1 ? (ar ? 'قطعة مبنية' : 'Built plot') : plotSel.k === 2 ? (ar ? 'قطعة مقدّرة من قياس القطع المجاورة' : 'Plot estimated from its neighbours\u2019 size') : ar ? 'مساحة غير مقسّمة، قد تضم أكثر من قطعة' : 'Undivided area, may hold several plots'}</b> · {ar ? `مساحة تقديرية ${n0(plotSel.area)} م²` : `estimated area ${n0(plotSel.area)} m²`}
             {byId.get(plotSel.did) && <button type="button" onClick={() => openDistrict(plotSel.did)}>{mode === 'offers' ? (ar ? `عروض ${name(byId.get(plotSel.did)!.properties)}` : `Offers in ${name(byId.get(plotSel.did)!.properties)}`) : ar ? `بيانات ${name(byId.get(plotSel.did)!.properties)}` : `${name(byId.get(plotSel.did)!.properties)} figures`}</button>}</p>}
           <p className="mexp">{ar ? 'حدود القطع تقديرية من الشوارع والمباني، وليست حدود الصك. اضغط على قطعة لترى مساحتها.' : 'Plot lines are estimated from streets and buildings, not deed borders. Tap a plot to see its area.'}</p>
         </div>}
-        {!clean && (
+        {!clean && !zones && (
         <div className="mlegend">
           <div className="lt">{cur.l}<span>{cur.div ? (ar ? `${P} مقابل ${PP}` : `${P} vs ${PP}`) : P}</span></div>
           <div className="lbar" dir="ltr">{ramp.map((c) => <i key={c} style={{ background: c }} />)}</div>
