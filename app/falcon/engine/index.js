@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { toWorld, toLngLat, clamp, mix, ease } from './geo.js';
 import { createSky } from './sky.js';
 import { createCity } from './city.js';
+import { createLandmarks } from './landmarks.js';
 import { createBird, SCALE } from './bird.js';
 import { createRoads } from './roads.js';
 import { createPost } from './post.js';
@@ -15,7 +16,7 @@ export async function createFlight({ host, tags, assets, start, on, units = { km
   renderer.info.autoReset = false; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; host.appendChild(renderer.domElement);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, 1.2, 26000), sky = createSky(renderer, scene), U = sky.U;
   const post = createPost(renderer, { samples: phone || cores <= 4 ? 2 : 4 });
-  const city = createCity({ renderer, scene, U, hi, fileUrl: assets.buildings, onError: (e) => on.error?.(e) });
+  const marks = createLandmarks({ scene, U }), city = createCity({ renderer, scene, U, hi, marks, fileUrl: assets.buildings, onError: (e) => on.error?.(e) });
   const roads = createRoads({ scene, U, hi, heightAt: city.heightAt }), bird = await createBird({ U, glb: assets.falcon, png: assets.feathers }); scene.add(bird.root);
   const SM = hi ? 2048 : phone ? 1536 : 1024, SR = hi ? 330 : 240, light = sky.sun; light.castShadow = true; light.shadow.mapSize.set(SM, SM); light.shadow.bias = -0.0006; light.shadow.normalBias = 0.35; light.shadow.radius = 2.2;
   Object.assign(light.shadow.camera, { left: -SR, right: SR, top: SR, bottom: -SR, near: 10, far: 2600 }); light.shadow.camera.updateProjectionMatrix();
@@ -71,6 +72,8 @@ export async function createFlight({ host, tags, assets, start, on, units = { km
       const alt = clamp(d * 0.17 + 16, 20, 150); ty = clamp((alt - pos.y) / 45, -0.75, 0.7); want = d > 900 ? 92 : clamp(d * 0.17 + 14, 16, 84); if (Math.abs(dy) > 0.9) want = Math.min(want, 34);
       if (d < 30) { arrive(goal); return; }
     } else { tx = input.x; ty = input.y; want = (input.boost ? 82 : 36) - pitch * 30; }
+    // beside a tall tower, not through it
+    if (!(goal && Math.hypot(goal.x - pos.x, goal.z - pos.z) < 260)) { const l = Math.hypot(vel.x, vel.z) || 1, a = marks.around(pos.x, pos.z, pos.y, vel.x / l, vel.z / l); if (a) tx = clamp(tx - a * 1.3, -1, 1); }
     // never through a building: look ahead and rise in time
     let top = 0; for (const s of [0, 0.45, 0.9, 1.5]) top = Math.max(top, city.heightAt(pos.x + vel.x * s, pos.z + vel.z * s) - (s > 1 ? 4 : 0)); const need = top + 7, gap = pos.y - need; if (gap < 14) ty = Math.max(ty, clamp((14 - gap) / 14, 0, 1) * 1.0 - 0.06); if (pos.y > 620) ty = Math.min(ty, -0.1);
     roll = mix(roll, -tx * 0.95, ease(3.2, dt)); yaw += Math.sin(roll) * dt * clamp(46 / Math.max(speed, 20), 0.55, 1.25); pitch = mix(pitch, clamp(ty, -1, 1) * 0.85, ease(2.6, dt));
@@ -82,17 +85,18 @@ export async function createFlight({ host, tags, assets, start, on, units = { km
   }
   const inset = { x: 0, y: 0 }, ins = { x: 0, y: 0 };
   function chase(dt) {
-    const land = W > H, D = (land ? 8.6 : 7.8) + speed * 0.055;
+    const land = W > H, D = (land ? 7.2 : 7.2) + speed * 0.045;
     if (mode === 'hold') { orbit += dt * 0.10; const r = land ? 17 : 23; tmp.set(pos.x + Math.sin(orbit) * r, pos.y + (land ? 7.5 : 9), pos.z + Math.cos(orbit) * r); tm2.set(pos.x, pos.y - 3.5, pos.z); camU.lerp(FU, ease(3, dt)); }
-    else { tmp.set(0, 0, 1).applyQuaternion(q); tmp.y = tmp.y * 0.75; tmp.normalize().multiplyScalar(D).add(pos); tmp.y += land ? 3.3 : 3.9; tm2.copy(FWD).applyQuaternion(q).multiplyScalar(16).add(pos); tm2.y += 1.0; tmp3.set(0, 1, 0).applyAxisAngle(V(0, 0, 1).applyAxisAngle(FU, yaw), roll * 0.30); camU.lerp(tmp3, ease(4, dt)).normalize(); }
-    const e = snap ? 1 : ease(mode === 'hold' ? 1.6 : 7.5, dt); camP.lerp(tmp, e); camL.lerp(tm2, snap ? 1 : ease(mode === 'hold' ? 3 : 9, dt)); snap = false; camP.y = Math.max(camP.y, city.heightAt(camP.x, camP.z) + 2.5, 3);
+    else { tmp.set(0, 0, 1).applyQuaternion(q); tmp.y = tmp.y * 0.75; tmp.normalize().multiplyScalar(D).add(pos); tmp.y += land ? 3.9 : 4.3; tm2.copy(FWD).applyQuaternion(q).multiplyScalar(9).add(pos); tm2.y += 0.9; tmp3.set(0, 1, 0).applyAxisAngle(V(0, 0, 1).applyAxisAngle(FU, yaw), roll * 0.30); camU.lerp(tmp3, ease(4, dt)).normalize(); }
+    if (mode !== 'hold') { camP.addScaledVector(vel, dt * 0.85); camL.addScaledVector(vel, dt * 0.85); } // keep close at any speed, lag only in the turns
+    const e = snap ? 1 : ease(mode === 'hold' ? 1.6 : 6, dt); camP.lerp(tmp, e); camL.lerp(tm2, snap ? 1 : ease(mode === 'hold' ? 3 : 9, dt)); snap = false; camP.y = Math.max(camP.y, city.heightAt(camP.x, camP.z) + 2.5, 3);
     camera.position.copy(camP); camera.up.copy(camU); camera.lookAt(camL); const f = (land ? 50 : 60) + clamp((speed - 36) * 0.22, -3, 13); if (Math.abs(camera.fov - f) > 0.02) camera.fov = mix(camera.fov, f, ease(3, dt));
     ins.x = mix(ins.x, inset.x, ease(4, dt)); ins.y = mix(ins.y, inset.y, ease(4, dt)); if (Math.abs(ins.x) + Math.abs(ins.y) > 1) camera.setViewOffset(W, H, ins.x, ins.y, W, H); else camera.clearViewOffset(); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   }
   const FU = V(0, 1, 0), tmp3 = V();
   function wings(dt) {
     flapT -= dt; if (flapT < -2.4) flapT = 1.1 + Math.random() * 1.2; // beats in bursts, glides between
-    const hold = mode === 'hold', climb = Math.max(0, pitch) * 1.8, dive = clamp((-pitch - 0.24) * 2.6 + (speed - 62) / 40, 0, 1), d = goal && !hold ? Math.hypot(goal.x - pos.x, goal.z - pos.z) : 1e9, brake = hold ? 0.85 : clamp(1 - (d - 40) / 170, 0, 0.8);
+    const hold = mode === 'hold', climb = Math.max(0, pitch) * 1.8, dive = clamp((-pitch - 0.30) * 2.2 + (speed - 80) / 50, 0, 1), d = goal && !hold ? Math.hypot(goal.x - pos.x, goal.z - pos.z) : 1e9, brake = hold ? 0.85 : clamp(1 - (d - 40) / 170, 0, 0.8);
     bird.update(dt, { flap: hold ? 0.74 : clamp((flapT > 0 ? 0.55 : 0.03) + climb + brake * 0.6 - dive, 0.02, 1), tuck: hold ? 0 : dive * 0.92 * (1 - brake), brake, legs: hold ? 1 : clamp((brake - 0.35) * 2, 0, 1), bank: clamp(roll, -1, 1) });
     bird.root.position.copy(pos); bird.root.quaternion.copy(q);
   }
@@ -128,13 +132,13 @@ export async function createFlight({ host, tags, assets, start, on, units = { km
   function frame(now) {
     if (stop) return; raf = requestAnimationFrame(frame); const raw = (now - prev) / 1000; prev = now; if (paused) return; const dt = clamp(raw, 0.001, 0.06); time += dt; U.uTime.value = time;
     steer(dt); chase(dt); wings(dt); city.step();
-    if (time > tCity) { tCity = time + 0.3; const l = Math.hypot(vel.x, vel.z) || 1; city.update(pos.x, pos.z, mode === 'hold' ? 0 : vel.x / l, mode === 'hold' ? 0 : vel.z / l); }
+    if (time > tCity) { tCity = time + 0.3; marks.update(pos.x, pos.z); const l = Math.hypot(vel.x, vel.z) || 1; city.update(pos.x, pos.z, mode === 'hold' ? 0 : vel.x / l, mode === 'hold' ? 0 : vel.z / l); }
     if (time > tScan) { tScan = time + 0.25; scan(); }
     roads.update(pos.x, pos.z, dt, time);
     // the shadow map follows the falcon in whole steps, so shadow edges stay still
     if (light.visible) { const s = SR * 2 / SM * 8, f = tmp.copy(FWD).applyQuaternion(q); const cx = Math.round((pos.x + f.x * SR * 0.55) / s) * s, cz = Math.round((pos.z + f.z * SR * 0.55) / s) * s; light.target.position.set(cx, 0, cz); light.position.copy(sky.dir).multiplyScalar(1300).add(light.target.position); }
     beamM.uniforms.k.value = 0.55 / sky.hour.exposure;
-    renderer.info.reset(); post.render(scene, camera, { exposure: sky.hour.exposure, sunDir: sky.dir, sunUp: sky.hour.el > 0, birdDist: (mode === 'hold' ? 30 : 15) + speed * 0.055, dt, time }); label();
+    renderer.info.reset(); post.render(scene, camera, { exposure: sky.hour.exposure, sunDir: sky.dir, sunUp: sky.hour.el > 0, birdDist: (mode === 'hold' ? 30 : 14) + speed * 0.045, dt, time }); label();
     // hold the frame rate by drawing fewer dots, never by dropping things from the city
     if (raw < 0.5) { ms.push(raw * 1000); sum += raw; if (ms.length > 90) sum -= ms.shift() / 1000; } frames++;
     if (frames % 45 === 0 && ms.length >= 45) { const m = [...ms].sort((a, b) => a - b)[ms.length >> 1]; slow = m; if (before && m > before * 0.93) { ratio = Math.min(top, ratio / 0.86); held = time + 30; before = 0; ms.length = 0; fit(); } // fewer dots did not help (a phone saving power, say): keep the sharp picture
@@ -150,7 +154,7 @@ export async function createFlight({ host, tags, assets, start, on, units = { km
     get aim() { return aim; }, next() { const l = near.filter((t) => t !== aim && t !== last && t.d > 60); const t = l.sort((a, b) => a.d * (1 + a.a) - b.d * (1 + b.a))[0]; if (t) go(t.id); else if (all.length) go(all.reduce((a, b) => (Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) && a !== aim ? a : b)).id); },
     setHour(h) { sky.set(h); }, setInset(x, y) { inset.x = x; inset.y = y; }, pause(v) { paused = v; prev = performance.now(); },
     here() { return toLngLat(pos.x, pos.z); }, landHere() { const [lng, lat] = toLngLat(pos.x, pos.z); const t = { id: `spot:${lng.toFixed(6)},${lat.toFixed(6)}`, kind: 'spot', lng, lat, x: pos.x, z: pos.z, label: '', color: '#D4AF61' }; arrive(t); },
-    stats: () => ({ ms: slow, ratio, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, W, H, ...city.state, pos: pos.toArray(), mode, speed, ...renderer.info.memory }), debug: { camera, scene, renderer, pos, bird, sky, post, place, SCALE },
-    dispose() { stop = true; cancelAnimationFrame(raf); ro.disconnect(); city.dispose(); roads.dispose(); bird.dispose(); post.dispose(); sky.dispose(); setOutline(null); beamG.dispose(); beamM.dispose(); fenceM.dispose(); renderer.dispose(); renderer.domElement.remove(); pool.forEach((b) => b.remove()); },
+    stats: () => ({ ms: slow, ratio, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, W, H, ...city.state, pos: pos.toArray(), mode, speed, ...renderer.info.memory }), debug: { camera, scene, renderer, pos, bird, sky, post, place, SCALE, marks },
+    dispose() { stop = true; cancelAnimationFrame(raf); ro.disconnect(); city.dispose(); marks.dispose(); roads.dispose(); bird.dispose(); post.dispose(); sky.dispose(); setOutline(null); beamG.dispose(); beamM.dispose(); fenceM.dispose(); renderer.dispose(); renderer.domElement.remove(); pool.forEach((b) => b.remove()); },
   };
 }

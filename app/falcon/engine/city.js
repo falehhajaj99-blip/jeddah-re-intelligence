@@ -157,7 +157,7 @@ function boxShape(detail) {
 
 const inPoly = (x, y, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
 
-export function createCity({ renderer, scene, U, hi, fileUrl, onError }) {
+export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) {
   const simple = boxShape(false), full = boxShape(true), plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0.5);
   const kitMat = new THREE.MeshStandardMaterial({ roughness: 0.7 }); kitMat.onBeforeCompile = (s) => withAir(s, U); kitMat.customProgramCacheKey = () => 'kit';
   const depthMat = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); // shadows of the real shape, with its parapet and lower roof
@@ -196,7 +196,9 @@ export function createCity({ renderer, scene, U, hi, fileUrl, onError }) {
   }
 
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+  const middle = (p) => { const X = p.map((e) => e[0]), Z = p.map((e) => e[1]); return [(Math.min(...X) + Math.max(...X)) / 2, (Math.min(...Z) + Math.max(...Z)) / 2]; };
   function build(c, data) {
+    data = { box: data.box.filter((b) => !marks.covers(b.x, b.z)), poly: data.poly.filter((b) => !marks.covers(...middle(b.p))) }; // the known towers are modelled on their own
     c.data = data; const { box, poly } = data, G = 36, grid = new Float32Array(G * G); c.grid = grid;
     const mark = (x, z, r, h) => { const s = CS / G; for (let j = Math.max(0, Math.floor((z - r - c.z0) / s)); j <= Math.min(G - 1, Math.floor((z + r - c.z0) / s)); j++) for (let i = Math.max(0, Math.floor((x - r - c.x0) / s)); i <= Math.min(G - 1, Math.floor((x + r - c.x0) / s)); i++) grid[j * G + i] = Math.max(grid[j * G + i], h); };
     let top = 12; const sphere = (h) => new THREE.Sphere(new THREE.Vector3(CS / 2, h / 2, CS / 2), Math.hypot(CS * 0.76, h / 2));
@@ -304,10 +306,10 @@ export function createCity({ renderer, scene, U, hi, fileUrl, onError }) {
     /** one block of buildings at a time, so no frame waits for many */
     step() { const j = queue.shift(); if (j && chunks.get(j[0].k) === j[0]) build(j[0], j[1]); },
     /** the highest thing around a point, for flying over it */
-    heightAt(x, z) { const c = at(x, z); if (!c?.grid) return 0; const G = 36, i = clamp(Math.floor((x - c.x0) / CS * G), 0, G - 1), j = clamp(Math.floor((z - c.z0) / CS * G), 0, G - 1); return c.grid[j * G + i]; },
+    heightAt(x, z) { const c = at(x, z), t = marks.heightAt(x, z); if (!c?.grid) return t; const G = 36, i = clamp(Math.floor((x - c.x0) / CS * G), 0, G - 1), j = clamp(Math.floor((z - c.z0) / CS * G), 0, G - 1); return Math.max(t, c.grid[j * G + i]); },
     /** the roof exactly under a point, or the ground */
     roofAt(x, z) {
-      const c = at(x, z); let h = 0; if (!c?.data) return 0;
+      const c = at(x, z); let h = marks.heightAt(x, z, 0); if (!c?.data) return h;
       for (const b of c.data.box) { const dx = x - b.x, dz = z - b.z, u = dx * Math.cos(b.a) + dz * Math.sin(b.a), v = -dx * Math.sin(b.a) + dz * Math.cos(b.a); if (Math.abs(u) < b.w / 2 && Math.abs(v) < b.d / 2) h = Math.max(h, b.h); }
       for (const b of c.data.poly) if (b.h > h && inPoly(x, z, b.p)) h = b.h; return h;
     },
