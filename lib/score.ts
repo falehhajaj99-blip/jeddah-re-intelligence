@@ -19,3 +19,15 @@ export function scoreOf(d: P, w: Weights): number {
   return tot ? Math.round((sum + gap * Math.min(50, sum / tot)) / (tot + gap)) : 0;
 }
 export const factorsUsed = (d: P, w: Weights) => { const p = pick(d); return FACTORS.filter((k) => w[k] > 0 && p[k] != null).length; };
+
+/** Eleven fair ways to weigh the factors: equal, then each one left out, then each one doubled. */
+export const WAYS: Weights[] = [START_WEIGHTS, ...FACTORS.map((k) => ({ ...START_WEIGHTS, [k]: 0 })), ...FACTORS.map((k) => ({ ...START_WEIGHTS, [k]: 2 }))];
+/** Best and worst rank of each district over WAYS: a narrow range means its place does not hang on our choice of weights. */
+export function rankRanges(list: (P & { id: number })[]): Map<number, { lo: number; hi: number }> {
+  const out = new Map(list.map((d) => [d.id, { lo: Infinity, hi: 0 }]));
+  for (const w of WAYS) {
+    const s = list.map((d) => scoreOf(d, w));
+    list.forEach((d, i) => { const r = 1 + s.filter((x) => x > s[i]).length, o = out.get(d.id)!; o.lo = Math.min(o.lo, r); o.hi = Math.max(o.hi, r); });
+  }
+  return out;
+}

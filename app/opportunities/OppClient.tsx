@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import type { DistrictScore } from '@/lib/db';
 import More from '@/components/More';
-import { FACTORS, THREE_WEIGHTS, START_WEIGHTS, factorsUsed, scoreOf, type Factor, type Weights } from '@/lib/score';
+import { FACTORS, THREE_WEIGHTS, START_WEIGHTS, factorsUsed, rankRanges, scoreOf, type Factor, type Weights } from '@/lib/score';
 
 /** ranks by score, highest first; equal scores share a rank */
 const rankBy = (list: DistrictScore[], of: (d: DistrictScore) => number | null) => {
@@ -18,6 +18,8 @@ export default function OppClient({ data, ar, initial, cur: P, prev: PP, grade }
   const old = w.i === 0 && w.g === 0;
   const ranked = useMemo(() => data.filter((d) => d.ranked).map((d) => ({ d, s: scoreOf(d, w), n: factorsUsed(d, w) })).sort((a, b) => b.s - a.s), [data, w]);
   const none = data.filter((d) => !d.ranked);
+  const range = useMemo(() => rankRanges(data.filter((d) => d.ranked)), [data]);
+  const span = (id: number) => { const r = range.get(id); return !r ? '–' : r.lo === r.hi ? `${r.lo}` : `${r.lo}–${r.hi}`; };
   const blank = none.find((d) => d.id === sel);
   const cur = blank ? undefined : ranked.find((r) => r.d.id === sel) ?? ranked[0];
   const was = rankBy(data, (d) => d.score_old), now = rankBy(data, (d) => d.score);
@@ -77,11 +79,11 @@ export default function OppClient({ data, ar, initial, cur: P, prev: PP, grade }
       <div className="row">
         <section className="card" style={{ flex: '999 1 460px' }}>
           <div className="scroll">
-            <table className="t"><thead><tr><th>#</th><th>{ar ? 'الحي' : 'District'}</th><th style={{ width: '40%' }}>{ar ? 'الدرجة' : 'Score'}</th><th className="num">{ar ? 'من 100' : 'Of 100'}</th><th className="num" title={ar ? 'عدد العوامل المتوفرة لهذا الحي' : 'Factors available for this district'}>{ar ? 'العوامل' : 'Factors'}</th></tr></thead>
+            <table className="t"><thead><tr><th>#</th><th>{ar ? 'الحي' : 'District'}</th><th style={{ width: '40%' }}>{ar ? 'الدرجة' : 'Score'}</th><th className="num">{ar ? 'من 100' : 'Of 100'}</th><th className="num" title={ar ? 'أفضل وأضعف ترتيب للحي عند تغيير الأوزان بـ11 طريقة' : 'Best and worst rank over 11 ways to set the weights'}>{ar ? 'مدى الترتيب' : 'Rank range'}</th></tr></thead>
               <tbody>{ranked.map((r, i) => (
                 <tr key={r.d.id} style={{ background: r.d.id === cur?.d.id ? 'var(--teal-l)' : undefined, cursor: 'pointer' }} onClick={() => setSel(r.d.id)}>
                   <td>{i + 1}</td><td><button onClick={() => setSel(r.d.id)} style={{ all: 'unset', cursor: 'pointer', fontWeight: 500 }}>{name(r.d)}</button>{r.d.bulk_n > 0 && <div className="note">{bulk(r.d)}</div>}</td>
-                  <td><div className="bar"><span style={{ width: `${r.s}%` }} /></div></td><td className="num">{r.s}</td><td className="num"><bdi dir="ltr">{r.n}/{FACTORS.filter((k) => w[k] > 0).length}</bdi></td>
+                  <td><div className="bar"><span style={{ width: `${r.s}%` }} /></div></td><td className="num">{r.s}</td><td className="num"><bdi dir="ltr">{span(r.d.id)}</bdi></td>
                 </tr>))}</tbody></table>
           </div>
         </section>
@@ -96,6 +98,7 @@ export default function OppClient({ data, ar, initial, cur: P, prev: PP, grade }
           <aside className="card" style={{ flex: '1 1 300px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}><div><div className="eyebrow">{ar ? 'تفصيل الدرجة' : 'Score breakdown'}</div><h2 style={{ fontSize: 20 }}>{name(cur.d)}</h2></div><span style={{ fontSize: 34, fontWeight: 600, color: 'var(--teal)' }}>{cur.s}</span></div>
             {cur.d.bulk_n > 0 && <p className="note" style={{ margin: 0 }}>{bulk(cur.d)}. {ar ? 'يدخل في الدرجة' : 'The score uses'} {num(cur.d.deals_adj)} {ar ? `صفقة من ${num(cur.d.deals_cur)}.` : `of ${num(cur.d.deals_cur)} deals.`}</p>}
+            <p className="note" style={{ margin: 0 }}>{ar ? `العوامل المتوفرة: ${cur.n} من ${FACTORS.filter((k) => w[k] > 0).length}. مدى ترتيبه عند تغيير الأوزان: ` : `Factors available: ${cur.n} of ${FACTORS.filter((k) => w[k] > 0).length}. Rank range as weights change: `}<bdi dir="ltr">{span(cur.d.id)}</bdi>.</p>
             {dims.map(([k, l, src]) => { const p = pv(k, cur.d); return (
               <div key={k} style={{ display: 'flex', flexDirection: 'column', gap: 4, opacity: w[k] ? 1 : 0.45 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span>{l}</span><span className="num">{p == null ? '–' : `P${p}`}</span></div>

@@ -48,6 +48,9 @@ export type IngestRun = { id: number; source_file: string; rows_read: number | n
 
 export const cityQuarters = () => q<CityQuarter[]>('city_quarter_stats?select=*&order=quarter');
 export const districtScores = () => q<DistrictScore[]>('district_scores_fair?select=*&order=val_cur.desc');
+/** The same score as it stood `back` quarters ago, for today's districts (rents and location as they are now). */
+export type RankAt = { id: number; rank: number; score: number; upto: string };
+export const ranksAt = (back: number) => q<RankAt[]>(`rpc/district_ranks_at?back=${back}&select=id,rank,score,upto`);
 
 // Rolling periods worked out in the database from whatever is loaded: latest 4 quarters vs the 4 before.
 export type DataStatus = {
