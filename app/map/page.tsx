@@ -1,5 +1,5 @@
 import { preload } from 'react-dom';
-import { cityQuarters, dataStatus, q } from '@/lib/db';
+import { cityQuarters, dataStatus, districtScores, q } from '@/lib/db';
 import { period, qName, viaNote } from '@/lib/format';
 import { getLang } from '@/lib/i18n';
 import { Suspense } from 'react';
@@ -18,9 +18,12 @@ function quartersBack(last: string, n: number): string[] {
 export default async function MapPage() {
   preload('/api/offers', { as: 'fetch', crossOrigin: 'anonymous' }); // start the list together with the page, not after its scripts
   const ar = (await getLang()) === 'ar';
-  const [fc, st, qs, mixRaw] = await Promise.all([
-    q<DistrictFC>('rpc/district_map'), dataStatus(), cityQuarters(), q<MixRow[] | null>('rpc/class_mix').catch(() => null),
+  const [fc0, st, qs, mixRaw, scores] = await Promise.all([
+    q<DistrictFC>('rpc/district_map'), dataStatus(), cityQuarters(), q<MixRow[] | null>('rpc/class_mix').catch(() => null), districtScores(),
   ]);
+  // one score everywhere: the map shows the same figure as the opportunities page
+  const sc = new Map(scores.map((s) => [s.id, s.score]));
+  const fc: DistrictFC = { ...fc0, features: fc0.features.map((f) => ({ ...f, properties: { ...f.properties, score: sc.get(f.properties.id) ?? null } })) };
   // sales widget: the last 8 quarters ending at the latest loaded quarter; a quarter missing from the data stays a gap
   const byQ = new Map(qs.map((r) => [r.quarter, r]));
   const q8: QPoint[] = quartersBack(st.latest_quarter, 8).map((k) => {

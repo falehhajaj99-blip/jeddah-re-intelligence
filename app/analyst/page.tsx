@@ -21,7 +21,7 @@ export default async function Analyst({ searchParams }: { searchParams: Promise<
   const chosen = [pick(sp.a, 'Al Rawdah'), pick(sp.b, 'Al Zahra'), pick(sp.c, 'Al Salamah')].filter(Boolean) as DistrictScore[];
   const one = mode === 'district' ? (districts.find((d) => String(d.id) === sp.a) ?? districts.find((d) => d.name_en === 'Al Yaqout')) : undefined;
   const hist = one ? await q<YearRow[]>(`district_year_stats?select=yr,quarters,deals,value_sar,median_ppsm&district_id=eq.${one.id}&order=yr`) : [];
-  const rising = [...scores].filter((s) => s.activity_chg > 0.5).sort((a, b) => b.activity_chg - a.activity_chg);
+  const rising = [...scores].filter((s) => s.ranked && s.activity_chg > 0.5).sort((a, b) => b.activity_chg - a.activity_chg);
 
   const T = (a: string, e: string) => (ar ? a : e);
   const Tag = ({ k }: { k: 'fact' | 'asm' | 'gap' }) => <span className={`pill ${k === 'fact' ? 'ok' : k === 'asm' ? 'wait' : 'no'}`}>{k === 'fact' ? T('حقيقة', 'FACT') : k === 'asm' ? T('افتراض', 'ASSUMPTION') : T('بيانات ناقصة', 'MISSING')}</span>;
@@ -65,19 +65,19 @@ export default async function Analyst({ searchParams }: { searchParams: Promise<
           <p style={{ margin: 0, lineHeight: 1.6 }}>{T(`${name(lead)} الأعلى سعراً بين الثلاثة، و${name(liq)} الأعلى سيولة.`, `${name(lead)} is the most expensive of the three, and ${name(liq)} is the most liquid.`)}</p>
           <table className="t"><thead><tr><th>{T('المؤشر', 'Indicator')}</th>{chosen.map((d) => <th key={d.id} className="num">{name(d)}</th>)}</tr></thead><tbody>
             <tr><td>{T(`الوسيط ر.س/م²، ${P}`, `Median SAR/m², ${P}`)}</td>{chosen.map((d) => <td key={d.id} className="num">{n0(d.med_cur)}</td>)}</tr>
-            <tr><td>{T(`تغير الوسيط مقابل ${PP}`, `Median change vs ${PP}`)}</td>{chosen.map((d) => <td key={d.id} className={`num ${d.price_mom >= 0 ? 'pos' : 'neg'}`}>{pct(d.price_mom)}</td>)}</tr>
+            <tr><td>{T(`تغير سعر المتر مقابل ${PP}، لنفس النوع وفئة المساحة`, `Price per m² change vs ${PP}, same type and size band`)}</td>{chosen.map((d) => <td key={d.id} className={`num ${d.price_mom >= 0 ? 'pos' : 'neg'}`}>{pct(d.price_mom)}</td>)}</tr>
             <tr><td>{T(`الصفقات للربع، ${P}`, `Deals per quarter, ${P}`)}</td>{chosen.map((d) => <td key={d.id} className="num">{n0(d.dpq_cur)}</td>)}</tr>
             <tr><td>{T(`الصفقات للربع مقابل ${PP}`, `Deals per quarter vs ${PP}`)}</td>{chosen.map((d) => <td key={d.id} className="num">{pct(d.activity_chg)}</td>)}</tr>
             <tr><td>{T(`قيمة الصفقات ${P}، مليار ر.س`, `Deal value ${P}, SAR bn`)}</td>{chosen.map((d) => <td key={d.id} className="num">{(d.val_cur / 1e9).toFixed(2)}</td>)}</tr>
           </tbody></table>
         </>)}
         {mode === 'rising' && (<>
-          <p style={{ margin: 0, lineHeight: 1.6 }}>{T(`${rising.length} حياً من أعلى 60 حياً قيمةً زادت صفقاتها للربع بأكثر من 50% في ${P} مقارنة بـ ${PP}.`, `${rising.length} of the 60 highest-value districts grew deals per quarter by more than 50% in ${P} compared with ${PP}.`)}</p>
-          <table className="t"><thead><tr><th>{T('الحي', 'District')}</th><th className="num">{T('صفقات/ربع', 'Deals/qtr')}</th><th className="num">{T('التغير', 'Change')}</th><th className="num">{T('تغير الوسيط', 'Median change')}</th></tr></thead>
+          <p style={{ margin: 0, lineHeight: 1.6 }}>{T(`${rising.length} حياً من أعلى 60 حياً قيمةً زادت صفقاتها للربع بأكثر من 50% في ${P} مقارنة بـ ${PP}.`, `${rising.length} of the 60 highest-value districts grew deals per quarter by more than 50% in ${P} compared with ${PP}.`)} {T('لا تُحتسب صفقات البيع الجماعي بسعر واحد، ولا الأحياء التي تقل صفقاتها المقارنة عن 50 في السنة.', 'Bulk sales at one price are left out, and so are districts with fewer than 50 comparable deals a year.')}</p>
+          <table className="t"><thead><tr><th>{T('الحي', 'District')}</th><th className="num">{T('صفقات/ربع', 'Deals/qtr')}</th><th className="num">{T('التغير', 'Change')}</th><th className="num">{T('تغير سعر المتر', 'Price change')}</th></tr></thead>
             <tbody>{rising.map((d) => <tr key={d.id}><td><Link href={`/transactions?district=${d.id}`}>{name(d)}</Link></td><td className="num">{n0(d.dpq_cur)}</td><td className="num pos">{pct(d.activity_chg)}</td><td className={`num ${d.price_mom >= 0 ? 'pos' : 'neg'}`}>{pct(d.price_mom)}</td></tr>)}</tbody></table>
         </>)}
         {mode === 'district' && one && (<>
-          <p style={{ margin: 0, lineHeight: 1.6 }}>{T(`سجل صفقات ${name(one)} حسب السنة.`, `${name(one)} deal history by year.`)}{byId.get(one.id) ? '' : T(' هذا الحي خارج أعلى 60 حياً، لذا لا توجد له درجة فرصة.', ' This district is outside the top 60, so it has no opportunity score.')}</p>
+          <p style={{ margin: 0, lineHeight: 1.6 }}>{T(`سجل صفقات ${name(one)} حسب السنة.`, `${name(one)} deal history by year.`)}{!byId.get(one.id) ? T(' هذا الحي خارج أعلى 60 حياً، لذا لا توجد له درجة فرصة.', ' This district is outside the top 60, so it has no opportunity score.') : byId.get(one.id)!.ranked ? '' : T(' صفقاته المقارنة أقل من أن تعطي درجة فرصة موثوقة.', ' It has too few comparable deals for a reliable opportunity score.')}</p>
           <table className="t"><thead><tr><th>{T('السنة', 'Year')}</th><th className="num">{T('الأرباع', 'Quarters')}</th><th className="num">{T('الصفقات', 'Deals')}</th><th className="num">{T('القيمة، مليون', 'SAR m')}</th><th className="num">{T('الوسيط ر.س/م²', 'Median SAR/m²')}</th></tr></thead>
             <tbody>{hist.map((h) => <tr key={h.yr}><td>{h.yr}</td><td className="num">{h.quarters}</td><td className="num">{n0(h.deals)}</td><td className="num">{n0(h.value_sar / 1e6)}</td><td className="num">{n0(h.median_ppsm)}</td></tr>)}</tbody></table>
         </>)}

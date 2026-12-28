@@ -1138,7 +1138,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
                 {s.med != null && <Link className="btn ghost" href={`/feasibility?land=${s.med}&did=${s.id}`}>{ar ? 'دراسة جدوى' : 'Feasibility'}</Link>}
               </div>
               <p className="note">{s.score == null
-                ? (ar ? 'الحي خارج أعلى 60 حياً قيمة، لذا لا تُحسب له درجة.' : 'Outside the top 60 districts by value, so no score is computed.')
+                ? (ar ? 'لا درجة لهذا الحي: إما أنه خارج أعلى 60 حياً قيمة، أو أن صفقاته المقارنة أقل من 50 في السنة.' : 'No score: the district is outside the top 60 by value, or has fewer than 50 comparable deals a year.')
                 : (ar ? 'مؤشر أولي: يشمل السعر والسيولة والنشاط، والإيجار والموقع حيث تتوفر بياناتهما، ولا يشمل نظام البناء والعرض.' : 'Early indicator: covers price, liquidity and activity, plus rents and location where data exists; not building rules or supply.')}</p>
             </>
           ) : (

@@ -27,9 +27,13 @@ export type CityQuarter = { quarter: string; deals: number; value_sar: number; m
 export type DistrictScore = {
   id: number; name_ar: string; name_en: string | null;
   deals_cur: number; val_cur: number; med_cur: number; med_prev: number; deals_prev: number; val_prev: number;
-  dpq_cur: number; dpq_prev: number; price_mom: number; activity_chg: number; p_mom: number; p_liq: number; p_act: number;
-  /** null when the district has no reliable figure; the score then uses the factors it does have (n_factors) */
-  p_inc: number | null; p_loc: number | null; score: number; score3: number; n_factors: number;
+  /** deals per quarter and their change leave out bulk sales at one price; price_mom compares the same type and size band */
+  dpq_cur: number; dpq_prev: number; price_mom: number; activity_chg: number;
+  /** false when too few comparable deals are left: listed without a score, and p_* are null */
+  ranked: boolean; p_mom: number | null; p_liq: number | null; p_act: number | null;
+  /** null when the district has no reliable figure; it then counts as the average of the others, 50 at most */
+  p_inc: number | null; p_loc: number | null; score: number | null; n_factors: number | null; score_old: number | null;
+  deals_adj: number; deals_prev_adj: number; priced_cur: number; priced_prev: number; bulk_n: number; bulk_rate: number | null;
   gross_yield: number | null; rent_year: number | null; rent_m2: number | null; rent_n: number | null; apt_med: number | null; apt_n: number | null; rent_from: string | null; rent_to: string | null;
   sea_km: number | null; road_km: number | null; hospital_km: number | null; mall_km: number | null;
 };
@@ -43,7 +47,7 @@ export type Dataset = { id: string; name_en: string; name_ar: string | null; sou
 export type IngestRun = { id: number; source_file: string; rows_read: number | null; rows_loaded: number | null; rows_flagged: number | null; status: string; message: string | null; run_at: string };
 
 export const cityQuarters = () => q<CityQuarter[]>('city_quarter_stats?select=*&order=quarter');
-export const districtScores = () => q<DistrictScore[]>('district_scores?select=*&order=val_cur.desc');
+export const districtScores = () => q<DistrictScore[]>('district_scores_fair?select=*&order=val_cur.desc');
 
 // Rolling periods worked out in the database from whatever is loaded: latest 4 quarters vs the 4 before.
 export type DataStatus = {

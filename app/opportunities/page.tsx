@@ -18,7 +18,7 @@ export default async function Opportunities({ searchParams }: { searchParams: Pr
       </header>
       <OppClient data={data} ar={ar} initial={sp.d ? Number(sp.d) : undefined} cur={period(ds.cur_from, ds.cur_to, ar)} prev={period(ds.prev_from, ds.prev_to, ar)} grade={grades} />
       <div className="mores"><More id="o-basis" title={ar ? 'على ماذا تعتمد الدرجة؟' : 'What is the score based on?'} hint={ar ? 'المصادر والحدود' : 'Sources and limits'}>
-        <p style={{ margin: 0 }}>{ar ? 'مؤشر أولي: يشمل السعر والسيولة والنشاط، والإيجار والموقع حيث تتوفر بياناتهما، ولا يشمل نظام البناء والعرض' : 'Early indicator: covers price, liquidity and activity, plus rents and location where data exists; not building rules or supply'}</p>
+        <p style={{ margin: 0 }}>{ar ? 'مؤشر أولي: يشمل السعر والسيولة والنشاط، والإيجار والموقع حيث تتوفر بياناتهما، ولا يشمل نظام البناء والعرض. يُفصل البيع الجماعي بسعر واحد (20 صفقة فأكثر تبلغ خُمس صفقات الحي)، ويُقارن السعر لنفس النوع وفئة المساحة، ولا يأخذ الحي درجة إذا قلّت صفقاته المقارنة عن 50 في أي من السنتين.' : 'Early indicator: covers price, liquidity and activity, plus rents and location where data exists; not building rules or supply. Bulk sales at one price (20 or more deals making up a fifth of the district) are left out, prices are compared for the same type and size band, and a district with fewer than 50 comparable deals in either year gets no score.'}</p>
       <Src k="score" ar={ar} how={ar ? 'مع الإيجارات من الهيئة العامة للعقار والمسافات من Overture Maps' : 'with rents from the Real Estate General Authority and distances from Overture Maps'} />
       </More></div>
     </>

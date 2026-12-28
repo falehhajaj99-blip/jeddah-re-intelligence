@@ -100,7 +100,7 @@ export default async function Dashboard() {
         <More id="h-top" title={L.top} hint={ds[0] ? `${T('الأول', 'First')}: ${dname(lang, ds[0])}` : ''}>
           <Link href="/map">{L.open}</Link>
           <div className="scroll"><table className="t"><thead><tr><th>{L.dist}</th><th className="num">{L.deals}</th><th className="num">{L.val}</th><th className="num">{L.med}</th><th className="num">{L.chg}</th></tr></thead>
-            <tbody>{ds.slice(0, 12).map((d) => <tr key={d.id}><td><span className="dcell"><Link href={`/map?d=${d.id}`} className="mapico" title={L.open} aria-label={L.open}>◎</Link><Link href={`/transactions?district=${d.id}`}>{dname(lang, d)}</Link></span></td><td className="num">{n0(d.deals_cur)}</td><td className="num">{(d.val_cur / 1e9).toFixed(2)}</td><td className="num">{n0(d.med_cur)}</td><td className={`num ${d.price_mom >= 0 ? 'pos' : 'neg'}`}><bdi dir="ltr">{pct(d.price_mom)}</bdi></td></tr>)}</tbody></table></div>
+            <tbody>{ds.slice(0, 12).map((d) => <tr key={d.id}><td><span className="dcell"><Link href={`/map?d=${d.id}`} className="mapico" title={L.open} aria-label={L.open}>◎</Link><Link href={`/transactions?district=${d.id}`}>{dname(lang, d)}</Link></span></td><td className="num">{n0(d.deals_cur)}</td><td className="num">{(d.val_cur / 1e9).toFixed(2)}</td><td className="num">{n0(d.med_cur)}</td><td className={`num ${d.med_cur >= d.med_prev ? 'pos' : 'neg'}`}><bdi dir="ltr">{pct(d.med_cur / d.med_prev - 1)}</bdi></td></tr>)}</tbody></table></div>
           <p className="note">{L.foot}</p>
           <Src k="calc" ar={ar} how={ar ? 'الصفقات والقيمة من الصكوك، والوسيط والتغير محسوبان' : 'deals and value from deeds; median and change calculated'} via={via} />
         </More>
