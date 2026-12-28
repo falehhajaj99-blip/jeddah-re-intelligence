@@ -15,7 +15,7 @@ function groundTexture(renderer, z, x, y, up, aniso) {
   gl.texStorage2D(gl.TEXTURE_2D, Math.log2(px) + 1, gl.SRGB8_ALPHA8, px, px);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  const ex = gl.getExtension('EXT_texture_filter_anisotropic'); if (ex && aniso > 1) gl.texParameterf(gl.TEXTURE_2D, ex.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(aniso, gl.getParameter(ex.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  const ex = gl.getExtension('EXT_texture_filter_anisotropic'); if (ex && aniso > 1) gl.texParameterf(gl.TEXTURE_2D, ex.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(aniso, renderer.capabilities.getMaxAnisotropy()));
   const p = renderer.properties.get(tex); p.__webglTexture = g; p.__webglInit = true;
   const put = (bmp, i, j) => {
     if (dead) return; st.activeTexture(gl.TEXTURE0); st.bindTexture(gl.TEXTURE_2D, g);
@@ -200,7 +200,10 @@ export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) 
   depthMat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aIn;').replace('#include <begin_vertex>', 'vec3 S=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));vec3 transformed=position;transformed.xz-=sign(position.xz)*aIn.x*.24/S.xz;transformed.y+=aIn.y/S.y;'); };
   const whiteMat = kitMat.clone(); whiteMat.color.setRGB(0.60, 0.575, 0.52); whiteMat.onBeforeCompile = kitMat.onBeforeCompile; whiteMat.customProgramCacheKey = kitMat.customProgramCacheKey;
   const boxG = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), tankG = new THREE.CylinderGeometry(0.5, 0.5, 1, 10).translate(0, 0.5, 0), domeG = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
-  const partMat = kitMat.clone(); partMat.color.setRGB(1, 1, 1); partMat.onBeforeCompile = kitMat.onBeforeCompile; partMat.customProgramCacheKey = kitMat.customProgramCacheKey; const tint = new THREE.Color();
+  const partMat = kitMat.clone(); partMat.color.setRGB(1, 1, 1); const tint = new THREE.Color(), CELL = CS / 4, FAR = { balc: hi ? 420 : 300, bars: hi ? 300 : 210 };
+  // balconies and ledges grow out of the wall as the falcon nears, so that none has to be drawn where it would be thinner than a dot
+  const grows = (far) => { const m = partMat.clone(); m.onBeforeCompile = (s, r) => { kitMat.onBeforeCompile(s, r); s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n{float k=smoothstep(${far.toFixed(1)},${(far * 0.74).toFixed(1)},distance(cameraPosition,(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz));transformed.z=(transformed.z+.5)*k-.5-.04*(1.-k);}`); }; m.customProgramCacheKey = () => 'part' + far; return m; };
+  const balcMat = grows(FAR.balc), barMat = grows(FAR.bars);
   // a balcony one unit wide, high and deep: slab, solid front and two cheeks
   const balcG = joined([[1, 0.15, 1, 0, 0, 0], [1, 0.85, 0.1, 0, 0.15, 0.45], [0.035, 0.85, 0.9, -0.4825, 0.15, -0.05], [0.035, 0.85, 0.9, 0.4825, 0.15, -0.05]].map(([w, h, d, x, y, z]) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z)));
   const minG = new THREE.LatheGeometry([[0, 0], [1.6, 0], [1.6, 9], [1.3, 9.6], [1.25, 18], [2.1, 19], [2.1, 20.1], [1.0, 20.2], [0.95, 26], [1.5, 26.8], [1.5, 27.6], [0.7, 27.7], [0.75, 29], [0.95, 30.4], [0.35, 32], [0.08, 33.2], [0.05, 35], [0, 35]].map(([r, y]) => new THREE.Vector2(r, y)), 14);
@@ -292,7 +295,7 @@ export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) 
     if (curtain) return; const strip = s4 >= 0.56 && st + s5 * 0.4 >= 0.5;
     if (!strip && s3 > 0.62) for (let i = 1; i < nf; i++) bar(out.bars, -0.08, W + 0.08, i * fh - 0.07, 0.16, 0.13, k);
     if (st === 1 && s4 < 0.34) for (let j = 1; j < nf; j++) for (let i = 0; i < bays; i++) if (fr(i * 0.5 + s2) >= 0.5) bar(out.balc, (i + 0.07) * bw, (i + 0.93) * bw, j * fh - 0.06, 1.12, 1.15, s5 > 0.5 ? c : k);
-    if ((st === 2 || (st === 1 && s5 > 0.55)) && nf > 1) bar(out.bars, 0.15, W - 0.15, fh * 0.715, 0.12, 1.25, s4 > 0.5 ? [0.16, 0.15, 0.14] : k);
+    if ((st === 2 || (st === 1 && s5 > 0.55)) && nf > 1) bar(out.roofs, 0.15, W - 0.15, fh * 0.715, 0.12, 1.25, s4 > 0.5 ? [0.16, 0.15, 0.14] : k);
   }
   /** what stands on roofs here: stair rooms, water tanks, cooling units */
   function furnish(c) {
@@ -304,13 +307,14 @@ export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) 
       for (let i = 0; i < n; i++) { [u, v] = at(in_(i + 5, w), in_(i + 15, d)); if (hash(s, i + 25) < 0.55) tk.push([u, y, v, 1.5, 1.5 + hash(s, i + 30) * 0.8, 1.5, 0]); else bx.push([u, y, v, 1.1, 1.0, 0.8, a]); }
     };
     box.forEach((b) => put(b.x, b.z, b.h, b.w, b.d, b.a, b.s, b.f & 7)); poly.forEach((b) => { if (inPoly(b.c[0], b.c[1], b.p)) put(b.c[0], b.c[1], b.h + 0.95, Math.sqrt(b.A) * 0.45, Math.sqrt(b.A) * 0.45, 0, b.s, b.f & 7); });
-    const out = { bars: [], balc: [] };
+    const out = { bars: [], roofs: [], balc: [] };
     for (const b of box) { const ca = Math.cos(b.a), sa = Math.sin(b.a), X = b.x - c.x0, Z = b.z - c.z0; for (const [lx, lz, L, D] of [[0, 1, b.w, b.d], [1, 0, b.d, b.w], [0, -1, b.w, b.d], [-1, 0, b.d, b.w]]) { const nx = lx * ca - lz * sa, nz = lx * sa + lz * ca, tx = nz, tz = -nx; dress(out, X + nx * D / 2 - tx * L / 2, Z + nz * D / 2 - tz * L / 2, tx, tz, nx, nz, L, b); } }
     for (const b of poly) { let A = 0; const p = b.p, n = p.length; for (let i = 0; i < n; i++) { const q = p[(i + 1) % n]; A += p[i][0] * q[1] - q[0] * p[i][1]; } const sg = Math.sign(A) || 1;
       for (let i = 0; i < n; i++) { const a = p[i], q = p[(i + 1) % n], l = Math.hypot(q[0] - a[0], q[1] - a[1]); if (l < 3.2) continue; const nx = (q[1] - a[1]) / l * sg, nz = -(q[0] - a[0]) / l * sg, tx = nz, tz = -nx, o = tx * (q[0] - a[0]) + tz * (q[1] - a[1]) > 0 ? a : q; dress(out, o[0] - c.x0, o[1] - c.z0, tx, tz, nx, nz, l, b); } }
-    c.kit = [[bx, boxG, kitMat], [tk, tankG, whiteMat], [out.bars, boxG, partMat], [out.balc, balcG, partMat]].filter(([l]) => l.length).map(([l, g, mt]) => {
+    const cells = (l, ...rest) => { const by = new Map(); for (const q of l) { const i = Math.floor(q[0] / CELL), j = Math.floor(q[2] / CELL), k = i * 100 + j; if (!by.has(k)) by.set(k, [[], ...rest, [c.x0 + (i + 0.5) * CELL, c.z0 + (j + 0.5) * CELL]]); by.get(k)[0].push(q); } return [...by.values()]; };
+    c.kit = [[bx, boxG, kitMat], [tk, tankG, whiteMat], ...cells(out.bars, boxG, barMat, false, FAR.bars), ...cells(out.roofs, boxG, balcMat, true, FAR.balc), ...cells(out.balc, balcG, balcMat, true, FAR.balc)].filter(([l]) => l.length).map(([l, g, mt, shade = true, far = 0, mid]) => {
       const m = new THREE.InstancedMesh(g, mt, l.length); l.forEach(([x, y, z, w, h, d, a, col], i) => { Q.setFromAxisAngle(UP, col ? a : -a); m.setMatrixAt(i, M.compose(v1.set(x, y, z), Q, v2.set(w, h, d))); if (col) m.setColorAt(i, tint.setRGB(...col)); });
-      m.castShadow = m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(CS / 2, 20, CS / 2), CS * 0.76); c.group.add(m); return m;
+      m.receiveShadow = true; m.castShadow = shade; if (far) { m.computeBoundingSphere(); m.userData.cell = [mid, far]; m.visible = false; } else m.boundingSphere = new THREE.Sphere(new THREE.Vector3(CS / 2, 20, CS / 2), CS * 0.76); c.group.add(m); return m;
     });
   }
 
@@ -344,6 +348,7 @@ export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) 
       if ((lv > c.lv || lv < c.lv - 1) && loading < (hi ? 6 : 4) && !(c.retry > performance.now())) { const was = c.next; picture(c, c.lv < 0 && lv > 1 ? 1 : lv); if (!was && c.next) loading++; }
       if (c.boxes) { const g = c.geo[near < 700 ? 1 : 0]; if (c.boxes.geometry !== g) c.boxes.geometry = g; }
       if (c.data && !c.kit && near < 550 && !queue.length) furnish(c); else if (c.kit && near > 900) { c.kit.forEach((m) => { c.group.remove(m); m.dispose(); }); c.kit = null; }
+      if (c.kit) for (const m of c.kit) { const q = m.userData.cell; if (q) m.visible = Math.hypot(q[0][0] - x, q[0][1] - z) < q[1] + CELL * 0.71 + 25; }
     });
     for (const [k, c] of chunks) if (!keep.has(k) && Math.hypot(c.x0 + CS / 2 - fx, c.z0 + CS / 2 - fz) > R + CS * 0.8) shut(c);
     // the land beyond: the same picture, coarser
