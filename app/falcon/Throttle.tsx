@@ -3,8 +3,8 @@ import { useRef, useState } from 'react';
 
 const NORMAL = 1 / 3; // the speed the falcon starts with
 /** How fast to fly, set once and kept, and one large button that stops the falcon in the air at any speed. Works with one thumb while the other steers. */
-export default function Throttle({ ar, set, stop }: { ar: boolean; set: (v: number) => void; stop: () => void }) {
-  const T = (a: string, e: string) => (ar ? a : e), bar = useRef<HTMLDivElement>(null), held = useRef(false), [v, setV] = useState(NORMAL);
+export default function Throttle({ ar, from, set, stop }: { ar: boolean; from: () => number; set: (v: number) => void; stop: () => void }) {
+  const T = (a: string, e: string) => (ar ? a : e), bar = useRef<HTMLDivElement>(null), held = useRef(false), [v, setV] = useState(from);
   const to = (x: number) => { let n = Math.max(0, Math.min(1, x)); if (Math.abs(n - NORMAL) < 0.04) n = NORMAL; setV(n); set(n); };
   const read = (e: React.PointerEvent) => { const b = bar.current!.getBoundingClientRect(); to(1 - (e.clientY - b.top - 16) / (b.height - 32)); };
   const word = v < 0.2 ? T('بطيء', 'Slow') : v < 0.55 ? T('عادي', 'Normal') : T('سريع', 'Fast');

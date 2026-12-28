@@ -217,7 +217,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
         </div>
       )}
 
-      {state === 'on' && !at && <Throttle ar={ar} set={(v) => { if (fly.current) { fly.current.input.gas = v; setHint(false); } }} stop={() => { fly.current?.halt(); setHint(false); }} />}
+      {state === 'on' && !at && <Throttle ar={ar} from={() => fly.current?.input.gas ?? 1 / 3} set={(v) => { if (fly.current) { fly.current.input.gas = v; setHint(false); } }} stop={() => { fly.current?.halt(); setHint(false); }} />}
 
       {at && stopped && (
         <div className="fbot">
