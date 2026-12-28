@@ -983,6 +983,7 @@ main>header{margin-bottom:8px}
 .finfo p{margin:0 0 8px}.finfo .fcred{font-size:11.5px;color:#636368;margin:0;text-align:left}
 .fmsg{inset-inline:0;margin:auto;width:max-content;display:flex;gap:10px;align-items:center}.fmsg button{border:0;background:var(--fill);border-radius:50%;width:30px;height:30px;font-size:16px;cursor:pointer}
 .fbot{position:absolute;z-index:5;bottom:14px;inset-inline:12px;display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none}
+.fhome{position:absolute;z-index:4;bottom:12px;inset-inline-start:12px;max-width:min(330px,calc(100% - 24px));background:rgba(20,16,24,.78);color:#fff;border-radius:12px;padding:7px 14px;font-size:12.5px;line-height:1.6}
 .fhint{background:rgba(20,16,24,.78);color:#fff;border-radius:999px;padding:8px 16px;font-size:13px;text-align:center}
 .fhud{color:#fff;font-size:15px;text-shadow:0 1px 6px rgba(0,0,0,.7)}.fhud b{font-family:var(--num);font-size:24px}.fhud span{margin-inline-start:16px;font-size:13px}.fhud span b{font-size:16px}
 .fbtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;pointer-events:auto}.fbtns .btn{min-height:46px;touch-action:manipulation;-webkit-touch-callout:none}
@@ -990,6 +991,6 @@ main>header{margin-bottom:8px}
 @media (min-width:701px){.fstage .ppanel{top:68px}}
 @media (max-width:700px){
   .ftop{flex-wrap:wrap}.ftop .mmode{flex:1 1 100%}.ftop .msearch{flex:1}
-  .mapstage.fstage .ppanel{max-height:52%!important}.fstage.landed .ftop{display:none}.finfo,.fmsg{top:118px}
+  .mapstage.fstage .ppanel{max-height:52%!important}.fstage.landed .ftop{display:none}.fhome{bottom:auto;top:12px}.finfo,.fmsg{top:118px}
   .fbtns{display:grid;grid-template-columns:repeat(3,1fr);width:100%}.fbtns .btn{padding:0 8px;justify-content:center}.fbtns .btn:first-child{grid-column:1/-1}
 }

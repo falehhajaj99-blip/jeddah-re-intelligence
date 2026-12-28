@@ -125,7 +125,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
     if (mode !== 'deals') { const near = (x: Target) => Math.hypot((x.lng - d.lng) * 0.93, x.lat - d.lat); const own = targets[mode].filter((x) => { const o = offers.get(x.id.slice(2)); return o && (o.map_district_id ?? o.district_id) === d.id; }); t = own.sort((a, b) => near(a) - near(b))[0]; }
     if (t) f.go(t); else setMsg(T(`لا توجد ${mode === 'land' ? 'أراضٍ' : 'عروض'} بموقع مؤكد في ${d.ar}.`, `No ${mode === 'land' ? 'land' : 'offers'} with a confirmed place in ${d.en}.`));
   };
-  const turn = () => { const h = HOURS[(HOURS.findIndex((x) => x[0] === hour) + 1) % HOURS.length]; setHour(h[0]); setMsg(T(`الوقت: ${h[1]}`, `Time: ${h[2]}`)); };
+  const turn = () => { const h = HOURS[(HOURS.findIndex((x) => x[0] === hour) + 1) % HOURS.length]; setHour(h[0]); const m = T(`الوقت: ${h[1]}`, `Time: ${h[2]}`); setMsg(m); setTimeout(() => setMsg((x) => (x === m ? '' : x)), 2200); };
   const change = (m: Mode) => { setMsg(''); if (at) fly.current?.release(); setMode(m); };
   const leave = () => fly.current?.release();
   const boost = (v: boolean) => { if (fly.current) fly.current.input.boost = v; };
@@ -164,7 +164,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
       )}
       {msg && <div className="fmsg" role="status">{msg}<button onClick={() => setMsg('')} aria-label={T('إغلاق', 'Close')}>×</button></div>}
 
-      {at && home && !msg && <div className="fmsg" role="note">{home === 'photo' ? T('واجهة المبنى على صورة الإعلان. مقاساته تقديرية.', 'The front follows the photo in the ad. Its size is an estimate.') : T('شكل المبنى تقديري: خريطة المباني لا تحوي مبنى هنا.', 'The building is an estimate: the building map has none here.')}</div>}
+      {at && home && <div className="fhome" role="note">{home === 'photo' ? T('واجهة المبنى على صورة الإعلان. مقاساته تقديرية.', 'The front follows the photo in the ad. Its size is an estimate.') : T('شكل المبنى تقديري: خريطة المباني لا تحوي مبنى هنا.', 'The building is an estimate: the building map has none here.')}</div>}
 
       {state === 'on' && !at && (
         <div className="fbot">

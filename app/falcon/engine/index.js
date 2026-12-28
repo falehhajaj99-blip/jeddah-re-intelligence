@@ -78,7 +78,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   /** in front of an ad's building, far enough to see its whole face and high enough to look over what stands between */
   let face = null, faceT = 0;
   function front(h) {
-    const v = Math.tan((W > H ? 50 : 60) * Math.PI / 360), wide = v * W / H * (W > 700 ? 0.62 : 0.86), R = h.D / 2 + clamp(Math.max((h.W * 0.5 + 2) / wide, (h.top * 0.62) / (v * 0.72)), 24, 95), mid = h.top * 0.46; let best = null;
+    const v = Math.tan((W > H ? 50 : 60) * Math.PI / 360), wide = v * W / H * (W > 700 ? 0.5 : 0.86), R = h.D / 2 + clamp(Math.max((h.W * 0.5 + 2) / wide, (h.top * 0.62) / (v * 0.72)), 24, 95), mid = h.top * 0.46; let best = null;
     for (const a of [0.42, -0.42, 0.15, -0.15, 0.75, -0.75]) {
       const c = Math.cos(a), s = Math.sin(a), d = [h.f[0] * c - h.f[1] * s, h.f[1] * c + h.f[0] * s]; let y = Math.max(h.top * 0.62, 7);
       for (let k = 0; k < 14; k++, y += 4) { let ok = true; for (let i = 1; i <= 12 && ok; i++) { const q = h.D / 2 + 3 + (R - h.D / 2 - 3) * i / 12, w = (q - h.D / 2) / (R - h.D / 2); if (roofAt(h.c[0] + d[0] * q, h.c[1] + d[1] * q) + 1.5 > mix(h.top * 0.25, y, w)) ok = false; } if (ok) break; }
