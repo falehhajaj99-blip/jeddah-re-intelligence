@@ -63,12 +63,12 @@ export function cleanOffers<T extends CleanRow>(all: T[]): { shown: (T & Extra)[
     if (o.source === 'bayut' && pinned(o)) grid.set(facts, [...(grid.get(facts) ?? []), o]);
   }
   // one card per property (user rule): the same type, price and area in one district is one offer, however often and wherever it was posted.
-  // Plots are the exception: neighbours in one plan often share size and price, so two pinned plots over PLOT_M apart stay separate.
+  // Plots are the exception: neighbours in one plan often share size and price, so two pinned plots over PLOT_M apart stay separate; ads in no known district are held to the same distance.
   const wide = new Map<string, T[]>();
-  const once = imported.filter((o) => !drop.has(o.id) && o.status !== 'closed' && o.price_sar && o.area_m2 && o.district_id != null).sort((a, b) => Number(pinned(b)) - Number(pinned(a)));
+  const once = imported.filter((o) => !drop.has(o.id) && o.status !== 'closed' && o.price_sar && o.area_m2).sort((a, b) => Number(pinned(b)) - Number(pinned(a)));
   for (const o of once) {
     const key = `${o.ptype}|${Math.round(o.price_sar!)}|${Math.round(o.area_m2!)}|${o.district_id}`, kept = wide.get(key) ?? [];
-    const twin = kept.find((k) => o.ptype !== 'land' || !pinned(k) || !pinned(o) || metres(k, o) <= PLOT_M);
+    const twin = kept.find((k) => (o.ptype !== 'land' && o.district_id != null) || !pinned(k) || !pinned(o) || metres(k, o) <= PLOT_M);
     if (!twin) { wide.set(key, [...kept, o]); continue; }
     hidden.duplicate++; drop.add(o.id); reps.set(twin.id, (reps.get(twin.id) ?? 1) + (reps.get(o.id) ?? 1)); other(twin, o);
   }
