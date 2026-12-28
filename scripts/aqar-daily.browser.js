@@ -13,13 +13,17 @@
   const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
   const num = (s) => { const v = parseFloat(String(s ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(v) ? v : null; };
   const S = window.AQ?.S ?? { ads: {}, jobs: {}, stop: null, err: [], req: 0, known: {}, todo: [], checked: {}, pinned: {}, nopin: [], phase: '' };
-  const rpc = async (fn, rows) => { for (let k = 0; k < 4; k++) { try { const r = await fetch(SB + 'rpc/' + fn, { method: 'POST', headers: H, body: JSON.stringify({ rows }) });
+  const rpc = async (fn, rows) => { for (let k = 0; k < 4; k++) { try { const r = await fetch(SB + 'rpc/' + fn, { method: 'POST', headers: H, body: JSON.stringify({ rows }, (_, v) => typeof v === 'string' ? v.toWellFormed() : v) }); // a cut emoji is refused by the database
     if (r.ok) return await r.json(); S.err.push([fn, r.status, (await r.text()).slice(0, 150)]); } catch (e) { S.err.push([fn, String(e)]); } await wait(2000 * (k + 1)); } throw new Error(fn); };
   const page = async (p) => { for (let k = 0; k < 3 && !S.stop; k++) { try { S.req++; const r = await fetch(enc(p));
     if ([401, 403, 429].includes(r.status)) { S.stop = r.status; return null; }
     if (r.status === 404 || r.status === 410) return { s: r.status };
     if (r.ok) return { s: 200, u: decodeURIComponent(r.url), d: new DOMParser().parseFromString(await r.text(), 'text/html') };
     S.err.push([p, r.status]); } catch (e) { S.err.push([p, String(e)]); } await wait(3000 * (k + 1)); } return null; };
+  // an ad page carries its map point in its own scripts; it is trusted only when every mention agrees within about 20 m
+  const point = (d) => { const h = [...d.querySelectorAll('script')].map((s) => s.textContent).join('\n');
+    const pick = (re, lo, hi) => { const l = [...new Set(h.match(re) ?? [])].filter((v) => +v >= lo && +v <= hi), n = l.map(Number); return n.length && Math.max(...n) - Math.min(...n) < 0.0002 ? +l.sort((a, b) => b.length - a.length)[0] : null; };
+    const lat = pick(/(?<![\d.])2[12]\.\d{3,}(?!\d)/g, 21, 22.3), lng = pick(/(?<![\d.])3[89]\.\d{3,}(?!\d)/g, 38.8, 39.6); return lat && lng ? { lat, lng } : null; };
   const lanes = (n, q, f, ms) => Promise.all([...Array(n)].map(async () => { while (q.length && !S.stop) { await f(q.shift()); await wait(ms); } }));
 
   const cards = (d) => [...d.querySelectorAll('a[href]')].filter((a) => /-\d{6,8}$/.test(dh(a)) && dh(a).split('/').length >= 6);
@@ -72,15 +76,11 @@
     return { id, state: 'live', price, area: ar >= 0 ? num(L.slice(end + ar + 1, end + ar + 2)[0].replace(/م.*$/, '')) : null, label, added: dt ? `${dt[3]}-${dt[2]}-${dt[1]}` : null, conf: /موقع دقيق|قام المعلن بتأكيد موقع/.test(body), body }; };
   const check = async () => { S.phase = 'check'; const q = S.todo.filter(([id]) => !S.checked[id]), out = []; const flush = async (min) => { while (out.length >= min && out.length) { const b = out.splice(0, 50); await rpc('import_ad_check', b.map(({ L, ...r }) => r)); b.forEach((r) => { S.checked[r.id] = r.L ? r : r.state; }); } };
     await lanes(3, q, async ([id, url]) => { const x = await page(decodeURIComponent(new URL(url).pathname)); if (!x) return; out.push(x.d ? read(x.d, id) : { id, state: 'not_found' }); await flush(50); }, 500); await flush(1); S.phase = 'checked'; };
-  // the map on the ad page has an "open in Google Maps" link once its marker is pressed; ads that hide the place (طلب تسويق) are left without one
-  const pins = async (list = S.fresh.map((a) => [a.id, a.href]), n = 3) => { S.phase = 'pins'; const q = list.filter(([id]) => S.checked[id] === 'live' && !S.pinned[id] && !S.nopin.includes(id)), out = [];
+  // ads that hide the place (طلب تسويق) are left without one
+  const pins = async (list = S.fresh.map((a) => [a.id, a.href])) => { S.phase = 'pins'; const q = list.filter(([id]) => S.checked[id] === 'live' && !S.pinned[id] && !S.nopin.includes(id)), out = [];
     const flush = async (min) => { while (out.length >= min && out.length) { const b = out.splice(0, 40); await rpc('import_ad_pins', b); b.forEach((r) => { S.pinned[r.id] = 1; }); } };
-    await Promise.all([...Array(n)].map(async () => { const f = document.createElement('iframe'); f.style.cssText = 'width:1200px;height:2400px;position:absolute;left:0;top:0'; document.body.append(f);
-      while (q.length && !S.stop) { const [id, url] = q.shift(); f.src = url; let g = null, m;
-        for (let i = 0; i < 45 && !g; i++) { await wait(1000); const d = f.contentDocument; if (!d || !decodeURIComponent(f.contentWindow.location.href).endsWith(id)) continue;
-          if (i > 6 && d.body?.textContent.includes('طلب تسويق') && !d.querySelector('.leaflet-container')) break;
-          if ((m = d.querySelector('.leaflet-marker-icon'))) { m.click(); await wait(900); g = d.querySelector('a[href*="maps.google"]')?.href.match(/q=([\d.]+),([\d.]+)/); } }
-        if (g) out.push({ source: 'aqar', id, lat: +g[1], lng: +g[2], url: g[0] }); else S.nopin.push(id); await flush(20); }
-      f.remove(); })); await flush(1); S.phase = 'pinned'; };
-  window.AQ = { S, page, take, read, lines, crawl, known, plan, sendNew, check, pins, rpc, wait };
+    await lanes(3, q, async ([id, url]) => { const x = await page(decodeURIComponent(new URL(url).pathname)); if (!x) return; const g = x.d && !x.d.body.textContent.includes('طلب تسويق') ? point(x.d) : null;
+      if (g) out.push({ source: 'aqar', id, ...g, url: `https://maps.google.com/?q=${g.lat},${g.lng}` }); else S.nopin.push(id); await flush(20); }, 450);
+    await flush(1); S.phase = 'pinned'; };
+  window.AQ = { S, page, point, take, read, lines, crawl, known, plan, sendNew, check, pins, rpc, wait };
 })();
