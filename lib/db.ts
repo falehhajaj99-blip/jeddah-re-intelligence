@@ -5,11 +5,13 @@ const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 // The free database plan cuts a query at 3 s when it is busy (for example during a data refresh). The same query
 // normally takes under 0.3 s, so a server-side failure is tried again before the page gives up.
+// Nobody waits during a build, so it is more patient: one busy moment must not stop a publish.
+const TRIES = process.env.NEXT_PHASE === 'phase-production-build' ? 6 : 3;
 async function get(path: string, init: RequestInit & { next?: { revalidate?: number; tags?: string[] } }): Promise<Response> {
   for (let i = 0; ; i++) {
     const res = await fetch(`${URL_BASE}/rest/v1/${path}`, init);
-    if (res.status < 500 || i >= 2) return res;
-    await new Promise((r) => setTimeout(r, 300 * (i + 1)));
+    if (res.status < 500 || i >= TRIES - 1) return res;
+    await new Promise((r) => setTimeout(r, 300 * (i + 1) * (TRIES > 3 ? 5 : 1)));
   }
 }
 
