@@ -90,7 +90,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
     const m: Mode = offers.get(o)?.ptype === 'land' ? 'land' : 'offers', t = targets[m].find((x) => x.id === `o:${o}`); if (t) { setMode(m); fly.current?.setTargets(targets[m]); fly.current?.go(t); } else setMsg(ar ? 'هذا العرض بلا موقع مؤكد، فلا يمكن الطيران إليه.' : 'This offer has no confirmed place, so there is nowhere to fly to.');
   }, [made, off.loaded, targets, offers, byId, ar]);
 
-  // in flight, keep the falcon above the hint and the buttons
+  // in flight, keep the falcon above the place panel and the buttons
   useEffect(() => { if (made && !at) fly.current?.setInset(0, Math.round((stage.current?.clientHeight ?? 700) * 0.09)); }, [made, at]);
 
   // on arrival: light the edge of the plot, and get what the plot check needs
@@ -204,9 +204,9 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
 
       {at && home && <div className="fhome" role="note">{home === 'photo' ? T('واجهة المبنى على صورة الإعلان. مقاساته تقديرية.', 'The front follows the photo in the ad. Its size is an estimate.') : T('شكل المبنى تقديري: خريطة المباني لا تحوي مبنى هنا.', 'The building is an estimate: the building map has none here.')}</div>}
 
+      {hint && !info && !msg && state === 'on' && !at && <div className="fhint high">{T('اكتب المكان في البحث ليطير إليه الصقر ويقف عنده، أو اسحب لتوجيهه', 'Type a place and the falcon flies there and stops, or drag to steer')}</div>}
       {state === 'on' && !at && (
         <div className="fbot">
-          {hint && <div className="fhint">{T('اكتب المكان في البحث ليطير إليه الصقر ويقف عنده، أو اسحب لتوجيهه', 'Type a place and the falcon flies there and stops, or drag to steer')}</div>}
           {hud && <Where hud={hud} ds={ds} ar={ar} />}
           <div className="fbtns">
             {goal ? <button className="btn" onClick={() => fly.current?.halt()}>{T(`في الطريق: ${goal.label}. إيقاف`, `On the way: ${goal.label}. Stop`)}</button>
