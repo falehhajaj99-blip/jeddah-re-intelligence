@@ -6,7 +6,7 @@ import { K, shape } from './shape.js';
    Looked at, never copied: Stars Avenue (midad real estate, jamed, sixteen-nine.net), SOUL'S (a photograph the owner sent, and the satellite picture; its place from jeddahnight.com),
    Red Sea Mall (batley partners, en.wikipedia.org/wiki/Red_Sea_Mall), Mall of Arabia (lynx contracting, echo architecture, dormakaba), Al Andalus, Al Salaam,
    Jeddah Park (alucopanel middle east, premco), Aziz, U Walk (abp contractors, echo architecture), Serafi, Haifaa, Flamingo (alucopanel middle east), Roshan (alumatec),
-   The Village (hamat), Boulevard KSA, Centrepoint, Jeddah Super Dome (210 m wide, 46 m high: en.wikipedia.org/wiki/Jeddah_Super_Dome), Sail Tower (264 m: OpenStreetMap; alumco),
+   The Village (hamat), Boulevard KSA (photographs on its page in Google Maps, seen 29 December 2026; outline judged by eye from the satellite picture), Centrepoint, Jeddah Super Dome (210 m wide, 46 m high: en.wikipedia.org/wiki/Jeddah_Super_Dome), Sail Tower (264 m: OpenStreetMap; alumco),
    Al Rahmah Mosque (commons.wikimedia.org/wiki/Category:Al-Rahmah_Mosque; 52 small domes: en.wikipedia.org/wiki/Al-Rahmah_Mosque), Al Jawharah stadium (arup), Jeddah Municipality
    (commons.wikimedia.org/wiki/File:Jeddah_city_hall.jpg), Islamic Development Bank (commons.wikimedia.org/wiki/Category:Islamic_Development_Bank_headquarters; 107 m, 22 floors: structurae).
    Everything else is an estimate read off those pictures: heights, colours, and where along a wall a gate or a sign stands. */
@@ -35,7 +35,7 @@ const OUT = {
   jawhara: [[138.8,-0.5],[136.2,25.2],[129.5,44.3],[120.5,63.2],[106.2,83.1],[87.9,99.0],[68.1,114.5],[36.9,128.5],[-0.2,134.5],[-32.5,132.6],[-60.2,125.0],[-83.7,110.8],[-107.3,89.6],[-122.5,69.7],[-133.2,46.2],[-138.8,16.7],[-136.4,-17.0],[-127.2,-44.3],[-114.5,-68.3],[-98.7,-89.9],[-80.3,-104.4],[-61.3,-114.7],[-35.0,-127.4],[-7.7,-132.1],[19.8,-134.5],[48.1,-126.7],[75.3,-116.0],[97.0,-99.1],[114.8,-78.1],[128.0,-54.0],[136.1,-27.8]],
   jawharaIn: [[37.4,59.5],[10.0,69.8],[-11.1,71.2],[-29.1,68.4],[-45.7,60.9],[-59.6,50.5],[-69.9,37.4],[-76.0,17.9],[-75.1,-5.4],[-69.1,-26.3],[-54.4,-44.9],[-37.7,-56.1],[-15.9,-65.6],[4.8,-72.0],[22.6,-73.3],[41.5,-67.5],[56.1,-57.1],[69.2,-43.8],[76.1,-31.4],[80.3,-10.7],[79.7,14.0],[71.3,30.4],[59.4,44.8]],
   amana: [[-0.3,62.8],[-63.6,7.8],[-4.7,-59.4],[-2.1,-57.0],[2.7,-62.8],[14.4,-51.5],[20.6,-54.5],[28.1,-55.2],[35.1,-53.1],[41.5,-48.6],[46.2,-42.9],[48.4,-37.2],[49.3,-30.8],[48.1,-24.0],[63.6,-9.0]],
-  blvd: [[-13.0,-50.5],[7.8,-53.7],[13.0,52.4],[-5.9,53.7]],
+  blvd: [[-44,-55.8],[17,-59],[40,-57],[45,-46],[45,45],[44,54],[23,56],[-38.2,58.5]],
 };
 
 export const at0 = (p, q) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), x = (q[0] - p[0]) / L, y = (q[1] - p[1]) / L; return { L, x, y, at: (s, h, d = 0) => [p[0] + x * s + y * d, h, p[1] + y * s - x * d] }; }; // s metres along the edge, d metres out from the building
@@ -242,10 +242,30 @@ function village() {
   const f = smooth(P.slice(6, 11), 4); follow(o, f, 5, H + 1, K.PANE(C.DARK), 0.8); return { o, h: H + 1 };
 }
 
-/* ---------- Boulevard KSA: rose plaster boxes of different heights over glass ---------- */
+/* ---------- Boulevard KSA: three halls, two courts under white sails, a pavilion with a rounded front at the road end of each hall ---------- */
 function blvd() {
-  const o = shape(), P = OUT.blvd, H = 8.5; shell(o, P, H, K.PANEL(C.ROSE)); for (const [p, q] of [[P[3], P[0]], [P[1], P[2]]]) { const e = at0(p, q); for (let i = 0, s = 0.5; s < e.L - 12; i++, s += 15) { box(o, p, q, s, s + 13, 7, i % 2 ? 2.4 : 1, 4.4, H + [3, 1, 4, 2][i % 4], K.PANEL([C.ROSE, C.CREAM, C.ROSE, C.TERRA][i % 4]), K.ROOF); o.quad(e.at(s, 0, 0.3), e.at(s + 13, 0, 0.3), e.at(s + 13, 4.4, 0.3), e.at(s, 4.4, 0.3), K.LOBBY); } }
-  sign(o, P[3], P[0], 52, 9, 11, 'بوليفارد', 'Boulevard KSA', '#4a2a1c', 2.7); sign(o, P[0], P[1], 10.5, 6.5, 14, 'بوليفارد', 'Boulevard KSA', '#4a2a1c'); return { o, h: 12 };
+  // the open map gives the name to the service strip behind only; halls, courts and pavilions were placed by eye on the satellite picture the map shows, and their look follows published photographs
+  const o = shape(), H = 10.5, T = 13.4, S = K.PANEL(C.SAND), G = K.PANEL(C.GOLD), D = K.PANE(C.DARK), W = K.PANEL(C.WHITE), solids = [];
+  const halls = [[[-39.2, 37], [21.7, 34], [21.7, 53], [-38.2, 56.7]], [[-41.2, -8.7], [19.2, -11], [20.5, 8], [-40.2, 10.5]], [[-44, -52], [16.7, -55.7], [18.2, -37], [-42.7, -34.2]]];
+  halls.forEach((P, k) => {
+    shell(o, P, H, S); solids.push([P, H]); P.forEach((p, i) => { const q = P[(i + 1) % 4], e = at0(p, q); band(o, [p, q], 0, 0.5, H - 0.9, H + 0.1, G); band(o, [p, q], 0, 0.9, 4.5, 5, G); if (i % 2) return;
+      for (let s = 1.6; s < e.L - 6; s += 6.6) { o.quad(e.at(s, 0, 0.12), e.at(s + 5.2, 0, 0.12), e.at(s + 5.2, 3.7, 0.12), e.at(s, 3.7, 0.12), D); o.quad(e.at(s, 3.7, 0.14), e.at(s + 5.2, 3.7, 0.14), e.at(s + 5.2, 4.5, 0.14), e.at(s, 4.5, 0.14), K.PANEL(C.DARK)); o.quad(e.at(s + 0.6, 5.7, 0.12), e.at(s + 4.6, 5.7, 0.12), e.at(s + 4.6, 9, 0.12), e.at(s + 0.6, 9, 0.12), D); } });
+    // the pavilion: glass below, a stone band, ribbed metal round the front (the north one is plain stone), a terrace rail on top
+    const [e0, e1, n0, n1] = [[21, 43.7, 34, 52.5], [20, 42, -11, 7.5], [17, 39.2, -55.7, -37]][k], m = (n0 + n1) / 2, r = k ? 6 : 0.01;
+    const f = smooth([[e1 - r, n0], [e1 - r * 0.28, n0 + (m - n0) * 0.42], [e1, m], [e1 - r * 0.28, n1 - (n1 - m) * 0.42], [e1 - r, n1]], 5), line = [[e0, n0], ...f, [e0, n1]];
+    follow(o, line, 0, 4.7, D, -0.7); band(o, line, -0.7, 0.35, 4.5, 6, S); follow(o, line, 6, T - 0.9, k ? K.RIB(C.GREY) : W, 0); band(o, line, -0.4, 0.5, T - 0.9, T, G); o.top(line, T - 0.5); solids.push([line, T]);
+    for (const [e, n] of [[e0 + 4, n0], [e1 - r, n0], [e0 + 4, n1], [e1 - r, n1]]) o.bar([e, 0, n], [e, 4.7, n], 0.5, S);
+    if (k === 1) sign(o, [e1, n0], [e1, n1], (n1 - n0) / 2, 9.4, 13, 'بوليفارد', 'Boulevard', '#ffffff', 0.35);
+  });
+  // the courts: a stone gate between gold screens on the road side, planting, and white sails on masts
+  for (const [a, b, c, d, g0, g1] of [[-39, 11, 21, 33.6, 8, 34], [-42, -33.6, 19, -11.4, -37, -11]]) {
+    const nx = 5, ny = 2, w = (c - a) / nx, l = (d - b) / ny; o.flat([[a, b], [c, b], [c, d], [a, d]], 0.12, K.FLOOR);
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const x = a + i * w, y = b + j * l, m = [x + w / 2, 13.6, y + l / 2], q = [[x, 8.2, y], [x + w, 8.2, y], [x + w, 8.2, y + l], [x, 8.2, y + l]];
+      q.forEach((p, k) => { const z = q[(k + 1) % 4]; o.sheet((s, t) => { const u = [0, 1, 2].map((v) => mix(mix(p[v], z[v], s), m[v], t)); u[1] = mix(8.2 - Math.sin(s * Math.PI) * -0.9 * (1 - t), 13.6, t ** 1.7); return u; }, 4, 5, W, w, 20, 28); }); o.bar([m[0], 0, m[2]], [m[0], 14.2, m[2]], 0.16, K.PANEL(C.WHITE)); o.block([[m[0] - 1.6, m[2] - 1.3], [m[0] + 1.6, m[2] - 1.3], [m[0] + 1.6, m[2] + 1.3], [m[0] - 1.6, m[2] + 1.3]], 0, 0.7, S, K.GARDEN); }
+    const p = [23, g0], q = [23, g1], e = at0(p, q), M = e.L / 2; box(o, p, q, M - 5, M + 5, 3, 1.2, 0, 11.5, S, K.ROOF); box(o, p, q, M - 5.3, M + 5.3, 3.2, 1.6, 10.6, 11.4, G); o.quad(e.at(M - 2.4, 0, 1.3), e.at(M + 2.4, 0, 1.3), e.at(M + 2.4, 5.4, 1.3), e.at(M - 2.4, 5.4, 1.3), K.LOBBY);
+    for (const [s0, s1] of [[0.4, M - 5], [M + 5, e.L - 0.4]]) box(o, p, q, s0, s1, 0.4, 0.3, 0, 8.6, K.PERF(1)); sign(o, p, q, M, 8, 8, 'بوليفارد', 'Boulevard', '#5a3d1e', 1.35);
+  }
+  return { o, h: 0.2, solids };
 }
 
 /* ---------- Centrepoint, the building with the great ribbed dome ---------- */
@@ -359,7 +379,7 @@ export const MALLS = [
   M('flamingo', 'فلامنجو مول', "Flamingo Mall", 39.2028282, 21.5521008, 95, flamingo),
   M('roshan', 'روشان مول', "Roshan Mall", 39.1090861, 21.6660283, 130, roshan),
   M('village', 'ذا فيلج', "The Village", 39.1704058, 21.7740509, 160, village),
-  M('blvd', 'بوليفارد', "Boulevard KSA", 39.1245134, 21.5697257, 265, blvd),
+  M('blvd', 'بوليفارد', "Boulevard KSA", 39.1253, 21.5697, 85, blvd),
   M('oppa', 'سنتربوينت القبة', "Centrepoint Dome", 39.1410407, 21.6066791, 95, oppa),
   M('superdome', 'جدة سوبر دوم', 'Jeddah Super Dome', 39.1517293, 21.7491925, 120, superdome),
   M('sail', 'برج الشراع', 'Sail Tower', 39.108084, 21.622879, 215, sail),

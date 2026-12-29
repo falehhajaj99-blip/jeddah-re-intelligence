@@ -145,6 +145,9 @@ struct Skin{vec3 col;float rough;float metal;vec3 em;vec2 b;float open;float l;}
 vec3 show(vec2 p){float t=uTime*.22;vec3 c=vec3(.004,.012,.03);
   for(int i=0;i<7;i++){float f=float(i),y=12.+f*11.+11.*sin(p.x*.055+t*(1.+f*.13)+f*.55)+5.*sin(p.x*.15-t*1.5+f*.9),d=p.y-y;c+=mix(vec3(1.,.50,.12),vec3(.04,.55,.62),f/6.)*(exp(-abs(d)*.55)*.42+exp(-max(d,0.)*.9)*exp(min(d,0.)*.085)*.40);}return c;}
 const vec3 PAL[36]=vec3[36](vec3(.66,.55,.40),vec3(.80,.79,.76),vec3(.47,.47,.46),vec3(.075,.08,.09),vec3(.62,.42,.33),vec3(.56,.20,.07),vec3(.34,.045,.04),vec3(.68,.57,.40),vec3(.45,.15,.05),vec3(.74,.68,.56),vec3(.25,.155,.10),vec3(.10,.40,.42),vec3(.075,.17,.29),vec3(.42,.56,.56),vec3(.36,.21,.11),vec3(.80,.52,.10),vec3(.55,.24,.12),vec3(.62,.475,.32),vec3(.13,.135,.14),vec3(.62,.44,.28),vec3(.46,.235,.09),vec3(.022,.075,.057),vec3(.70,.50,.24),vec3(.345,.355,.37),vec3(.79,.75,.67),vec3(.235,.185,.165),vec3(.70,.555,.385),vec3(.62,.50,.37),vec3(.37,.285,.195),vec3(.075,.12,.035),vec3(.24,.66,.64),vec3(.020,.070,.215),vec3(.070,.190,.370),vec3(.60,.32,.20),vec3(.74,.54,.40),vec3(.56,.35,.19));
+/* land and sea in squares of ten degrees, from the south up, the west half and the east half */
+const int LW[18]=int[18](262143,262143,2048,3072,3072,7168,14336,30720,31744,138240,197376,196992,133056,4032,135140,94206,65472,52992);const int LE[18]=int[18](262143,262143,8176,0,131072,26630,30734,28702,19470,3103,5791,4095,12281,16383,81919,262142,15360,0);
+float lnd(vec2 c){int x=int(mod(c.x,36.)),y=int(clamp(c.y,0.,17.));return float(((x<18?LW[y]>>x:LE[y]>>(x-18))&1));}
 Skin skin(vec3 k,vec3 wp){
   float u=k.x,v=k.y,wu=fwidth(u),wv=fwidth(v);int t=int(k.z+.5);Skin o;o.b=vec2(0.);o.open=1.;o.l=1.;o.rough=.8;o.metal=0.;o.em=vec3(0.);o.col=vec3(.6);
   if(t>=100){ /* walls of the malls: the hundreds say what it is, the rest which colour */
@@ -182,6 +185,16 @@ Skin skin(vec3 k,vec3 wp){
     o.col=mix(vec3(.06,.10,.13),vec3(.60,.53,.44)*(.75+.5*mix(step(.5,fract(X)),.5,far)),f);o.rough=mix(.1,.42,f);o.metal=mix(.85,.45,f);o.em=vec3(1.,.44,.12)*uNight*mix(.03,.15,f)+vec3(1.,.8,.55)*uNight*(1.-f)*step(.7,h21(vec2(floor(x/3.),row)))*.12*(1.-far);
   }else if(t==23){o.col=vec3(.75,.68,.58);o.rough=.6;o.em=vec3(1.,.62,.27)*uNight*1.5; /* a line of warm light along a ledge */
   }else if(t==24){float j=fp(u/.8,.0,.97,wu/.8)*fp(v/.8,.0,.97,wv/.8);o.col=vec3(.47,.44,.395)*(.85+.2*vn(vec2(u,v)*.7))*mix(.72,1.,j);o.rough=.85;
+  }else if(t==25){ /* the globe: small pieces of glass in a net of ribs, pale by day, lit from inside at night */
+    vec2 g=vec2(u,v-10.)/10.-.5,i_=floor(g),f_=fract(g);f_=f_*f_*(3.-2.*f_);float L=mix(mix(lnd(i_),lnd(i_+vec2(1,0)),f_.x),mix(lnd(i_+vec2(0,1)),lnd(i_+vec2(1,1)),f_.x),f_.y);
+    float far=smoothstep(.3,1.2,max(wu,wv)/1.1),la=(v-100.)*.01745,nw=max(cos(la),.08);vec2 q=vec2(u*nw,v)/1.1;float r=mix(h21(floor(q)),.5,far);L=smoothstep(.50,.62,L+(vn(vec2(u,v)*.22)-.5)*.35);
+    vec3 sea=mix(vec3(.010,.10,.42),vec3(.03,.42,.62),r),ld=mix(vec3(.10,.24,.07),vec3(.48,.36,.12),vn(vec2(u,v)*.09+3.));vec3 c=mix(sea,ld,L);
+    float rib=1.-fp(u/10.,.055/nw*.55,1.-.055/nw*.55,wu/10.)*fp(v/10.,.04,.96,wv/10.);
+    o.col=mix(mix(c,vec3(.13,.145,.15),.72)*(.7+.5*r),vec3(.60,.55,.47),rib);o.rough=mix(.16,.6,rib);o.metal=mix(.35,0.,rib);o.em=c*uNight*(1.-rib)*(.55+.9*r)*.55;
+  }else if(t==26||t==27){ /* a wall pierced with triangles */
+    vec2 q=vec2(u,v)/1.5,i_=floor(q),f_=fract(q);float far=smoothstep(.2,.6,max(wu,wv)/1.5),r=h21(i_+4.),z=mod(i_.x+i_.y,2.)<.5?f_.y:1.-f_.y,a=max(wu,wv)/1.5;
+    float hole=mix(smoothstep(-a,a,(.80-z)*.5-abs(f_.x-.5)-.03)*step(.18,z)*step(r,.86),.24,far);vec3 c=t==26?vec3(.55,.49,.41):vec3(.56,.35,.19);
+    o.col=mix(c*(.86+.18*vn(vec2(u,v)*.35)),vec3(.03,.028,.025),hole);o.rough=mix(.62,.4,hole);o.em=vec3(1.,.66,.28)*uNight*hole*.55;
   }else if(t==22){float s=fp(u/8.56,.0,.985,wu/8.56)*fp(v/8.2,.0,.985,wv/8.2);o.col=vec3(.70,.71,.71)*mix(.84,1.,s)*(.92+.12*vn(vec2(u,v)*.1));o.rough=.46;o.metal=.08;o.em=vec3(.10,.28,1.)*uNight*.22;
   }else if(t==0||t==2||t==3||t==6||t==8){
     float fh=t==6?4.1:4.25,bw=t==6?3.2:1.5;float x=u/bw,y=v/fh,fx=wu/bw,fy=wv/fh;vec2 id=vec2(floor(x),floor(y));float far=smoothstep(.25,.9,max(fx,fy));
@@ -214,7 +227,7 @@ Skin skin(vec3 k,vec3 wp){
   }else if(t==14){float b=fp((v-132.)/6.,.12,.62,wv/6.),x=1.-fp(u/1.7,.06,.94,wu/1.7);o.col=mix(vec3(.70,.70,.68),vec3(.10,.15,.20),b*(1.-x*.7));o.rough=mix(.35,.08,b);o.metal=.8*b;o.em=vec3(1.,.85,.6)*uNight*(.10+.30*b);
   }else if(t==12){float g=fp(u/2.2,.0,.5,wu/2.2)*fp(v/2.6,.0,.6,wv/2.6);o.col=mix(vec3(.36,.25,.06),vec3(.10,.085,.06),g*.8);o.rough=.6;
   }else if(t==13){float g=vn(wp.xz*.35);o.col=mix(vec3(.42,.37,.30),vec3(.07,.13,.045)*(.7+.7*vn(wp.xz*2.)),smoothstep(.42,.55,g));o.rough=.95;}
-  o.col*=mix(.62,1.,smoothstep(-.5,t>15?4.:10.,t==9||t==13||abs(vNW.y)>.7?99.:v));return o;}`;
+  o.col*=mix(.62,1.,smoothstep(-.5,t>15?4.:10.,t==9||t==13||t==25||abs(vNW.y)>.7?99.:v));return o;}`;
 
 export function createLandmarks({ scene, U }) {
   const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });

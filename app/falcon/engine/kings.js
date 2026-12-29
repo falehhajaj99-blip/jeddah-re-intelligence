@@ -1,8 +1,9 @@
+import { mix } from './geo.js';
 import { K, shape } from './shape.js';
 import { C, along, at0, band, barrel, box, flat2, follow, lengths, offset, ring, shell, sign, smooth } from './malls.js';
 
 /* Named buildings of King Abdulaziz Road and the corniche beside it, each on its real outline and modelled by eye after published photographs.
-   Outlines: OpenStreetMap (ODbL). Photographs looked at, never copied, measured or traced: the ones visitors and owners publish on each place's page in Google Maps, seen on 29 December 2026.
+   Outlines: OpenStreetMap (ODbL); the arena's was judged by eye from the satellite picture the map shows. Photographs looked at, never copied, measured or traced: the ones visitors and owners publish on each place's page in Google Maps, seen on 29 December 2026.
    Heights, colours, and the places of doors, windows and signs are estimates read off those pictures. Names are plain letters, not the owners' marks. */
 
 /** outlines in metres around the middle of each place, east then north, anticlockwise */
@@ -13,6 +14,8 @@ const OUT = {
   automall: [[-130.8, -117.1], [-86.2, -111.7], [21.2, -97.7], [87.7, -86], [126.1, -65.8], [144.2, -37], [155.1, -0.4], [155.9, 40.8], [144.9, 67.3], [122.2, 96.9], [92.5, 110.9], [57.2, 117.1], [19.6, 112.4], [-7, 103.9], [-30.6, 89.1], [-58, 75.1], [-79.1, 72], [-98.7, 72.7], [-96.4, 55.6], [-108.1, 40.8], [-127.7, 33.8], [-140.2, 37], [-148.1, 43.2], [-155.9, 41.6],
     [-154.3, 5.8], [-130.8, -0.4], [-101.1, -0.4], [-68.9, 6.6], [-32.9, 23.7], [-18.8, 37.7], [-9.4, 52.5], [15.7, 71.2], [47, 78.2], [78.4, 71.2], [96.4, 57.2], [108.1, 41.6], [113.6, 22.2], [115.2, -2.7], [108.1, -19.8], [97.2, -39.3], [71.3, -54.1], [44.7, -61.9], [12.5, -64.2], [-21.9, -65], [-50.9, -66.5], [-83, -69.6], [-115.2, -80.5], [-128.5, -86.8], [-141, -94.5], [-132.4, -103.1]],
   energy: [[-21.9, -22.8], [19.4, -25], [21.9, 22.8], [-19.4, 25]],
+  arena: [[-46.7, -67], [50.5, -65.5], [47, 68], [-50.2, 66.5]],
+  arenaAll: [[-46.7, -67], [50.5, -65.5], [47, 68], [2, 68], [2, 90], [-53, 90], [-53, 66.4]],
   leylaty: [[-70.3, -57.5], [65.9, -61.9], [70.3, 55.1], [-64.3, 61.9]],
   trio: [[-32.3, -8.4], [-29.8, -92.9], [35.2, -90.3], [-15.2, 92.9], [-35.2, 92.3]],
   hilton: [[-4.7, -5.9], [36.5, -47.9], [47.4, 42.1], [-47.4, 47.9]],
@@ -109,6 +112,37 @@ function trio() {
   sign(o, p, q, 35.5, 8, 17, 'تريو بوليفارد', 'Trio Boulevard', '#ffffff', 1.6); sign(o, p, q, 106, 10.2, 18, 'تريو بوليفارد', 'Trio Boulevard', '#4a3018', 1.3); return { o, h: 11, solids: [[[e.at(5, 0, 2), e.at(48, 0, 2), e.at(48, 0, -29), e.at(5, 0, -29)].map(flat2), 42]] };
 }
 
+/* ---------- Abadi Al Johar Arena: one great hall in a thin gold frame; along the road dark glass, pierced stone, tall screens and ten numbered doors ---------- */
+function arena() {
+  const o = shape(), P = OUT.arena, H = 26, p = P[3], q = P[0], e = at0(p, q), L = e.L, S = K.PANEL(C.BEIGE), D = K.PANE(C.DARK), G = K.PANEL(C.GOLD), F = K.RIB(C.DARK), W = K.PANEL(C.WHITE);
+  [[P[0], P[1], K.RIB(C.BEIGE)], [P[1], P[2], K.PANEL(C.GREY)], [P[2], P[3], K.PANEL(C.GREY)]].forEach(([a, b, k]) => { o.quad([a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], H, b[1]], [a[0], H, a[1]], k); band(o, [a, b], 0, 0.4, H - 0.6, H + 0.3, W); }); o.flat(P, H - 0.8, W);
+  for (let i = 1; i < 8; i++) { const x = mix(P[0][0], P[1][0], i / 8), y = mix(P[3][0], P[2][0], i / 8); o.bar([x, H - 0.7, -66], [y, H - 0.7, 66], 0.18, K.PANEL(C.GREY)); }
+  const n = (s0, s1, k, d = 0, h0 = 0, h1 = H) => face(o, e, s0, s1, h0, h1, d, k), M = L / 2;
+  n(0, 14.4, F); n(26, 37, F); n(37, 49, K.PERF(0), 0.5); n(49, L - 49, D); n(L - 49, L - 37, K.PERF(0), 0.5); n(L - 37, L - 26, F); n(L - 14.4, L - 6.3, K.PERF(0), 0.5); n(L - 6.3, L, F);
+  for (const s of [14.4, L - 26]) { box(o, p, q, s, s + 11.6, 0.2, 0.9, 3.4, H - 1.4, K.PANEL(C.DARK)); n(s + 0.3, s + 11.3, K.SCREEN, 1, 3.7, H - 1.7); }
+  // the doors in blocks of stone a third of the wall high
+  const door = (s0, s1, at) => { box(o, p, q, s0, s1, 0.2, 1.6, 0, 8.4, S, S); at.forEach(([s, no]) => { n(s - 1.5, s + 1.5, K.LOBBY, 1.7, 0, 5.2); sign(o, p, q, s, 6.8, 3, '', String(no), '#ffffff', 1.75); }); };
+  door(2, 9, [[5.5, 1]]); door(27, 36, [[29.4, 2], [33.6, 3]]); door(49.6, 56, [[52.6, 4]]); door(M - 7, M + 7, [[M - 3.8, 5], [M + 3.8, 6]]); door(L - 56, L - 49.6, [[L - 52.6, 7]]); door(L - 36, L - 27, [[L - 33.6, 8], [L - 29.4, 9]]); door(L - 6, L - 1.4, [[L - 3.7, 10]]);
+  sign(o, p, q, M, 17.6, 26, 'عبادي الجوهر أرينا', 'Abadi Al Johar Arena', '#ffffff', 0.35);
+  box(o, p, q, -0.6, L + 0.6, 1, 2, H - 1.1, H + 0.5, G); for (const s of [-0.6, L - 0.6]) box(o, p, q, s, s + 1.2, 1, 2, 0, H, G); n(1, L - 1, K.LAMP, 1.4, H - 1.35, H - 1.12);
+  const A = [[-53, 66.6], [2, 68], [2, 90], [-53, 90]]; o.block(A, 0, 14, K.PANEL(C.GREY), W);
+  return { o, h: H, solids: [[A, 14]], out: OUT.arenaAll };
+}
+
+/* ---------- the Globe roundabout: a ball of glass in a net of ribs on a blue foot, on a mound laid with triangles, flags round it ---------- */
+function globe() {
+  // the ball is published as 600 square metres of glass, so about 13.8 m across (mideastposts.com/?p=22096); okaz.com.sa gives 13 m for its height. Foot, mound and flags are estimates
+  const o = shape(), R = 6.9, U = 4.2, h = (r) => U * Math.cos(Math.min(1, r / 44) * Math.PI / 2) ** 1.3 + 0.12, c = U + 2.6 + R, n = 28, m = 9, rr = (j) => 4 + 40 * (j / m) ** 1.12;
+  o.turn(0, 0, [[47.5, 0.05], [47.5, 0.35], [44, 0.36]], K.PANEL(C.PEACH), 64);
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = (i + (j % 2) / 2) / n * Math.PI * 2, w = Math.PI / n, P = (r, g) => [Math.cos(g) * r, h(r), Math.sin(g) * r], r0 = rr(j), r1 = rr(j + 1); // seen from above: anticlockwise
+    const z = 0.03 * w; o.quad(P(r0, a - z), P(r1, a - w), P(r1, a + w), P(r0, a + z), K.PANEL(28), 4, 12, 16); o.quad(P(r0, a + z), P(r1, a + w - z), P(r1, a + w + z), P(r0, a + 2 * w - z), K.PANEL(C.CREAM), 4, 12, 16); } // a corner drawn to a point has no direction to be lit from
+  o.flat(ring(0, 0, 4.2, 28), U + 0.12, K.PANEL(C.CREAM));
+  o.turn(0, 0, [[3.4, U], [2.5, U + 1.5], [2.7, U + 3.4]], K.PANEL(C.AZURE), 24);
+  o.sheet((s, t) => { const a = s * Math.PI * 2, b = (t - 0.5) * Math.PI, r = Math.max(0.01, Math.cos(b)) * R; return [Math.cos(a) * r, c + Math.sin(b) * R, Math.sin(a) * r]; }, 72, 36, K.GLOBE, 360, 10, 190);
+  for (let i = 0; i < 16; i++) { const a = (i + 0.5) / 16 * Math.PI * 2, x = Math.cos(a) * 45.6, y = Math.sin(a) * 45.6; o.bar([x, 0, y], [x, 13, y], 0.12, K.METAL); o.sheet((s, t) => [x + s * 3, 9.9 + t * 2 - s * 0.4, y - s * 2.1 + Math.sin(s * 5 + i) * 0.35], 6, 1, K.PANEL(21), 3.6, 14, 16); }
+  return { o, h: 1, walls: ring(0, 0, 40, 24), out: ring(0, 0, 47, 24), solids: [[ring(0, 0, R + 0.5, 14), c + R]] };
+}
+
 /** a hotel of stone with a deep window in every room */
 function hotel(P, { tall, floor, bay, wall, crown, w, h, base }) {
   const o = shape(), W = K.PANEL(wall), T = K.PANEL(crown), rows = Math.floor((tall - base - 6) / floor); o.block(P, 0, tall, W, K.ROOF);
@@ -137,4 +171,6 @@ export const KINGS = [
   M('trio', 'تريو بوليفارد', 'Trio Boulevard', 39.1216191, 21.5966806, 110, trio),
   M('hilton', 'جدة هيلتون', 'Jeddah Hilton', 39.1087934, 21.604627, 220, hilton),
   M('waldorf', 'والدورف أستوريا', 'Waldorf Astoria', 39.1088417, 21.6035777, 300, waldorf),
+  M('arena', 'مسرح عبادي الجوهر (بنش مارك)', 'Abadi Al Johar Arena (Benchmark)', 39.11146, 21.68015, 265, arena),
+  M('globe', 'دوار الكرة الأرضية', 'Globe Roundabout', 39.110743, 21.664685, 200, globe),
 ];
