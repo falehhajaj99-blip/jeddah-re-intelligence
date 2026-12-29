@@ -143,7 +143,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
   const [streets, setStreets] = useState<Street[]>([]), asked = useRef(false);
   useEffect(() => { if (!find || asked.current) return; asked.current = true; fetch('/geo/jeddah-streets.json').then((r) => r.json()).then((l: Street[]) => setStreets(l.map((s) => { const n = streetAr(s[3] || s[4]); return [s[0], s[1], s[2], /[\u0600-\u06ff]/.test(n) ? n : s[3], s[4]] as Street; }))).catch(() => { asked.current = false; }); }, [find]);
   const roads = useMemo(() => {
-    const k = plain(bare(find.trim())); if (k.length < 3) return []; const at_ = (n: string) => { const p = plain(bare(n)); return !n ? 9 : p === k ? 0 : p.startsWith(k) ? 1 : p.includes(k) ? 2 : 9; };
+    const k = plain(bare(find.trim())); if (k.length < 3) return []; const at_ = (n: string) => { const p = plain(bare(n)); const also = /\((.+)\)/.exec(n); return !n ? 9 : p === k || (also && plain(bare(also[1])) === k) ? 0 : p.startsWith(k) ? 1 : p.includes(k) ? 2 : 9; };
     return streets.map((s) => ({ s, r: Math.min(at_(s[3]), at_(s[4])) })).filter((x) => x.r < 9).sort((a, b) => a.r - b.r || b.s[2] - a.s[2]).slice(0, 5);
   }, [find, streets]);
   /** to the middle of the district itself, whatever the falcon is looking for */
