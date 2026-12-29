@@ -13,6 +13,8 @@ export type Flight = {
   halt(): void;
   go(t: string | Target): void; release(): void; next(): void; setOutline(ring: [number, number][] | null): void;
   /** what stands on the plot of an ad: copied from its photo, an estimate, or nothing of ours */
+  /** the ground from straight above, north up and with nothing standing on it, to measure on: the place in the middle of the view and how many metres of the map one dot covers; null goes back to the falcon */
+  ruler(v: { lng: number; lat: number; mpp: number } | null): void;
   homeOf(id: string): 'photo' | 'estimate' | null;
   input: { x: number; y: number; gas: number; boost: boolean }; setTargets(l: Target[], every?: Target[]): void; readonly aim: Target | null;
   setHour(h: Hour): void; setInset(x: number, y: number): void; pause(v: boolean): void; here(): [number, number]; landHere(): void;

@@ -16,11 +16,11 @@ float getShadow(sampler2D shadowMap,vec2 shadowMapSize,float shadowIntensity,flo
   for(int i=0;i<8;i++){vec2 o=disk(i,8.,a+1.7)*w;l+=step(c.z+dot(g,o),textureLod(shadowMap,c.xy+o,0.).r);}
   return mix(1.,mix(l/8.,1.,smoothstep(.44,.5,edge)),shadowIntensity);}
 `;
-export function softShadows(renderer) {
+export function softShadows(renderer, fine = true) {
   const k = 'shadowmap_pars_fragment', t = THREE.ShaderChunk[k];
   if (!t.includes('uStep')) {
     const a = t.lastIndexOf('float getShadow( sampler2D shadowMap'), b = t.indexOf('#endif', t.indexOf('return mix( 1.0, shadow, shadowIntensity );', a)); // the last of the three is the plain one
-    if (a < 0 || b < 0) { renderer.shadowMap.type = THREE.PCFShadowMap; return false; } THREE.ShaderChunk[k] = t.slice(0, a) + SOFT + t.slice(b);
+    if (a < 0 || b < 0) { renderer.shadowMap.type = THREE.PCFShadowMap; return false; } THREE.ShaderChunk[k] = t.slice(0, a) + (fine ? SOFT : SOFT.replace('i<6', 'i<4').replace('disk(i,6.', 'disk(i,4.').replace('i<8', 'i<5').replace('disk(i,8.', 'disk(i,5.').replace('l/8.', 'l/5.')) + t.slice(b);
   }
   renderer.shadowMap.type = THREE.BasicShadowMap; return true;
 }

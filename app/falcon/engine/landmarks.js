@@ -241,13 +241,15 @@ export function createLandmarks({ scene, U }) {
     };
     m.customProgramCacheKey = () => 'flag'; const f = new THREE.Mesh(g, m); f.rotation.y = -0.95; f.castShadow = true; f.frustumCulled = false; trash.push(t, g, m); return f; // out to the south-east, as the usual north-westerly blows it
   }
+  function roofM(map = null) { const m = new THREE.MeshStandardMaterial({ color: 0x8a8478, roughness: 0.92, side: THREE.DoubleSide }); m.onBeforeCompile = (s) => { withAir(s, U); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\ndiffuseColor.rgb=pow(texture2D(map,vMapUv).rgb,vec3(.80))*.92+.01;\n#endif'); }; m.customProgramCacheKey = () => 'roof'; m.map = map; return m; }
+  function signM(t) { const m = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.4, roughness: 0.5 }); m.onBeforeCompile = (s) => { s.uniforms.uNight = U.uNight; withAir(s, U); s.fragmentShader = s.fragmentShader.replace('varying vec3 vWP;', 'varying vec3 vWP;uniform float uNight;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=mix(diffuseColor.rgb,vec3(1.,.9,.75),.5)*uNight*.7;'); }; m.customProgramCacheKey = () => 'sign'; return m; }
   /** roofs with the satellite picture of the real one: its tiles are put on one canvas the first time the falcon comes near */
   function roofs(l) {
     const P = [], I = [], pts = l.o.tops.flatMap(([p]) => p), e0 = Math.min(...pts.map((p) => p[0])) - 4, e1 = Math.max(...pts.map((p) => p[0])) + 4, n0 = Math.min(...pts.map((p) => p[1])) - 4, n1 = Math.max(...pts.map((p) => p[1])) + 4;
     for (const [poly, h] of l.o.tops) { const k = P.length / 3; for (const p of poly) P.push(p[0], h, -p[1]); for (const t of THREE.ShapeUtils.triangulateShape(poly.map((p) => new THREE.Vector2(p[0], p[1])), [])) { const [a, b, c] = t.map((i) => poly[i]), up = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]) > 0; I.push(...(up ? t : [t[0], t[2], t[1]]).map((i) => i + k)); } }
     const U_ = [], N = []; for (let i = 0; i < P.length; i += 3) { U_.push((P[i] - e0) / (e1 - e0), (-P[i + 2] - n0) / (n1 - n0)); N.push(0, 1, 0); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U_, 2)); g.setIndex(I);
-    const m = new THREE.MeshStandardMaterial({ color: 0x8a8478, roughness: 0.92, side: THREE.DoubleSide }); m.onBeforeCompile = (s) => { withAir(s, U); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\ndiffuseColor.rgb=pow(texture2D(map,vMapUv).rgb,vec3(.80))*.92+.01;\n#endif'); }; m.customProgramCacheKey = () => 'roof'; trash.push(g, m);
+    const m = roofM(); trash.push(g, m);
     const z = 18, s = tileSize(z), px = 256 / s, x0 = l.x + e0, z0 = l.z - n1, c = document.createElement('canvas'); c.width = Math.min(1536, Math.ceil((e1 - e0) * px)); c.height = Math.min(1536, Math.ceil((n1 - n0) * px)); const q = c.getContext('2d'), kx = c.width / (e1 - e0), kz = c.height / (n1 - n0), [i0, j0] = tileOf(x0, z0, z), [i1, j1] = tileOf(l.x + e1, l.z - n0, z), jobs = []; let ok = 0;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) jobs.push(fetch(IMG(z, i, j)).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status))))).then((b) => createImageBitmap(b)).then((b) => { q.drawImage(b, (tileX(i, z) - x0) * kx, (tileZ(j, z) - z0) * kz, s * kx + 1, s * kz + 1); b.close(); ok++; }).catch(() => {}));
     Promise.all(jobs).then(() => { if (closed || ok < jobs.length) return; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; trash.push(t); m.map = t; m.color.set(0xffffff); m.needsUpdate = true; });
@@ -259,7 +261,7 @@ export function createLandmarks({ scene, U }) {
     rows.forEach((r, i) => { const [ar, en, color] = r.split('|'); q.fillStyle = color; if (ar) { q.direction = 'rtl'; q.font = '700 118px "Geeza Pro","Noto Sans Arabic","Segoe UI",Tahoma,sans-serif'; q.fillText(ar, W / 2, i * R + 76, W - 40); q.direction = 'ltr'; q.font = '600 92px "Helvetica Neue",Arial,sans-serif'; q.fillText(en, W / 2, i * R + 188, W - 40); } else { q.direction = 'ltr'; q.font = '700 190px "Helvetica Neue",Arial,sans-serif'; q.fillText(en, W / 2, i * R + R / 2, W - 40); } });
     const P = [], N = [], V = [], I = []; for (const s of S) { const i = rows.indexOf(`${s.ar}|${s.en}|${s.color}`), k = P.length / 3, w = s.w / 2, h = w * R / W; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const k_ = -(s.lean ?? 0) * h * y; P.push(s.c[0] + s.r[0] * w * x + s.r[1] * k_, s.c[1] + h * y, -(s.c[2] + s.r[1] * w * x - s.r[0] * k_)); N.push(s.r[1], 0, s.r[0]); V.push((x + 1) / 2, 1 - (i + (1 - y) / 2) / rows.length); } I.push(k, k + 1, k + 2, k, k + 2, k + 3); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(V, 2)); g.setIndex(I);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const m = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.4, roughness: 0.5 }); m.onBeforeCompile = (s) => { s.uniforms.uNight = U.uNight; withAir(s, U); s.fragmentShader = s.fragmentShader.replace('varying vec3 vWP;', 'varying vec3 vWP;uniform float uNight;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=mix(diffuseColor.rgb,vec3(1.,.9,.75),.5)*uNight*.7;'); }; m.customProgramCacheKey = () => 'sign'; trash.push(g, t, m); return new THREE.Mesh(g, m);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const m = signM(t); trash.push(g, t, m); return new THREE.Mesh(g, m);
   }
   function water() {
     const P = [], N = [], I = []; for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3, i = P.length / 3; for (const [u, v] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { P.push(Math.cos(a) * u, v, Math.sin(a) * u); N.push(u, v, a); } I.push(i, i + 1, i + 2, i, i + 2, i + 3); }
@@ -293,6 +295,10 @@ export function createLandmarks({ scene, U }) {
       }
     },
     mat,
+    kinds() {
+      const t = new THREE.DataTexture(new Uint8Array([150, 138, 120, 255]), 1, 1); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; const a = roofM(), b = roofM(t), c = signM(t); trash.push(t, a, b, c);
+      return [[mat, 0, true], [a, 0], [b, 0], [c, 0], [flag().material, 0, true], [water().material, 0]];
+    },
     /** true where one of these stands, so the plain block from the building list is left out */
     covers(x, z) { return all.some((l) => l.clear && Math.hypot(l.x - x, l.z - z) < 420 && inside(x, z, l.clear)); },
     heightAt(x, z, pad = 9) { let h = 0; for (const l of all) if (l.top && Math.hypot(l.c[0] - x, l.c[1] - z) < l.r + pad) for (const s of l.solids) if (s.h > h && (inside(x, z, s.p) || (pad && close(x, z, s.p, pad)))) h = s.h; return h; },

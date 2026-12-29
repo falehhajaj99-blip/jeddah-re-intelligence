@@ -28,7 +28,7 @@ export function createMirror(renderer, scene, U, hi, hide) {
       if (M.uFade.value < 1) { M.uFade.value = Math.min(1, M.uFade.value + dt * 2.2); return; }
       if (face < 0) { if (--wait > 0) return; face = 0; }
       if (face === 0) { cam.position.set(p.x, Math.max(9, Math.min(p.y, 140)), p.z); cam.updateMatrixWorld(true); back.at.set(cam.position.x, cam.position.y, cam.position.z, 0); }
-      do { if (all || !(++wait % 3)) { side(face); face++; } else return; } while (all && face < 6);
+      do { if (all || !(++wait % (hi ? 3 : 2))) { side(face); face++; } else return; } while (all && face < 6);
       if (face === 6) { back.at.w = 1; [front, back] = [back, front]; M.uFade.value = all || !back.at.w ? 1 : 0; face = -1; wait = 6; show(false); }
     },
     dispose() { front.rt.dispose(); back.rt.dispose(); M.blank.dispose(); },

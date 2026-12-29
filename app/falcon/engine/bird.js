@@ -201,6 +201,13 @@ transformed.y+=fb*fz*fz+aD.y*position.x*fz+fp*fz+aD.z*(sin(f1)*fz*fz+1.6*sin(f2)
   update(0.016, s);
   // the falcon is drawn in a layer of its own (post.js); a twin that shows nothing throws its shadow on the city
   const blank = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }), all = []; pose.traverse((o) => { if (o.isMesh) all.push(o); });
-  for (const o of all) { const m = o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, blank, o.count) : new THREE.Mesh(o.geometry, blank); if (o.isInstancedMesh) m.instanceMatrix = o.instanceMatrix; m.castShadow = true; m.frustumCulled = false; o.castShadow = false; o.layers.set(1); o.add(m); }
-  return { root, pose, update, dispose() { Object.values(part).forEach((g) => g.dispose()); [long, short, tail.geometry, ...wings.flatMap((w) => [w.W1.geometry, w.W2.geometry, w.skin])].forEach((g) => g.dispose()); [body, coatM, wet, fm, tex, blank].forEach((m) => m.dispose()); } };
+  // what throws the shadow is a few dots wide on the ground: wings and tail as they are, a plain rounded body, and none of the small feathers
+  const ball = new THREE.SphereGeometry(0.5, 14, 10), twins = [];
+  for (const o of all) {
+    o.castShadow = false; o.layers.set(1); const big = o.geometry.index?.count > 60000; if ((o.isInstancedMesh && o.count > 400)) continue;
+    const m = o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, blank, o.count) : new THREE.Mesh(big ? ball : o.geometry, blank); if (o.isInstancedMesh) m.instanceMatrix = o.instanceMatrix;
+    if (big) { o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox; b.getCenter(m.position); b.getSize(m.scale).multiplyScalar(0.9); }
+    m.castShadow = true; m.frustumCulled = false; o.add(m); twins.push(m);
+  }
+  return { root, pose, update, /** the twin is only there in the frames that draw the shadows */ shade(on) { for (const m of twins) m.visible = on; }, dispose() { ball.dispose(); Object.values(part).forEach((g) => g.dispose()); [long, short, tail.geometry, ...wings.flatMap((w) => [w.W1.geometry, w.W2.geometry, w.skin])].forEach((g) => g.dispose()); [body, coatM, wet, fm, tex, blank].forEach((m) => m.dispose()); } };
 }

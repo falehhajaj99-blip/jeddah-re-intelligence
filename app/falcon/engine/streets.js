@@ -122,7 +122,7 @@ export function createStreets({ scene, U, hi, url }) {
   }
   let look = 0;
   return {
-    lines, cells, planting, get ready() { return ready; },
+    lines, cells, planting, kinds: () => [[flatM, 0], [upM, 0, true]], get ready() { return ready; },
     /** cells within reach are built one at a time, the nearest first */
     update(x, z, time) {
       if (!ready || time < look) return; look = time + 0.12; let best = null, bd = FAR;

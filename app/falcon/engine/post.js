@@ -8,7 +8,7 @@ const STEPS = Array.from({ length: 16 }, (_, i) => [halton(i + 1, 2) - 0.5, halt
 /** The city is drawn at one size and shown at the full size of the screen: each frame looks between the dots of the last, and the frames are
     laid over each other where they belong, so still edges, windows and feathers come out as sharp as the screen can show. Then rays traced
     through the depth picture for the shade in corners and under cars, glow, shafts of light and the ACES film curve. */
-export function createPost(renderer) {
+export function createPost(renderer, fine = true) {
   const T = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
   let W = 0, H = 0, OW = 0, OH = 0, main = null, hist = [], ao = null, near_ = null, step = 0, down = [], up = [], ray = null, ray2 = null;
   const mat = (fs, u) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: `precision highp float;varying vec2 vUv;${fs}`, uniforms: u, depthTest: false, depthWrite: false, toneMapped: false });
@@ -95,11 +95,11 @@ export function createPost(renderer) {
       renderer.setRenderTarget(main); renderer.render(scene, camera); pm.elements[8] = e8; pm.elements[9] = e9; camera.projectionMatrixInverse.copy(pm).invert();
       const n = camera.near, f = camera.far, keep = 0;
       // the falcon, alone, at the full size of the screen and with smooth edges: a square just around it
-      { p.copy(bird).project(camera); const d = tv.copy(bird).applyMatrix4(camera.matrixWorldInverse).z * -1, ry = reach * pm.elements[5] / Math.max(d, 1), rx = reach * pm.elements[0] / Math.max(d, 1), w = Math.min(1536, Math.ceil(ry * OH / 64) * 64);
-        if (!near_ || Math.abs(near_.width - w) > 128) { near_?.dispose(); near_ = T(w, w, { depthBuffer: true, samples: 4 }); }
-        jp2.copy(pm); crop.set(1 / rx, 0, 0, -p.x / rx, 0, 1 / ry, 0, -p.y / ry, 0, 0, 1, 0, 0, 0, 0, 1); pm.premultiply(crop); camera.projectionMatrixInverse.copy(pm).invert(); camera.layers.set(1);
+      { p.copy(bird).project(camera); const d = tv.copy(bird).applyMatrix4(camera.matrixWorldInverse).z * -1, ry = reach * pm.elements[5] / Math.max(d, 1), rx = reach * pm.elements[0] / Math.max(d, 1), w = Math.min(fine ? 1536 : 768, Math.ceil(ry * OH / 64) * 64);
+        if (!near_ || Math.abs(near_.width - w) > 128) { near_?.dispose(); near_ = T(w, w, { depthBuffer: true, samples: fine ? 4 : 2 }); }
+        jp2.copy(pm); crop.set(1 / rx, 0, 0, -p.x / rx, 0, 1 / ry, 0, -p.y / ry, 0, 0, 1, 0, 0, 0, 0, 1); pm.premultiply(crop); camera.projectionMatrixInverse.copy(pm).invert(); const seen = camera.layers.mask; camera.layers.set(1);
         const au = renderer.shadowMap.autoUpdate, nu = renderer.shadowMap.needsUpdate; renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false; const bg = scene.background; scene.background = null; renderer.setRenderTarget(near_); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(scene, camera); scene.background = bg; renderer.shadowMap.autoUpdate = au; renderer.shadowMap.needsUpdate = nu;
-        camera.layers.set(0); pm.copy(jp2); camera.projectionMatrixInverse.copy(pm).invert(); last.uniforms.own.value = near_.texture; last.uniforms.box.value.set((p.x - rx) * 0.5 + 0.5, (p.y - ry) * 0.5 + 0.5, rx, ry); }
+        camera.layers.mask = seen; pm.copy(jp2); camera.projectionMatrixInverse.copy(pm).invert(); last.uniforms.own.value = near_.texture; last.uniforms.box.value.set((p.x - rx) * 0.5 + 0.5, (p.y - ry) * 0.5 + 0.5, rx, ry); }
       if (trace) { const a = rays.uniforms; a.dep.value = main.depthTexture; a.inv.value.copy(jp).invert(); a.vp.value.copy(jp); a.sun.value.copy(sunDir); a.eye.value.setFromMatrixPosition(camera.matrixWorld); a.right.value.setFromMatrixColumn(camera.matrixWorld, 0); a.upv.value.setFromMatrixColumn(camera.matrixWorld, 1); a.foc.value.set(pm.elements[0], pm.elements[5]); a.px.value.set(1 / W, 1 / H); a.seed.value = step; a.near.value = n; a.far.value = f; a.sunK.value = sunUp ? 1 : 0; a.keep.value = keep; draw(rays, ao); }
       first.uniforms.t.value = main.texture; first.uniforms.px.value.set(1 / W, 1 / H); first.uniforms.cut.value = 1.15 / exposure; draw(first, down[0]);
       blur.uniforms.k.value = 0;

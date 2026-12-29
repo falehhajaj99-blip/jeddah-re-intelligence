@@ -199,7 +199,7 @@ export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) 
   const depthMat = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); // shadows of the real shape, with its parapet and lower roof
   depthMat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aIn;').replace('#include <begin_vertex>', 'vec3 S=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));vec3 transformed=position;transformed.xz-=sign(position.xz)*aIn.x*.24/S.xz;transformed.y+=aIn.y/S.y;'); };
   const whiteMat = kitMat.clone(); whiteMat.color.setRGB(0.60, 0.575, 0.52); whiteMat.onBeforeCompile = kitMat.onBeforeCompile; whiteMat.customProgramCacheKey = kitMat.customProgramCacheKey;
-  const boxG = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), tankG = new THREE.CylinderGeometry(0.5, 0.5, 1, 10).translate(0, 0.5, 0), domeG = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+  const boxG = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), tankG = new THREE.CylinderGeometry(0.5, 0.5, 1, hi ? 10 : 6).translate(0, 0.5, 0), domeG = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
   const partMat = kitMat.clone(); partMat.color.setRGB(1, 1, 1); const tint = new THREE.Color(), CELL = CS / 4, FAR = { balc: hi ? 420 : 300, bars: hi ? 300 : 210 };
   // balconies and ledges grow out of the wall as the falcon nears, so that none has to be drawn where it would be thinner than a dot
   const grows = (far) => { const m = partMat.clone(); m.onBeforeCompile = (s, r) => { kitMat.onBeforeCompile(s, r); s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n{float k=smoothstep(${far.toFixed(1)},${(far * 0.74).toFixed(1)},distance(cameraPosition,(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz));transformed.z=(transformed.z+.5)*k-.5-.04*(1.-k);}`); }; m.customProgramCacheKey = () => 'part' + far; return m; };
@@ -298,7 +298,7 @@ export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) 
     if ((st === 2 || (st === 1 && s5 > 0.55)) && nf > 1) bar(out.roofs, 0.15, W - 0.15, fh * 0.715, 0.12, 1.25, s4 > 0.5 ? [0.16, 0.15, 0.14] : k);
   }
   /** what stands on roofs here: stair rooms, water tanks, cooling units */
-  function furnish(c) {
+  function* furnish(c) { // a little at a time, so that no frame waits for a whole block
     const { box, poly } = c.data, bx = [], tk = [];
     const put = (x, z, h, w, d, a, s, st) => {
       if (st === 3 || w * d < 60 || h > 60) return; const ca = Math.cos(a), sa = Math.sin(a), y = h - 0.95, n = clamp(Math.floor(w * d / 90), 1, 7);
@@ -308,14 +308,15 @@ export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) 
     };
     box.forEach((b) => put(b.x, b.z, b.h, b.w, b.d, b.a, b.s, b.f & 7)); poly.forEach((b) => { if (inPoly(b.c[0], b.c[1], b.p)) put(b.c[0], b.c[1], b.h + 0.95, Math.sqrt(b.A) * 0.45, Math.sqrt(b.A) * 0.45, 0, b.s, b.f & 7); });
     const out = { bars: [], roofs: [], balc: [] };
-    for (const b of box) { const ca = Math.cos(b.a), sa = Math.sin(b.a), X = b.x - c.x0, Z = b.z - c.z0; for (const [lx, lz, L, D] of [[0, 1, b.w, b.d], [1, 0, b.d, b.w], [0, -1, b.w, b.d], [-1, 0, b.d, b.w]]) { const nx = lx * ca - lz * sa, nz = lx * sa + lz * ca, tx = nz, tz = -nx; dress(out, X + nx * D / 2 - tx * L / 2, Z + nz * D / 2 - tz * L / 2, tx, tz, nx, nz, L, b); } }
-    for (const b of poly) { let A = 0; const p = b.p, n = p.length; for (let i = 0; i < n; i++) { const q = p[(i + 1) % n]; A += p[i][0] * q[1] - q[0] * p[i][1]; } const sg = Math.sign(A) || 1;
+    let n_ = 0; for (const b of box) { if (!(++n_ % 6)) yield; const ca = Math.cos(b.a), sa = Math.sin(b.a), X = b.x - c.x0, Z = b.z - c.z0; for (const [lx, lz, L, D] of [[0, 1, b.w, b.d], [1, 0, b.d, b.w], [0, -1, b.w, b.d], [-1, 0, b.d, b.w]]) { const nx = lx * ca - lz * sa, nz = lx * sa + lz * ca, tx = nz, tz = -nx; dress(out, X + nx * D / 2 - tx * L / 2, Z + nz * D / 2 - tz * L / 2, tx, tz, nx, nz, L, b); } }
+    for (const b of poly) { if (!(++n_ % 6)) yield; let A = 0; const p = b.p, n = p.length; for (let i = 0; i < n; i++) { const q = p[(i + 1) % n]; A += p[i][0] * q[1] - q[0] * p[i][1]; } const sg = Math.sign(A) || 1;
       for (let i = 0; i < n; i++) { const a = p[i], q = p[(i + 1) % n], l = Math.hypot(q[0] - a[0], q[1] - a[1]); if (l < 3.2) continue; const nx = (q[1] - a[1]) / l * sg, nz = -(q[0] - a[0]) / l * sg, tx = nz, tz = -nx, o = tx * (q[0] - a[0]) + tz * (q[1] - a[1]) > 0 ? a : q; dress(out, o[0] - c.x0, o[1] - c.z0, tx, tz, nx, nz, l, b); } }
     const cells = (l, ...rest) => { const by = new Map(); for (const q of l) { const i = Math.floor(q[0] / CELL), j = Math.floor(q[2] / CELL), k = i * 100 + j; if (!by.has(k)) by.set(k, [[], ...rest, [c.x0 + (i + 0.5) * CELL, c.z0 + (j + 0.5) * CELL]]); by.get(k)[0].push(q); } return [...by.values()]; };
-    c.kit = [[bx, boxG, kitMat], [tk, tankG, whiteMat], ...cells(out.bars, boxG, barMat, false, FAR.bars), ...cells(out.roofs, boxG, balcMat, true, FAR.balc), ...cells(out.balc, balcG, balcMat, true, FAR.balc)].filter(([l]) => l.length).map(([l, g, mt, shade = true, far = 0, mid]) => {
-      const m = new THREE.InstancedMesh(g, mt, l.length); l.forEach(([x, y, z, w, h, d, a, col], i) => { Q.setFromAxisAngle(UP, col ? a : -a); m.setMatrixAt(i, M.compose(v1.set(x, y, z), Q, v2.set(w, h, d))); if (col) m.setColorAt(i, tint.setRGB(...col)); });
-      m.receiveShadow = true; m.castShadow = shade; if (far) { m.computeBoundingSphere(); m.userData.cell = [mid, far]; m.visible = false; } else m.boundingSphere = new THREE.Sphere(new THREE.Vector3(CS / 2, 20, CS / 2), CS * 0.76); c.group.add(m); return m;
-    });
+    yield; const kit = []; for (const [l, g, mt, shade = true, far = 0, mid] of [[bx, boxG, kitMat], [tk, tankG, whiteMat], ...cells(out.bars, boxG, barMat, false, FAR.bars), ...cells(out.roofs, boxG, balcMat, true, FAR.balc), ...cells(out.balc, balcG, balcMat, true, FAR.balc)]) {
+      if (!l.length) continue; if (!(++n_ % 2) || l.length > 400) yield; const m = new THREE.InstancedMesh(g, mt, l.length); l.forEach(([x, y, z, w, h, d, a, col], i) => { Q.setFromAxisAngle(UP, col ? a : -a); m.setMatrixAt(i, M.compose(v1.set(x, y, z), Q, v2.set(w, h, d))); if (col) m.setColorAt(i, tint.setRGB(...col)); });
+      m.receiveShadow = true; m.castShadow = shade; m.layers.set(2); /* small things: not in the mirrors */ if (far) { m.computeBoundingSphere(); m.userData.cell = [mid, far]; m.visible = false; } else m.boundingSphere = new THREE.Sphere(new THREE.Vector3(CS / 2, 20, CS / 2), CS * 0.76); kit.push(m);
+    }
+    if (chunks.get(c.k) !== c) { kit.forEach((m) => m.dispose()); return; } c.kit = kit; kit.forEach((m) => c.group.add(m));
   }
 
   /** Buildings the open data lacks are only estimated along the streets (flag 32): one is drawn where the picture of the ground shows a roof there, not on sand, planting or asphalt. */
@@ -332,11 +333,11 @@ export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) 
     const x0 = tileX(x, CZ), z0 = tileZ(y, CZ), c = { x, y, k, x0, z0, group: new THREE.Group(), lv: -1, pic: null, next: null, kit: null, data: null };
     c.mat = cityMaterial(U, false); c.pmat = cityMaterial(U, true); c.gmat = groundMaterial(U, false);
     for (const m of [c.mat, c.pmat, c.gmat]) { m.userData.u.uSat.value = blank; m.userData.u.uOrg.value.set(x0, z0, CS); }
-    const g = new THREE.Mesh(plane, c.gmat); g.scale.set(CS, 1, CS); g.receiveShadow = true; g.renderOrder = -4; c.ground = g; g.visible = false; c.group.add(g); c.group.position.set(x0, 0, z0); scene.add(c.group); chunks.set(k, c);
+    const g = new THREE.Mesh(plane, c.gmat); g.scale.set(CS, 1, CS); g.receiveShadow = true; g.renderOrder = -4; g.layers.enable(3); /* layer 3: the picture of the ground alone, for measuring on it */ c.ground = g; g.visible = false; c.group.add(g); c.group.position.set(x0, 0, z0); scene.add(c.group); chunks.set(k, c);
     tile(x >> 2, y >> 2).then((t) => roofed(t.get(k), x, y, x0, z0)).then((d) => { if (chunks.get(k) !== c) return; if (d) queue.push([c, d]); else c.data = { box: [], poly: [] }; }).catch((e) => onError?.(e));
     return c;
   }
-  const queue = [];
+  const queue = []; let job = null;
   const shut = (c) => { scene.remove(c.group); chunks.delete(c.k); c.pic?.free(); c.next?.free(); c.geo?.forEach((g) => g.dispose()); c.polys?.geometry.dispose(); c.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); c.mat.dispose(); c.pmat.dispose(); c.gmat.dispose(); };
   function picture(c, lv) {
     if (c.next ? c.next.up === lv : c.lv === lv) return; if (c.lv === lv) { c.next?.free(); c.next = null; return; } c.next?.free();
@@ -344,7 +345,7 @@ export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) 
     p.ready.then((ok) => { if (c.next !== p) return; c.next = null; if (!ok) { p.free(); c.retry = performance.now() + 4000; return; } c.pic?.free(); c.pic = p; c.lv = lv; c.ground.visible = true; for (const m of [c.mat, c.pmat, c.gmat]) m.userData.u.uSat.value = p.tex; });
   }
 
-  const R = hi ? 3600 : 2500, SHARP = hi ? 4 : 1;
+  const R = hi ? 3600 : 2500, SHARP = hi ? 4 : 1; let sharp = SHARP;
   function update(x, z, vx, vz) {
     // the view needs what lies ahead more than what lies behind
     const fx = x + vx * 260, fz = z + vz * 260, [cx, cy] = tileOf(fx, fz, CZ), n = Math.ceil(R / CS), want = [];
@@ -354,10 +355,10 @@ export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) 
     want.sort((a, b) => a[0] - b[0]); const keep = new Set(); let loading = 0; for (const c of chunks.values()) if (c.next) loading++;
     want.forEach(([d, X, Y, near], i) => {
       const k = `${X}/${Y}`; keep.add(k); const c = chunks.get(k) ?? open(X, Y, k); c.d = d; c.near = near;
-      const lv = i < SHARP && near < 260 ? 3 : i < (hi ? 14 : 8) ? 2 : i < (hi ? 40 : 24) ? 1 : 0;
+      const lv = i < sharp && near < 260 ? 3 : i < (hi ? 14 : 8) ? 2 : i < (hi ? 40 : 24) ? 1 : 0;
       if ((lv > c.lv || lv < c.lv - 1) && loading < (hi ? 6 : 4) && !(c.retry > performance.now())) { const was = c.next; picture(c, c.lv < 0 && lv > 1 ? 1 : lv); if (!was && c.next) loading++; }
       if (c.boxes) { const g = c.geo[near < 700 ? 1 : 0]; if (c.boxes.geometry !== g) c.boxes.geometry = g; }
-      if (c.data && !c.kit && near < 550 && !queue.length) furnish(c); else if (c.kit && near > 900) { c.kit.forEach((m) => { c.group.remove(m); m.dispose(); }); c.kit = null; }
+      if (c.data && !c.kit && near < (hi ? 550 : 420) && !queue.length) { if (!job) { job = furnish(c); } } else if (c.kit && near > 900) { c.kit.forEach((m) => { c.group.remove(m); m.dispose(); }); c.kit = null; }
       if (c.kit) for (const m of c.kit) { const q = m.userData.cell; if (q) m.visible = Math.hypot(q[0][0] - x, q[0][1] - z) < q[1] + CELL * 0.71 + 25; }
     });
     for (const [k, c] of chunks) if (!keep.has(k) && Math.hypot(c.x0 + CS / 2 - fx, c.z0 + CS / 2 - fz) > R + CS * 0.8) shut(c);
@@ -366,17 +367,23 @@ export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) 
     for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) {
       const X = ax + i, Y = ay + j, k = `${X}/${Y}`; far.add(k); if (farT.has(k)) continue; if ([...farT.values()].filter((t) => t.busy).length > 5) continue;
       const m = groundMaterial(U, true), mesh = new THREE.Mesh(plane, m), t = { mesh, m, busy: true, pic: groundTexture(renderer, F, X, Y, hi && Math.max(Math.abs(i), Math.abs(j)) < 3 ? 2 : 1, 4) };
-      mesh.scale.set(fs, 1, fs); mesh.position.set(tileX(X, F), -1.5, tileZ(Y, F)); mesh.renderOrder = -6; mesh.visible = false; m.userData.u.uSat.value = t.pic.tex; m.userData.u.uOrg.value.set(tileX(X, F), tileZ(Y, F), fs); scene.add(mesh); farT.set(k, t);
+      mesh.scale.set(fs, 1, fs); mesh.position.set(tileX(X, F), -1.5, tileZ(Y, F)); mesh.renderOrder = -6; mesh.layers.enable(3); mesh.visible = false; m.userData.u.uSat.value = t.pic.tex; m.userData.u.uOrg.value.set(tileX(X, F), tileZ(Y, F), fs); scene.add(mesh); farT.set(k, t);
       t.pic.ready.then((ok) => { t.busy = false; if (ok) mesh.visible = true; else setTimeout(() => { if (farT.get(k) === t) { drop(k, t); } }, 5000); });
     }
     for (const [k, t] of farT) if (!far.has(k)) drop(k, t);
   }
   const drop = (k, t) => { scene.remove(t.mesh); t.pic.free(); t.m.dispose(); farT.delete(k); };
   const at = (x, z) => { const [a, b] = tileOf(x, z, CZ); return chunks.get(`${a}/${b}`); };
+  let own = null;
   return {
-    update,
+    update, /** the finest picture of every block close by, while someone measures on it */ fine(on) { sharp = on ? 6 : SHARP; },
+    /** one of everything that is drawn here, to be made ready before the flight: [material, instanced (2: each in its own colour), throws a shadow, how the shadow is drawn] */
+    kinds() {
+      own ??= [cityMaterial(U, false), cityMaterial(U, true), groundMaterial(U, false), groundMaterial(U, true)]; for (const m of own) m.userData.u.uSat.value = blank;
+      return [[own[0], 1, true, depthMat], [own[1], 0, true], [own[2], 0], [own[3], 0], [kitMat, 1, true], [whiteMat, 1, true], [balcMat, 2, true], [barMat, 2]];
+    },
     /** one block of buildings at a time, so no frame waits for many */
-    step() { const j = queue.shift(); if (j && chunks.get(j[0].k) === j[0]) build(j[0], j[1]); },
+    step() { const j = queue.shift(); if (j) { if (chunks.get(j[0].k) === j[0]) build(j[0], j[1]); } else if (job) { const t = performance.now(); while (job && performance.now() - t < 3) if (job.next().done) job = null; } },
     /** whether the buildings around a point are known yet */
     known(x, z) { return !!at(x, z)?.data; },
     /** the highest thing around a point, for flying over it */
@@ -387,8 +394,8 @@ export function createCity({ renderer, scene, U, hi, fileUrl, onError, marks }) 
       for (const b of c.data.box) { const dx = x - b.x, dz = z - b.z, u = dx * Math.cos(b.a) + dz * Math.sin(b.a), v = -dx * Math.sin(b.a) + dz * Math.cos(b.a); if (Math.abs(u) < b.w / 2 && Math.abs(v) < b.d / 2) h = Math.max(h, b.h); }
       for (const b of c.data.poly) if (b.h > h && inPoly(x, z, b.p)) h = b.h; return h;
     },
-    get state() { let ready = 0, near = 0; for (const c of chunks.values()) if (c.near < 300) { near++; if (c.data && c.lv >= 0) ready++; } return { ready, near, chunks: chunks.size, queue: queue.length }; },
-    dispose() { closed = true; [...chunks.values()].forEach(shut); [...farT].forEach(([k, t]) => drop(k, t)); [simple, full, plane, boxG, tankG, domeG, minG, kitMat, whiteMat, depthMat, blank].forEach((o) => o.dispose()); },
+    get state() { let ready = 0, near = 0; for (const c of chunks.values()) if (c.near < 300) { near++; if (c.data && c.lv >= 0) ready++; } return { ready, near, chunks: chunks.size, queue: queue.length + (job ? 1 : 0) }; },
+    dispose() { closed = true; own?.forEach((m) => m.dispose()); [...chunks.values()].forEach(shut); [...farT].forEach(([k, t]) => drop(k, t)); [simple, full, plane, boxG, tankG, domeG, minG, kitMat, whiteMat, depthMat, blank].forEach((o) => o.dispose()); },
   };
 }
 export { AIR_PARS, WORLD };

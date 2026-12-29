@@ -13,16 +13,16 @@ import { createMirror } from './mirror.js';
 import { softShadows } from './shade.js';
 
 /** the lamps of the scene also light the falcon's own layer */
-const light_ = (sky) => sky.lamps.forEach((l) => l.layers.enable(1));
+const light_ = (sky) => sky.lamps.forEach((l) => { l.layers.enable(1); l.layers.enable(3); });
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), FWD = V(0, 0, -1);
 
 /** The falcon flight over Jeddah. Everything is drawn live: nothing here is a recording. */
 export async function createFlight({ host, tags, assets, start, on, ar = false, units = { km: 'km', m: 'm' } }) {
   const phone = matchMedia('(pointer: coarse)').matches || innerWidth < 700, cores = navigator.hardwareConcurrency || 4, hi = !phone && cores > 4;
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false });
-  renderer.info.autoReset = false; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; const soft = softShadows(renderer); renderer.shadowMap.autoUpdate = false; host.appendChild(renderer.domElement);
+  renderer.info.autoReset = false; renderer.debug.checkShaderErrors = false; /* asking for the outcome holds the page until the shader is done */ renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; const soft = softShadows(renderer, hi || phone); renderer.shadowMap.autoUpdate = false; host.appendChild(renderer.domElement);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, 1.2, 26000), sky = createSky(renderer, scene), U = sky.U; U.fine = hi; U.uPbr = { value: createSurfaces(renderer, hi) };
-  const post = createPost(renderer);
+  const post = createPost(renderer, hi || phone);
   const marks = createLandmarks({ scene, U }), homes = createHomes({ scene, mat: marks.mat, plotAt: (lng, lat, lot) => import('./plot.js').then((m) => m.plotAt(assets.plots, lng, lat, 16, lot || 0)) });
   const city = createCity({ renderer, scene, U, hi, marks: { ...marks, covers: (x, z) => marks.covers(x, z) || homes.covers(x, z) }, fileUrl: assets.buildings, onError: (e) => on.error?.(e) });
   const heightAt = (x, z) => Math.max(city.heightAt(x, z), homes.heightAt(x, z)), roofAt = (x, z) => Math.max(city.roofAt(x, z), homes.heightAt(x, z, 0));
@@ -36,7 +36,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   const beamM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime, k: { value: 1 } },
     vertexShader: 'attribute vec4 aC;varying vec4 c;varying float h,e;void main(){c=aC;h=position.y;vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);vec3 v=normalize(w.xyz-cameraPosition),n=normalize(vec3(position.x,0.,position.z));e=abs(dot(v,n));gl_Position=projectionMatrix*viewMatrix*w;}',
     fragmentShader: 'varying vec4 c;varying float h,e;uniform float uTime,k;void main(){float a=pow(1.-h,1.6)*e*e*c.a;a*=.8+.2*sin(h*26.-uTime*4.);gl_FragColor=vec4(c.rgb*a*k,1.);}' });
-  const beams = new THREE.InstancedMesh(beamG, beamM, BMAX), beamC = new THREE.InstancedBufferAttribute(new Float32Array(BMAX * 4), 4); beamG.setAttribute('aC', beamC); beams.frustumCulled = false; beams.count = 0; beams.renderOrder = 5; let snapped = true; const mirror = createMirror(renderer, scene, U, hi, [beams]); scene.add(beams);
+  const beams = new THREE.InstancedMesh(beamG, beamM, BMAX), beamC = new THREE.InstancedBufferAttribute(new Float32Array(BMAX * 4), 4); beamG.setAttribute('aC', beamC); beams.frustumCulled = false; beams.count = 0; beams.renderOrder = 5; let snapped = true; const mirror = createMirror(renderer, scene, U, hi, [beams, bird.root]); camera.layers.enable(2); scene.add(beams);
   const fenceM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime, k: beamM.uniforms.k, col: { value: new THREE.Color(1, 0.75, 0.3) } },
     vertexShader: 'attribute vec2 q;varying vec2 v;void main(){v=q;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 v;uniform float uTime,k;uniform vec3 col;void main(){float a=v.y<.0?.10:pow(1.-v.y,2.2)*.75+smoothstep(.07,.0,v.y)*2.;gl_FragColor=vec4(col*a*(.85+.15*sin(uTime*2.5))*k,1.);}' });
   let fence = null;
@@ -47,6 +47,17 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     p.forEach((a, i) => { const b = p[(i + 1) % p.length], k = P.length / 3; P.push(a[0], 0.3, a[1], b[0], 0.3, b[1], b[0], H, b[1], a[0], H, a[1]); Q.push(0, 0, 1, 0, 1, 1, 0, 1); I.push(k, k + 1, k + 2, k, k + 2, k + 3); });
     const k = P.length / 3; p.forEach((a) => { P.push(a[0], 0.35, a[1]); Q.push(0, -1); }); for (const t of THREE.ShapeUtils.triangulateShape(p.map((a) => new THREE.Vector2(a[0], a[1])), [])) I.push(...t.map((i) => i + k));
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(Q, 2)); g.setIndex(I); fence = new THREE.Mesh(g, fenceM); fence.frustumCulled = false; fence.renderOrder = 4; scene.add(fence);
+  }
+  /* Every kind of surface is drawn once, too small to see, behind the loading screen: a graphics card needs up to a second to get ready for a new kind, and the falcon would stand still in the air for it. */
+  const warm = new THREE.Group(), warmG = new THREE.BufferGeometry(); let warmed = 0, wake = 0; warm.visible = false; scene.add(warm);
+  for (const [n, k] of [['position', 3], ['normal', 3], ['color', 3], ['uv', 2]]) warmG.setAttribute(n, new THREE.Float32BufferAttribute(new Float32Array(3 * k).fill(n === 'normal' ? 0.577 : 0), k));
+  function warmUp() {
+    for (const [m, many, shade_, depth] of [...city.kinds(), ...roads.kinds(), ...marks.kinds(), [beamM, 1], [fenceM, 0]]) {
+      const o = many ? new THREE.InstancedMesh(warmG, m, 1) : new THREE.Mesh(warmG, m); if (many) o.setMatrixAt(0, new THREE.Matrix4()); if (many > 1) o.setColorAt(0, new THREE.Color(1, 1, 1));
+      o.castShadow = !!shade_; o.receiveShadow = true; o.frustumCulled = false; if (depth) o.customDepthMaterial = depth; warm.add(o);
+    }
+    const t = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), was = renderer.getRenderTarget(), go_ = () => { if (!stop && !warmed) { warm.visible = true; warmed = 1; } t.dispose(); };
+    renderer.setRenderTarget(t); const p = renderer.compileAsync(warm, camera, scene); renderer.setRenderTarget(was); p.then(go_, go_); // all at once, side by side
   }
   const pool = Array.from({ length: phone ? 5 : 8 }, () => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ftag'; b.hidden = true; b.addEventListener('click', (e) => { e.stopPropagation(); if (b._t) go(b._t.id); }); tags.appendChild(b); return b; });
 
@@ -143,6 +154,14 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     camera.position.copy(camP); camera.up.copy(camU); camera.lookAt(camL); const f = (land ? 50 : 60) + clamp((speed - 36) * 0.22, -3, 13); if (Math.abs(camera.fov - f) > 0.02) camera.fov = mix(camera.fov, f, ease(3, dt));
     ins.x = mix(ins.x, inset.x, ease(4, dt)); ins.y = mix(ins.y, inset.y, ease(4, dt)); if (Math.abs(ins.x) + Math.abs(ins.y) > 1) camera.setViewOffset(W, H, ins.x, ins.y, W, H); else camera.clearViewOffset(); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   }
+  /* ----- measuring: the picture of the ground from straight above, north up, with nothing standing on it ----- */
+  let ruler = null, wasHour = null; const seenBy = camera.layers.mask;
+  function above() { const h = ruler.mpp * H / 2 / Math.tan(15 * Math.PI / 180); camera.clearViewOffset(); camera.fov = 30; camera.up.set(0, 0, -1); camera.position.set(ruler.x, h, ruler.z); camera.lookAt(ruler.x, 0, ruler.z); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); }
+  function setRuler(v) {
+    if (v && !ruler) { ruler = v; camera.layers.set(3); bird.root.visible = false; tags.style.display = 'none'; city.fine(true); tCity = 0; wasHour = live ? 'now' : asked; live = false; sky.set('day'); fit(); post.reset(); }
+    else if (!v && ruler) { ruler = null; camera.layers.mask = seenBy; bird.root.visible = true; tags.style.display = ''; city.fine(false); live = wasHour === 'now'; sky.set(wasHour); snap = snapped = true; ins.x = inset.x; ins.y = inset.y; ms.length = 0; fit(); post.reset(); }
+    else ruler = v;
+  }
   const FU = V(0, 1, 0), tmp3 = V();
   function wings(dt) {
     const hold = mode === 'hold', gain = (speed - spd) / Math.max(dt, 1e-3); spd = speed; power = mix(power, hold ? 0 : clamp(vel.y / 14, -1, 1.2) + clamp(gain / 16, -1, 1) + Math.abs(roll) * 0.35, ease(5, dt));
@@ -187,39 +206,41 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   }
 
   /* ----- the loop ----- */
-  let W = 1, H = 1, shown = Math.min(devicePixelRatio || 1, 2), top = Math.min(shown, phone ? 1.35 : hi ? 1.5 : 1.15), ratio = Math.min(top, hi ? 1.5 : 1), trace = true, shadeEvery = hi ? 1 : 2, stop = false, paused = false, prev = 0, tScan = 0, tCity = 0, tHud = 0, slow = 0, frames = 0, sum = 0, started = false, raf = 0, before = 0, held = 0; const ms = [];
-  const low = phone ? 0.85 : 0.8;
-  function fit() { W = Math.max(2, host.clientWidth); H = Math.max(2, host.clientHeight); const s = Math.min(shown, Math.max(1, Math.sqrt(4.2e6 / (W * H)))), r = Math.min(ratio, s); U.uPx.value = r / s; renderer.setPixelRatio(s); renderer.setSize(W, H); post.size(Math.round(W * r) & ~1, Math.round(H * r) & ~1, Math.round(W * s), Math.round(H * s)); camera.aspect = W / H; }
+  let W = 1, H = 1, shown = Math.min(devicePixelRatio || 1, hi || phone ? 2 : 1.25), top = Math.min(shown, phone ? 1.35 : hi ? 1.5 : 1.15), ratio = Math.min(top, hi ? 1.5 : phone ? 1 : 0.8), trace = true, shadeEvery = hi ? 1 : 3, stop = false, paused = false, prev = 0, tScan = 0, tCity = 0, tHud = 0, slow = 0, frames = 0, sum = 0, started = false, raf = 0, before = 0, held = 0, wasS = 0, wasW = 0, wasH = 0; const ms = [];
+  const low = phone ? 0.85 : hi ? 0.8 : 0.64;
+  function fit() { W = Math.max(2, host.clientWidth); H = Math.max(2, host.clientHeight); const want = ruler ? Math.min(devicePixelRatio || 1, 2) : shown, s = Math.min(want, Math.max(1, Math.sqrt(4.2e6 / (W * H)))), r = Math.min(ruler ? 1.5 : ratio, s); U.uPx.value = r / s; if (s !== wasS || W !== wasW || H !== wasH) { wasS = s; wasW = W; wasH = H; renderer.setPixelRatio(s); renderer.setSize(W, H); } post.size(Math.round(W * r) & ~1, Math.round(H * r) & ~1, Math.round(W * s), Math.round(H * s)); camera.aspect = W / H; }
   const ro = new ResizeObserver(fit); ro.observe(host);
   function frame(now) {
     if (stop) return; raf = requestAnimationFrame(frame); const raw = (now - prev) / 1000; prev = now; if (paused) return; const dt = clamp(raw, 0.001, 0.06); time += dt; U.uTime.value = time; renderer.info.reset();
-    steer(dt); chase(dt); wings(dt); city.step();
+    if (ruler) above(); else { steer(dt); chase(dt); wings(dt); } city.step();
     if (time > tCity) { tCity = time + 0.3; marks.update(pos.x, pos.z); homes.update(pos.x, pos.z, hi ? 700 : 520); const l = Math.hypot(vel.x, vel.z) || 1; city.update(pos.x, pos.z, mode === 'hold' ? 0 : vel.x / l, mode === 'hold' ? 0 : vel.z / l); }
     if (time > tScan) { tScan = time + 0.25; scan(); ways.scan(pos, onScreen, camera.position, mode === 'hold' && !!goal && goal.kind !== 'stop' && goal.kind !== 'place'); }
     roads.update(pos.x, pos.z, dt, time);
-    U.uStep.value = frames % 16; if (frames > 3) { mirror.step(pos, dt, snapped); snapped = false; }
+    const shade = frames % shadeEvery === 0 || frames < 5; // never the shadows and a side of the mirror in one frame: every frame then takes about as long
+    U.uStep.value = frames % 16; if (frames > 3 && !ruler && (hi || !shade || snapped)) { mirror.step(pos, dt, snapped); snapped = false; }
     // the shadow map follows the falcon in whole steps, so shadow edges stay still
     if (light.visible) { const s = SR * 2 / SM * 8, f = tmp.copy(FWD).applyQuaternion(q); const cx = Math.round((pos.x + f.x * SR * 0.55) / s) * s, cz = Math.round((pos.z + f.z * SR * 0.55) / s) * s; light.target.position.set(cx, 0, cz); light.position.copy(sky.dir).multiplyScalar(1300).add(light.target.position); }
-    if (frames % shadeEvery === 0 || frames < 5) renderer.shadowMap.needsUpdate = true;
+    bird.shade(shade); if (shade) renderer.shadowMap.needsUpdate = true;
     if (live && time > tSky) { tSky = time + 240; if (time > 5) sky.set('now'); } // the sun moves a degree in four minutes
     beamM.uniforms.k.value = (0.55 - 0.32 * U.uNight.value) / sky.hour.exposure;
-    post.render(scene, camera, { exposure: sky.hour.exposure, sunDir: sky.dir, sunUp: sky.hour.el > -0.3, bird: pos, reach: 0.86 * SCALE, time, trace }); label();
+    post.render(scene, camera, { exposure: sky.hour.exposure, sunDir: sky.dir, sunUp: sky.hour.el > -0.3, bird: pos, reach: 0.86 * SCALE, time, trace: trace && !ruler }); if (!ruler) label();
     // hold the frame rate by drawing fewer dots, never by dropping things from the city
-    if (raw < 0.5) { ms.push(raw * 1000); sum += raw; if (ms.length > 90) sum -= ms.shift() / 1000; } frames++;
-    if (frames % 45 === 0 && ms.length >= 45) { const m = [...ms].sort((a, b) => a - b)[ms.length >> 1]; slow = m; if (before && m > before * 0.93) { ratio = Math.min(top, ratio / 0.86); held = time + 30; before = 0; ms.length = 0; fit(); } // fewer dots did not help (a phone saving power, say): keep the sharp picture
-      else if (m > 27 && ratio > low && time > held) { before = m; ratio = Math.max(low, ratio * 0.86); ms.length = 0; fit(); } else if ((before = 0, m < 17.5) && ratio < top && frames % 270 === 0) { ratio = Math.min(top, ratio * 1.1); ms.length = 0; fit(); } }
+    if (raw < 0.5 && !ruler) { ms.push(raw * 1000); sum += raw; if (ms.length > 90) sum -= ms.shift() / 1000; } frames++;
+    if (frames % 45 === 0 && ms.length >= 45 && !ruler) { const m = [...ms].sort((a, b) => a - b)[ms.length >> 1]; slow = m; if (before && (hi || phone) && m > before * 0.93) { ratio = Math.min(top, ratio / 0.86); held = Infinity; before = 0; ms.length = sum = 0; fit(); } // fewer dots did not help (a phone saving power, say): keep the sharp picture and leave it so, as each change is felt
+      else if (m > 27 && ratio > low && time > held) { before = m; ratio = Math.max(low, ratio * 0.86); ms.length = 0; fit(); } else if (m > 34 && shown > 1 && ratio <= low) { shown = hi || phone ? Math.max(1, shown * 0.75) : 1; ms.length = 0; fit(); } else if ((before = 0, m < 17.5) && ratio < top && frames % 270 === 0) { ratio = Math.min(top, ratio * 1.1); ms.length = 0; fit(); } }
     if (time > tHud) { tHud = time + 0.2; const [lng, lat] = toLngLat(pos.x, pos.z); on.hud?.({ kmh: Math.round(speed * 3.6), alt: Math.round(pos.y), lng, lat, mode, dist: goal ? Math.round(Math.hypot(goal.x - pos.x, goal.z - pos.z)) : null, head: ((-yaw * 180 / Math.PI) % 360 + 360) % 360, ...ways.under(pos.x, pos.z, mode === 'hold') }); }
-    if (!started) { const s = city.state; if ((s.near && s.ready >= s.near * 0.7 && !s.queue) || time > 14) { started = true; if (!goal) begin(); on.ready?.(); } }
+    if (!started) { const s = city.state; if (warmed && shade) warmed++; // seen by the picture and by the shadows
+      if ((s.near && s.ready >= s.near * 0.7 && !s.queue && roads.streets.ready && warmed > 3) || now - wake > 25000) { started = true; warm.visible = false; warmed = 9; if (!goal) begin(); on.ready?.(); } }
   }
-  let live = (start.hour || 'now') === 'now', tSky = 240; sky.set(start.hour || 'now'); fit(); begin(); prev = performance.now(); raf = requestAnimationFrame(frame);
+  let live = (start.hour || 'now') === 'now', asked = start.hour || 'now', tSky = 240; sky.set(start.hour || 'now'); fit(); begin(); warmUp(); wake = prev = performance.now(); raf = requestAnimationFrame(frame);
   renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); stop = true; on.lost?.(); });
   return {
-    homeOf: (id) => homes.of(id), go, release, setOutline, input, places, visit, halt,
+    homeOf: (id) => homes.of(id), ruler(v) { if (!v) setRuler(null); else { const [x, z] = toWorld(v.lng, v.lat); setRuler({ x, z, mpp: v.mpp }); } }, go, release, setOutline, input, places, visit, halt,
     setTargets(l, every = l) { const put = (t) => { const [x, z] = toWorld(t.lng, t.lat); return { ...t, x, z }; }, map = new Map(every.map((t) => [t.id, put(t)])); all = l.map((t) => map.get(t.id) ?? put(t)); homes.set(every === l ? all : [...map.values()], city.roofAt, city.known); if (mode === 'free') aim = null; tScan = 0; },
     get aim() { return aim; }, next() { const l = near.filter((t) => t !== aim && t !== last && t.d > 60); const t = l.sort((a, b) => a.d * (1 + a.a) - b.d * (1 + b.a))[0]; if (t) go(t.id); else if (all.length) go(all.reduce((a, b) => (Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) && a !== aim ? a : b)).id); },
-    setHour(h) { live = h === 'now'; tSky = time + 240; sky.set(h); post.reset(); snapped = true; }, setInset(x, y) { inset.x = x; inset.y = y; }, pause(v) { paused = v; prev = performance.now(); },
+    setHour(h) { asked = h; if (ruler) { wasHour = h; return; } live = h === 'now'; tSky = time + 240; sky.set(h); post.reset(); snapped = true; }, setInset(x, y) { inset.x = x; inset.y = y; }, pause(v) { paused = v; prev = performance.now(); },
     here() { return toLngLat(pos.x, pos.z); }, landHere() { const [lng, lat] = toLngLat(pos.x, pos.z); const t = { id: `spot:${lng.toFixed(6)},${lat.toFixed(6)}`, kind: 'spot', lng, lat, x: pos.x, z: pos.z, label: '', color: '#D4AF61' }; arrive(t); },
     setTrade: ways.setTrade, stats: () => ({ ms: slow, ratio, shown, trace, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, W, H, ...city.state, pos: pos.toArray(), mode, speed, ...renderer.info.memory }), debug: { ways, roads, camera, scene, renderer, pos, bird, sky, post, mirror, place, SCALE, marks, city, homes, U, targets: () => all },
-    dispose() { stop = true; cancelAnimationFrame(raf); ro.disconnect(); city.dispose(); marks.dispose(); homes.dispose(); roads.dispose(); bird.dispose(); post.dispose(); mirror.dispose(); U.uPbr.value.dispose(); sky.dispose(); setOutline(null); beamG.dispose(); beamM.dispose(); fenceM.dispose(); renderer.dispose(); renderer.domElement.remove(); pool.forEach((b) => b.remove()); words.forEach((b) => b.remove()); },
+    dispose() { stop = true; cancelAnimationFrame(raf); ro.disconnect(); city.dispose(); marks.dispose(); homes.dispose(); roads.dispose(); bird.dispose(); post.dispose(); mirror.dispose(); U.uPbr.value.dispose(); sky.dispose(); setOutline(null); scene.remove(warm); warm.children.forEach((o) => o.dispose?.()); warmG.dispose(); beamG.dispose(); beamM.dispose(); fenceM.dispose(); renderer.dispose(); renderer.domElement.remove(); pool.forEach((b) => b.remove()); words.forEach((b) => b.remove()); },
   };
 }

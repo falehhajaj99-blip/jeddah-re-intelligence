@@ -9,6 +9,7 @@ import { measureOf, type Measured } from '@/app/map/Measure';
 import { findDistricts } from '@/lib/districtName';
 import { mn, n0, pct } from '@/lib/format';
 import type { Flight, Hour, Hud, Target } from './engine/index.js';
+import Ruler from './Ruler';
 import Throttle from './Throttle';
 import Where from './Where';
 
@@ -46,6 +47,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
   const [made, setMade] = useState(false);
   const [find, setFind] = useState(''), [msg, setMsg] = useState('');
   const [pick, setPick] = useState<PlotPick | null>(null), [line, setLine] = useState<Measured | null>(null), [noLine, setNoLine] = useState(false);
+  const [own, setOwn] = useState<Measured | null>(null), [rule, setRule] = useState(false);
   const [home, setHome] = useState<'photo' | 'estimate' | null>(null);
   const byId = useMemo(() => new Map(ds.map((d) => [d.id, d])), [ds]);
   const offers = useMemo(() => new Map(off.offers.map((o) => [o.id, o])), [off.offers]);
@@ -101,7 +103,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
 
   // on arrival: light the edge of the plot, and get what the plot check needs
   useEffect(() => {
-    setPick(null); setLine(null); setNoLine(false); setHome(null); const f = fly.current; if (!f) return; let live = true;
+    setPick(null); setLine(null); setNoLine(false); setHome(null); setOwn(null); setRule(false); const f = fly.current; if (!f) return; let live = true;
     if (!at) { f.setOutline(null); return; }
     const big = window.innerWidth > 700, h = stage.current?.clientHeight ?? 700; f.setInset(big ? -190 : 0, big ? 0 : Math.round(h * 0.15));
     if (at.kind === 'place' || at.kind === 'stop') { f.setInset(0, 0); return; }
@@ -173,7 +175,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
   const count = targets[mode].length, stopped = at?.kind === 'place' || at?.kind === 'stop';
 
   return (
-    <div className={`mapstage glass fstage${at && !stopped ? ' landed' : ''}`} ref={stage}>
+    <div className={`mapstage glass fstage${at && !stopped ? ' landed' : ''}${rule ? ' ruling' : ''}`} ref={stage}>
       <div className="fview" ref={host} role="application" aria-label={T('تحليق فوق جدة: اسحب للتوجيه', 'Flight over Jeddah: drag to steer')} />
       <div className="ftags" ref={tags} />
       <div className="fstick" ref={stick} hidden><i /></div>
@@ -212,7 +214,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
       )}
       {msg && <div className="fmsg" role="status">{msg}<button onClick={() => setMsg('')} aria-label={T('إغلاق', 'Close')}>×</button></div>}
 
-      {at && (home || at.moved) && <div className="fhome" role="note">{at.moved && T('دبوس الإعلان يقع في الشارع، فوضعناه على القطعة المجاورة تقديراً. ', 'The ad\'s pin lies in the street, so it is shown on the plot beside it, an estimate. ')}{home && (home === 'photo' ? T('واجهة المبنى على صورة الإعلان. مقاساته تقديرية.', 'The front follows the photo in the ad. Its size is an estimate.') : T('شكل المبنى تقديري، وليس تصميمه الحقيقي.', 'The building is an estimate, not its real design.'))}</div>}
+      {at && !rule && (home || at.moved) && <div className="fhome" role="note">{at.moved && T('دبوس الإعلان يقع في الشارع، فوضعناه على القطعة المجاورة تقديراً. ', 'The ad\'s pin lies in the street, so it is shown on the plot beside it, an estimate. ')}{home && (home === 'photo' ? T('واجهة المبنى على صورة الإعلان. مقاساته تقديرية.', 'The front follows the photo in the ad. Its size is an estimate.') : T('شكل المبنى تقديري، وليس تصميمه الحقيقي.', 'The building is an estimate, not its real design.'))}</div>}
 
       {hint && !info && !msg && state === 'on' && !at && <div className="fhint high">{T('اكتب المكان في البحث ليطير إليه الصقر ويقف عنده، أو اسحب لتوجيهه. زر «قف» أو نقرتان سريعتان توقفه فوراً', 'Type a place and the falcon flies there and stops, or drag to steer. The Stop button or two quick taps stop it at once')}</div>}
       {state === 'on' && !at && (
@@ -239,7 +241,8 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
 
       {o && !pick && <OfferCard key={o.id} o={o} ar={ar} readOnly med={byId.get(o.district_id ?? -1)?.med ?? byId.get(o.map_district_id ?? -1)?.med ?? null} onClose={shut} onStatus={() => {}} onRemove={() => {}}
         onCheck={() => { void import('@/lib/axes').then(({ plotAxes }) => setPick(spot(at?.lng ?? o.lng!, at?.lat ?? o.lat!, plotAxes(at?.lng ?? o.lng!, at?.lat ?? o.lat!)))); }} />}
-      {pick && <PlotPanel key={`${pick.lng},${pick.lat}`} pick={pick} ar={ar} onClose={() => (o ? setPick(null) : shut())} measured={line} noLine={noLine} />}
+      {pick && <div style={{ display: rule ? 'none' : 'contents' }}><PlotPanel key={`${pick.lng},${pick.lat}`} pick={pick} ar={ar} onClose={() => (o ? setPick(null) : shut())} measured={line} noLine={noLine} own={own} onDraw={() => setRule(true)} /></div>}
+      {pick && rule && fly.current && <Ruler flight={fly.current} ar={ar} at={[pick.lng, pick.lat]} est={line?.est ? line : null} own={own} onClose={() => setRule(false)} onDone={(m) => { setOwn(m); fly.current?.setOutline(m.pts); setRule(false); }} />}
       {dd && <DealsCard d={dd} ar={ar} cur={cur} prev={prev} onClose={shut} />}
 
       {state !== 'on' && (

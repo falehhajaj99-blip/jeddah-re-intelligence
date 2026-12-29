@@ -22,7 +22,7 @@ export function createRoads({ scene, U, hi, heightAt, ways, url: roadsUrl }) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aL', new THREE.Float32BufferAttribute(L, 1)); g.setIndex(I); const u = g.toNonIndexed(); u.computeVertexNormals(); return u;
   })();
   const carM = mat({ vertexColors: true, roughness: 0.42, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.06, side: THREE.DoubleSide } /* metal flake under clear lacquer */, 'car', 'if(vL>2.5)totalEmissiveRadiance+=vec3(1.,.03,.01)*(.25+uNight*5.);else if(vL>1.5)totalEmissiveRadiance+=vec3(1.,.9,.7)*uNight*9.;');
-  const cars = new THREE.InstancedMesh(carG, carM, MAX); cars.castShadow = true; cars.frustumCulled = false; cars.count = 0; cars.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(cars);
+  const cars = new THREE.InstancedMesh(carG, carM, MAX); cars.castShadow = true; cars.layers.set(2); cars.frustumCulled = false; cars.count = 0; cars.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(cars);
   const PAINT = [[0.8, 0.8, 0.79], [0.75, 0.75, 0.74], [0.45, 0.46, 0.47], [0.06, 0.06, 0.07], [0.25, 0.26, 0.28], [0.35, 0.05, 0.04], [0.55, 0.47, 0.36], [0.07, 0.12, 0.25]].map((c) => new THREE.Color(...c));
   for (let i = 0; i < MAX; i++) cars.setColorAt(i, PAINT[Math.floor(hash(i, 3) ** 1.5 * PAINT.length)]);
   const merge = (list) => { const P = [], N = [], C = [], L = []; for (const [g0, c, l] of list) { const g = g0.index ? g0.toNonIndexed() : g0, a = g.attributes.position; P.push(...a.array); N.push(...g.attributes.normal.array); for (let i = 0; i < a.count; i++) { C.push(...c); L.push(l); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aL', new THREE.Float32BufferAttribute(L, 1)); return g; };
@@ -55,26 +55,27 @@ export function createRoads({ scene, U, hi, heightAt, ways, url: roadsUrl }) {
   /** x, z, direction, height and slope at a distance along a line, a set distance to the right of it */
   function at(l, u, off) { let i = 1, j = l.d.length - 1; while (i < j) { const m = (i + j) >> 1; if (l.d[m] < u) i = m + 1; else j = m; } const a = l.p[i - 1], b = l.p[i], n = l.d[i] - l.d[i - 1] || 1, t = Math.max(0, Math.min(1, (u - l.d[i - 1]) / n)), dx = (b[0] - a[0]) / n, dz = (b[1] - a[1]) / n, e = l.h[i] - l.h[i - 1]; return [a[0] + (b[0] - a[0]) * t - dz * off, a[1] + (b[1] - a[1]) * t + dx * off, dx, dz, l.h[i - 1] + e * t, e / n]; }
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), Z = new THREE.Vector3(1, 1, 1);
-  function plant(c) {
-    const t = { set: [], cells: [] }, { lamp, palm } = streets.planting(c); groves.set(c.k, t);
-    const mk = (l, g, m, sc, shadow) => { const o = new THREE.InstancedMesh(g, m, l.length); l.forEach(([x, z, a, y = 0], i) => { const s = sc ? sc(x, z) : 1; Q.setFromAxisAngle(UP, a); o.setMatrixAt(i, M.compose(P.set(x, y, z), Q, Z.set(s, s, s))); }); o.castShadow = shadow; o.computeBoundingSphere(); scene.add(o); t.set.push(o); return o; };
+  function* plant(c) { // one kind of thing a frame
+    const t = { set: [], cells: [], glow: [] }, { lamp, palm } = streets.planting(c); groves.set(c.k, t); yield; if (groves.get(c.k) !== t) return;
+    const mk = (l, g, m, sc, shadow) => { const o = new THREE.InstancedMesh(g, m, l.length); l.forEach(([x, z, a, y = 0], i) => { const s = sc ? sc(x, z) : 1; Q.setFromAxisAngle(UP, a); o.setMatrixAt(i, M.compose(P.set(x, y, z), Q, Z.set(s, s, s))); }); o.castShadow = shadow; o.layers.set(2); o.computeBoundingSphere(); scene.add(o); t.set.push(o); return o; };
     const free = (l) => l.filter(([x, z]) => heightAt(x, z) < 3 || hash(x, z) > 0.75);
-    if (lamp.length) { mk(lamp, lampG, lampM, null, false); const p = mk(lamp.map(([x, z, a, y]) => [x + Math.cos(a) * 2.3, z - Math.sin(a) * 2.3, 0, y]), poolG, poolM, null, false); p.position.y = 0.3; p.renderOrder = 2; const c = mk(lamp, coneG, coneM, null, false); c.renderOrder = 3; }
+    if (lamp.length) { mk(lamp, lampG, lampM, null, false); yield; if (groves.get(c.k) !== t) return; const p = mk(lamp.map(([x, z, a, y]) => [x + Math.cos(a) * 2.3, z - Math.sin(a) * 2.3, 0, y]), poolG, poolM, null, false); p.position.y = 0.3; p.renderOrder = 2; const q = mk(lamp, coneG, coneM, null, false); q.renderOrder = 3; t.glow.push(p, q); p.visible = q.visible = U.uNight.value > 0.02; yield; }
     const f = free(palm); const by = new Map(), size = (x, z) => 0.8 + 0.5 * hash(x, z, 2); for (const q of f) { const k = `${Math.floor(q[0] / CELL)}/${Math.floor(q[1] / CELL)}`; if (!by.has(k)) by.set(k, []); by.get(k).push(q); }
-    for (const [k, l] of by) { const [i, j] = k.split('/').map(Number), a = mk(l, palmG, palmM, size, true), b = mk(l, palmFarG, palmM, size, false); a.visible = false; t.cells.push({ a, b, x: (i + 0.5) * CELL, z: (j + 0.5) * CELL }); }
+    for (const [k, l] of by) { if (groves.get(c.k) !== t) return; const [i, j] = k.split('/').map(Number), a = mk(l, palmG, palmM, size, true), b = mk(l, palmFarG, palmM, size, false); a.visible = false; t.cells.push({ a, b, x: (i + 0.5) * CELL, z: (j + 0.5) * CELL }); yield; }
   }
   const drop = (k) => { tiles.delete(k); ways?.drop(k); }, clear = (k, t) => { t.set.forEach((o) => { scene.remove(o); o.dispose(); }); groves.delete(k); };
   const EU = new THREE.Euler(), spot = (c, time) => { let u = (c.h * c.l.len + time * c.v) % c.l.len; if (c.dir < 0) u = c.l.len - u; return at(c.l, u, c.off * c.dir); };
-  const run = []; let look = 0;
+  const run = []; let look = 0, job = null;
   return {
-    streets,
+    streets, kinds: () => [[carM, 2, true], [lampM, 1], [palmM, 1, true], [poolM, 1], [coneM, 1], ...streets.kinds()],
     update(x, z, dt, time) {
-      streets.update(x, z, time);
+      if (job) { if (job.next().done) job = null; } else streets.update(x, z, time);
       if (time > look) {
         look = time + 0.7; const [X, Y] = tileOf(x, z, 14), s = tileSize(14), keep = new Set();
         for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const dx = Math.max(tileX(X + i, 14) - x, 0, x - tileX(X + i + 1, 14)), dz = Math.max(tileZ(Y + j, 14) - z, 0, z - tileZ(Y + j + 1, 14)); if (Math.hypot(dx, dz) > (hi ? 1300 : 800)) continue; const k = `${X + i}/${Y + j}`; keep.add(k); if (!tiles.has(k)) load(k, X + i, Y + j); }
         for (const k of [...tiles.keys()]) if (!keep.has(k)) drop(k);
-        if (streets.ready) { let one = false; for (const c of streets.cells.values()) { const d = Math.hypot(Math.max(0, Math.abs(c.x - x) - WIDE / 2), Math.max(0, Math.abs(c.z - z) - WIDE / 2)), t = groves.get(c.k); if (t) { if (d > (hi ? 1500 : 1000)) clear(c.k, t); } else if (!one && d < (hi ? 1200 : 750)) { plant(c); one = true; } } }
+        if (streets.ready) { let one = false; for (const c of streets.cells.values()) { const d = Math.hypot(Math.max(0, Math.abs(c.x - x) - WIDE / 2), Math.max(0, Math.abs(c.z - z) - WIDE / 2)), t = groves.get(c.k); if (t) { if (d > (hi ? 1500 : 1000)) clear(c.k, t); } else if (!one && !job && d < (hi ? 1200 : 750)) { job = plant(c); one = true; } } }
+        const lit = U.uNight.value > 0.02; for (const t of groves.values()) for (const o of t.glow) o.visible = lit; // lamps give no light by day, so nothing is drawn for it
         for (const t of groves.values()) for (const c of t.cells) { c.a.visible = Math.hypot(c.x - x, c.z - z) < NEAR + CELL * 0.71; c.b.visible = !c.a.visible; }
         // which cars are near enough to draw
         run.length = 0; const R = hi ? 950 : 600;
