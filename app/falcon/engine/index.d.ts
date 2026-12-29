@@ -23,7 +23,7 @@ export type Flight = {
   stats(): Record<string, unknown>; dispose(): void;
 };
 export function createFlight(o: {
-  host: HTMLElement; tags: HTMLElement; assets: { buildings: string; falcon: string; feathers: string; names?: string; roads?: string; plots: string }; ar?: boolean; units?: { km: string; m: string };
+  host: HTMLElement; tags: HTMLElement; assets: { buildings: string; falcon: string; feathers: string; names?: string; roads?: string; lanes?: string; plots: string }; ar?: boolean; units?: { km: string; m: string };
   start: { lng: number; lat: number; yaw?: number; /** metres above the ground */ alt?: number; hour?: Hour };
   on: { aim?(t: Target | null): void; goal?(t: Target | null): void; arrive?(t: Target): void; hud?(h: Hud): void; ready?(): void; jump?(): void; error?(e: Error): void; lost?(): void };
 }): Promise<Flight>;
