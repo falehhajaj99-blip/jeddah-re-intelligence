@@ -63,6 +63,8 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   /* ----- flying ----- */
   const pos = V(), vel = V(), q = new THREE.Quaternion(), camP = V(), camL = V(), camU = V(0, 1, 0), input = { x: 0, y: 0, gas: 1 / 3, boost: false }, tmp = V(), tm2 = V(), qa = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
   let yaw = 0, pitch = 0, roll = 0, speed = 34, mode = 'free', holdT = 0, arrivedAt = 0, orbit = 0, flapT = 0, beat = true, power = 0, spd = 34, snap = true, time = 0;
+  /** to the starting point; called again when the city has loaded, since the falcon flies on meanwhile */
+  function begin() { const [x, z] = toWorld(start.lng, start.lat); place(x, z, start.alt ?? 120, start.yaw ?? 0); }
   function place(x, z, y, dir) { pos.set(x, Math.max(y, heightAt(x, z) + 15), z); yaw = dir; pitch = -0.05; roll = 0; speed = 38; q.setFromEuler(eul.set(pitch, yaw, 0)); snap = true; post.reset(); snapped = true; city.update(x, z, -Math.sin(yaw), -Math.cos(yaw)); }
   const find = (id) => all.find((t) => t.id === id);
   /** Fly to a target. One far across the city is first brought near, so no one waits out minutes of travel. */
@@ -207,9 +209,9 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     if (frames % 45 === 0 && ms.length >= 45) { const m = [...ms].sort((a, b) => a - b)[ms.length >> 1]; slow = m; if (before && m > before * 0.93) { ratio = Math.min(top, ratio / 0.86); held = time + 30; before = 0; ms.length = 0; fit(); } // fewer dots did not help (a phone saving power, say): keep the sharp picture
       else if (m > 27 && ratio > low && time > held) { before = m; ratio = Math.max(low, ratio * 0.86); ms.length = 0; fit(); } else if ((before = 0, m < 17.5) && ratio < top && frames % 270 === 0) { ratio = Math.min(top, ratio * 1.1); ms.length = 0; fit(); } }
     if (time > tHud) { tHud = time + 0.2; const [lng, lat] = toLngLat(pos.x, pos.z); on.hud?.({ kmh: Math.round(speed * 3.6), alt: Math.round(pos.y), lng, lat, mode, dist: goal ? Math.round(Math.hypot(goal.x - pos.x, goal.z - pos.z)) : null, head: ((-yaw * 180 / Math.PI) % 360 + 360) % 360, ...ways.under(pos.x, pos.z, mode === 'hold') }); }
-    if (!started) { const s = city.state; if ((s.near && s.ready >= s.near * 0.7 && !s.queue) || time > 14) { started = true; on.ready?.(); } }
+    if (!started) { const s = city.state; if ((s.near && s.ready >= s.near * 0.7 && !s.queue) || time > 14) { started = true; if (!goal) begin(); on.ready?.(); } }
   }
-  let live = (start.hour || 'now') === 'now', tSky = 240; sky.set(start.hour || 'now'); fit(); const [sx, sz] = toWorld(start.lng, start.lat); place(sx, sz, 120, start.yaw ?? 0); prev = performance.now(); raf = requestAnimationFrame(frame);
+  let live = (start.hour || 'now') === 'now', tSky = 240; sky.set(start.hour || 'now'); fit(); begin(); prev = performance.now(); raf = requestAnimationFrame(frame);
   renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); stop = true; on.lost?.(); });
   return {
     homeOf: (id) => homes.of(id), go, release, setOutline, input, places, visit, halt,

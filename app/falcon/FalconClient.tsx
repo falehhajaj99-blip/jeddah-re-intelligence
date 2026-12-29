@@ -69,7 +69,8 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
       f = await createFlight({
         host: host.current, tags: tags.current, ar, units: ar ? { km: 'كم', m: 'م' } : undefined,
         assets: { buildings: '/geo/jeddah-buildings.bin', falcon: '/falcon/falcon.glb', feathers: '/falcon/feathers.png', names: '/geo/jeddah-names.json', roads: '/geo/jeddah-roads.json', plots: `${location.origin}/geo/jeddah-plots.pmtiles?v=2` },
-        start: d ? { lng: d.lng - 0.008, lat: d.lat - 0.006, yaw: -0.9, hour: 'now' } : { lng: 39.1449, lat: 21.593, yaw: 0.9, hour: 'now' },
+        // every flight sets out over King Road, facing the front of SOUL'S
+        start: { lng: 39.12522, lat: 21.57624, yaw: -1.134, alt: 80, hour: 'now' },
         on: {
           aim: (t) => setAim(t), goal: (t) => { setGoal(t); setAt(null); }, arrive: (t) => { setAim(t); setAt(t); setHint(false); }, hud: setHud,
           ready: () => setState('on'), jump: () => { setFade(true); setTimeout(() => setFade(false), 420); }, error: () => {}, lost: () => setState('fail'),
