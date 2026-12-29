@@ -1,7 +1,7 @@
 import { clamp, mix } from './geo.js';
 import { K, shape } from './shape.js';
 
-/* Jeddah's malls and named centres, each built on its real outline and dressed after published photographs. Nothing here is taken from Google.
+/* Jeddah's malls and named centres, each built on its real outline and dressed after published photographs. Nothing here is measured, traced or copied from Google.
    Outlines: OpenStreetMap (ODbL). Roofs: the satellite picture the map already shows.
    Looked at, never copied: Stars Avenue (midad real estate, jamed, sixteen-nine.net), SOUL'S (a photograph the owner sent, and the satellite picture; its place from jeddahnight.com),
    Red Sea Mall (batley partners, en.wikipedia.org/wiki/Red_Sea_Mall), Mall of Arabia (lynx contracting, echo architecture, dormakaba), Al Andalus, Al Salaam,
@@ -12,7 +12,7 @@ import { K, shape } from './shape.js';
    Everything else is an estimate read off those pictures: heights, colours, and where along a wall a gate or a sign stands. */
 
 /** colours of the list in the shader */
-const C = { BEIGE: 0, WHITE: 1, GREY: 2, DARK: 3, ROSE: 4, ORANGE: 5, RED: 6, SAND: 7, RUST: 8, CREAM: 9, BROWN: 10, TEAL: 11, BLUE: 12, TEALPALE: 13, WOOD: 14, YELLOW: 15, TERRA: 16, SEA: 30 };
+export const C = { BEIGE: 0, WHITE: 1, GREY: 2, DARK: 3, ROSE: 4, ORANGE: 5, RED: 6, SAND: 7, RUST: 8, CREAM: 9, BROWN: 10, TEAL: 11, BLUE: 12, TEALPALE: 13, WOOD: 14, YELLOW: 15, TERRA: 16, SEA: 30, NAVY: 31, AZURE: 32, PEACH: 33, TRIM: 34, GOLD: 35 };
 
 /** outlines in metres around the middle of each place, east then north, anticlockwise */
 const OUT = {
@@ -38,34 +38,34 @@ const OUT = {
   blvd: [[-13.0,-50.5],[7.8,-53.7],[13.0,52.4],[-5.9,53.7]],
 };
 
-const at0 = (p, q) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), x = (q[0] - p[0]) / L, y = (q[1] - p[1]) / L; return { L, x, y, at: (s, h, d = 0) => [p[0] + x * s + y * d, h, p[1] + y * s - x * d] }; }; // s metres along the edge, d metres out from the building
-const flat2 = (v) => [v[0], v[2]];
+export const at0 = (p, q) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), x = (q[0] - p[0]) / L, y = (q[1] - p[1]) / L; return { L, x, y, at: (s, h, d = 0) => [p[0] + x * s + y * d, h, p[1] + y * s - x * d] }; }; // s metres along the edge, d metres out from the building
+export const flat2 = (v) => [v[0], v[2]];
 const lerp2 = (p, q, t) => [mix(p[0], q[0], t), mix(p[1], q[1], t)];
 /** the same line moved out by d */
-const offset = (pts, d) => pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [p[0] + (b[1] - a[1]) / l * d, p[1] - (b[0] - a[0]) / l * d]; });
+export const offset = (pts, d) => pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [p[0] + (b[1] - a[1]) / l * d, p[1] - (b[0] - a[0]) / l * d]; });
 /** a flowing curve through the points */
-const smooth = (p, n = 6) => { const out = []; for (let i = 0; i < p.length - 1; i++) { const a = p[Math.max(0, i - 1)], b = p[i], c = p[i + 1], d = p[Math.min(p.length - 1, i + 2)]; for (let k = 0; k < n; k++) { const t = k / n; out.push([0, 1].map((j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t))); } } out.push(p[p.length - 1]); return out; };
-const lengths = (p) => { const l = [0]; for (let i = 1; i < p.length; i++) l.push(l[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); return l; };
+export const smooth = (p, n = 6) => { const out = []; for (let i = 0; i < p.length - 1; i++) { const a = p[Math.max(0, i - 1)], b = p[i], c = p[i + 1], d = p[Math.min(p.length - 1, i + 2)]; for (let k = 0; k < n; k++) { const t = k / n; out.push([0, 1].map((j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t))); } } out.push(p[p.length - 1]); return out; };
+export const lengths = (p) => { const l = [0]; for (let i = 1; i < p.length; i++) l.push(l[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); return l; };
 /** a point and the outward direction a given way along a line */
-const along = (p, s) => { const l = lengths(p); let i = 1; while (i < p.length - 1 && l[i] < s) i++; const e = at0(p[i - 1], p[i]); return { p: flat2(e.at(s - l[i - 1], 0)), n: [e.y, -e.x], r: [e.x, e.y] }; };
+export const along = (p, s) => { const l = lengths(p); let i = 1; while (i < p.length - 1 && l[i] < s) i++; const e = at0(p[i - 1], p[i]); return { p: flat2(e.at(s - l[i - 1], 0)), n: [e.y, -e.x], r: [e.x, e.y] }; };
 /** a wall that follows a line; lean moves its head outward */
-function follow(o, pts, h0, h1, kind, d = 0, lean = 0) {
+export function follow(o, pts, h0, h1, kind, d = 0, lean = 0) {
   const a = offset(pts, d), b = offset(pts, d + lean), l = lengths(a); // one sheet, so that a curve is lit as a curve
   const n = pts.length - 1; o.sheet((s, t) => { const i = Math.min(n, Math.round(s * n)); return [mix(a[i][0], b[i][0], t), mix(h0, h1, t), mix(a[i][1], b[i][1], t)]; }, n, 1, kind, l[n], h0, h1);
 }
 /** a solid strip that follows a line, from d0 to d1 metres out */
-const band = (o, pts, d0, d1, h0, h1, kind, top = kind) => { const poly = [...offset(pts, d1), ...offset(pts, d0).reverse()]; o.block(poly, h0, h1, kind, top); o.flat(poly, h0, kind); };
+export const band = (o, pts, d0, d1, h0, h1, kind, top = kind) => { const poly = [...offset(pts, d1), ...offset(pts, d0).reverse()]; o.block(poly, h0, h1, kind, top); o.flat(poly, h0, kind); };
 /** a box set on an edge: from s0 to s1 metres along it, back metres in and out metres out */
-const box = (o, p, q, s0, s1, back, out, h0, h1, kind, top = kind) => { const e = at0(p, q), poly = [e.at(s0, 0, out), e.at(s1, 0, out), e.at(s1, 0, -back), e.at(s0, 0, -back)].map(flat2); o.block(poly, h0, h1, kind, top); return poly; };
+export const box = (o, p, q, s0, s1, back, out, h0, h1, kind, top = kind) => { const e = at0(p, q), poly = [e.at(s0, 0, out), e.at(s1, 0, out), e.at(s1, 0, -back), e.at(s0, 0, -back)].map(flat2); o.block(poly, h0, h1, kind, top); return poly; };
 /** walls all round, a low parapet, and the roof as the satellite sees it */
-function shell(o, P, h, kind) { P.forEach((p, i) => { const k = typeof kind === 'function' ? kind(i) : kind; if (k === null) return; const q = P[(i + 1) % P.length]; o.quad([p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], h, q[1]], [p[0], h, p[1]], k); }); o.top(P, h - 1.1); }
+export function shell(o, P, h, kind) { P.forEach((p, i) => { const k = typeof kind === 'function' ? kind(i) : kind; if (k === null) return; const q = P[(i + 1) % P.length]; o.quad([p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], h, q[1]], [p[0], h, p[1]], k); }); o.top(P, h - 1.1); }
 /** a lens-shaped vault between two points */
-const spindle = (o, A, B, w, h0, h, kind, nu = 24) => { const e = at0(A, B); o.sheet((s, t) => { const k = Math.sin(Math.PI * clamp(s, 0.004, 0.996)), g = t * Math.PI; return e.at(s * e.L, h0 + Math.sin(g) * h * k, Math.cos(g) * w * k); }, nu, 10, kind, e.L, 0, w * 3); };
+export const spindle = (o, A, B, w, h0, h, kind, nu = 24) => { const e = at0(A, B); o.sheet((s, t) => { const k = Math.sin(Math.PI * clamp(s, 0.004, 0.996)), g = t * Math.PI; return e.at(s * e.L, h0 + Math.sin(g) * h * k, Math.cos(g) * w * k); }, nu, 10, kind, e.L, 0, w * 3); };
 /** a half-round vault along a line */
-const barrel = (o, pts, r, h0, h, kind) => { const l = lengths(pts), n = pts.length - 1, A = Array.from({ length: 9 }, (_, j) => offset(pts, Math.cos(j / 8 * Math.PI) * r)); o.sheet((s, t) => { const i = Math.round(s * n), j = Math.round(t * 8), p = A[j][i]; return [p[0], h0 + Math.sin(j / 8 * Math.PI) * h, p[1]]; }, n, 8, kind, l[n], 0, r * 3); };
-const ring = (e, n, r, m = 32, a0 = 0, a1 = Math.PI * 2) => Array.from({ length: m }, (_, i) => { const a = mix(a0, a1, i / (a1 - a0 > 6.2 ? m : m - 1)); return [e + Math.cos(a) * r, n + Math.sin(a) * r]; });
+export const barrel = (o, pts, r, h0, h, kind) => { const l = lengths(pts), n = pts.length - 1, A = Array.from({ length: 9 }, (_, j) => offset(pts, Math.cos(j / 8 * Math.PI) * r)); o.sheet((s, t) => { const i = Math.round(s * n), j = Math.round(t * 8), p = A[j][i]; return [p[0], h0 + Math.sin(j / 8 * Math.PI) * h, p[1]]; }, n, 8, kind, l[n], 0, r * 3); };
+export const ring = (e, n, r, m = 32, a0 = 0, a1 = Math.PI * 2) => Array.from({ length: m }, (_, i) => { const a = mix(a0, a1, i / (a1 - a0 > 6.2 ? m : m - 1)); return [e + Math.cos(a) * r, n + Math.sin(a) * r]; });
 /** the name on a wall: plain letters, not the brand's own mark */
-const sign = (o, p, q, s, h, w, ar, en, color = '#ffffff', d = 0.5) => { const e = at0(p, q); o.signs.push({ c: e.at(s, h, d), r: [e.x, e.y], w, ar, en, color }); };
+export const sign = (o, p, q, s, h, w, ar, en, color = '#ffffff', d = 0.5) => { const e = at0(p, q); o.signs.push({ c: e.at(s, h, d), r: [e.x, e.y], w, ar, en, color }); };
 const fin = (o, e, n, wide, deep, h) => { const b = [[e - wide / 2, n - deep], [e + wide / 2, n - deep], [e + wide / 2, n], [e - wide / 2, n]], t = [[e - wide / 2, n - deep * 0.55], [e + wide / 2, n - deep * 0.55], [e + wide / 2, n - deep * 0.4], [e - wide / 2, n - deep * 0.4]]; b.forEach((p, i) => { const j = (i + 1) % 4; o.quad([p[0], 0, p[1]], [b[j][0], 0, b[j][1]], [t[j][0], h, t[j][1]], [t[i][0], h, t[i][1]], K.PANEL(C.GREY), Math.hypot(b[j][0] - p[0], b[j][1] - p[1]), 0, h); }); };
 
 /* ---------- Stars Avenue: the curved glass corner under its ring, stone blocks, pointed fins ---------- */
@@ -127,10 +127,10 @@ function souls() {
 /* ---------- Red Sea Mall: sweeping front, dark glass below, ribbed metal above, white and blue vaults ---------- */
 function redsea() {
   const o = shape(), P = OUT.redsea, H = 20; shell(o, P, H, (i) => (i >= 9 && i < 15 ? null : K.PANEL(i > 1 && i < 5 ? C.CREAM : C.GREY)));
-  const curve = smooth(P.slice(9, 16), 7), L = lengths(curve).pop(); follow(o, curve, 0, 9.5, K.PANE(C.BLUE), -1.2); follow(o, curve, 9.5, H + 1.5, K.RIB(C.WHITE), 0.8); band(o, curve, -1.4, 1, 9.1, 9.5, K.PANEL(C.WHITE)); band(o, curve, -0.6, 1.6, H + 1.2, H + 1.9, K.PANEL(C.WHITE));
+  const curve = smooth(P.slice(9, 16), 7), L = lengths(curve).pop(); follow(o, curve, 0, 5.4, K.PANE(C.DARK), -1.2); follow(o, curve, 5.4, 15, K.PANE(C.AZURE), 0); band(o, curve, -1.4, 0.5, 5, 5.5, K.PANEL(C.DARK)); follow(o, curve, 13.4, H + 2, K.RIB(C.GREY), 0.5, 2.6); band(o, curve, -0.6, 3.2, H + 1.8, H + 2.3, K.PANEL(C.GREY));
   for (const s of [L * 0.2, L * 0.52, L * 0.82]) { // the gates, each with a glass front between silver columns
-    const { p, n, r } = along(curve, s), a = [p[0] - r[0] * 13, p[1] - r[1] * 13], b = [p[0] + r[0] * 13, p[1] + r[1] * 13]; box(o, a, b, 0, 26, 8, 5, 0, 17, K.PANE(C.BLUE), K.PANEL(C.WHITE)); box(o, a, b, -2, 28, 4, 9, 17, 18, K.PANEL(C.WHITE));
-    for (let i = 0; i < 5; i++) { const c = [a[0] + r[0] * i * 6.5 + n[0] * 8, a[1] + r[1] * i * 6.5 + n[1] * 8]; o.bar([c[0], 0, c[1]], [c[0], 17, c[1]], 0.6, K.METAL); } sign(o, a, b, 13, 21.2, 17, 'رد سي مول', 'Red Sea Mall', '#1d3f6e', 8.6);
+    const { p, n, r } = along(curve, s), a = [p[0] - r[0] * 13, p[1] - r[1] * 13], b = [p[0] + r[0] * 13, p[1] + r[1] * 13]; box(o, a, b, 0, 26, 8, 5, 0, 17, K.PANE(C.AZURE), K.PANEL(C.WHITE)); box(o, a, b, -2, 28, 4, 9, 17, 18, K.PANEL(C.WHITE));
+    for (let i = 0; i < 5; i++) { const c = [a[0] + r[0] * i * 6.5 + n[0] * 8, a[1] + r[1] * i * 6.5 + n[1] * 8]; o.bar([c[0], 0, c[1]], [c[0], 17, c[1]], 0.6, K.METAL); } sign(o, a, b, 13, 20.6, 14, 'رد سي مول', 'Red Sea Mall', '#1d3f6e', 9.2);
   }
   spindle(o, [-22, -40], [88, 106], 17, H - 1.2, 11, K.VAULT, 40);
   barrel(o, smooth([[-132, 101], [-108, 62], [-72, 22], [-54, -1]], 6), 9, H - 1.2, 5, K.VAULT); barrel(o, smooth([[13, -38], [48, -62], [90, -80], [128, -90]], 6), 9, H - 1.2, 5, K.VAULT);

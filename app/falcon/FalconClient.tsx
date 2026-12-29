@@ -13,7 +13,11 @@ import Throttle from './Throttle';
 import Where from './Where';
 
 export type FlyDistrict = { id: number; ar: string; en: string; deals: number | null; val: number | null; med: number | null; mom: number | null; lng: number; lat: number; rings: [number, number][][] };
-type Mode = 'offers' | 'land' | 'deals';
+type Mode = 'offers' | 'deals';
+/** what the person is looking for; shops are the commercial ads that are not offices or warehouses */
+type Want = 'all' | 'apartment' | 'building' | 'villa' | 'land' | 'shop';
+const WANTS: [Want, string, string][] = [['all', 'الكل', 'All'], ['apartment', 'شقة', 'Apartment'], ['building', 'عمارة', 'Building'], ['villa', 'فيلا', 'Villa'], ['land', 'أرض', 'Land'], ['shop', 'محل تجاري', 'Shop']];
+const wanted = (o: Offer, w: Want) => w === 'all' || (w === 'shop' ? o.ptype === 'commercial' && !/^\s*(مكتب|مستودع)/.test(o.title) : o.ptype === w);
 type Deed = { ref: string; deal_date: string; property_class: string; area_m2: number; price_sar: number; price_per_m2: number | null; is_valid_for_pricing: boolean };
 
 const TYPES: Record<string, [string, string, string]> = { apartment: ['#FBF6EA', 'شقة', 'Apartment'], land: ['#D4AF61', 'أرض', 'Land'], villa: ['#1E8A4C', 'فيلا', 'Villa'], building: ['#C08457', 'عمارة', 'Building'], floor: ['#A9D8B4', 'دور سكني', 'Floor'], commercial: ['#C9523A', 'تجاري', 'Commercial'] };
@@ -36,7 +40,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
   const stage = useRef<HTMLDivElement>(null), host = useRef<HTMLDivElement>(null), tags = useRef<HTMLDivElement>(null), stick = useRef<HTMLDivElement>(null);
   const fly = useRef<Flight | null>(null);
   const [state, setState] = useState<'load' | 'on' | 'fail'>('load');
-  const [mode, setMode] = useState<Mode>('offers'), [hour, setHour] = useState<Hour>('now');
+  const [mode, setMode] = useState<Mode>('offers'), [want, setWant] = useState<Want>('all'), [hour, setHour] = useState<Hour>('now');
   const [aim, setAim] = useState<Target | null>(null), [goal, setGoal] = useState<Target | null>(null), [at, setAt] = useState<Target | null>(null);
   const [hud, setHud] = useState<Hud | null>(null), [fade, setFade] = useState(false), [info, setInfo] = useState(false), [hint, setHint] = useState(true);
   const [made, setMade] = useState(false);
@@ -48,14 +52,14 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
   const name = useCallback((d: { ar: string; en: string }) => (ar ? d.ar : d.en), [ar]);
 
   // only ads whose place is confirmed: a pin the advertiser set, or one the team placed
-  const targets = useMemo<Record<Mode, Target[]>>(() => {
+  const targets = useMemo<Record<Mode | 'every', Target[]>>(() => {
     const pins = off.offers.filter((o) => o.status === 'open' && o.lng != null && o.lat != null && (locKind(o) === 'pin' || locKind(o) === 'manual'));
     const t = (o: Offer): Target => { const k = typeOf(o), p = money(o.price_sar, ar), ppm = offerPpm(o); return { id: `o:${o.id}`, kind: 'offer', type: o.ptype, lot: o.ptype === 'apartment' || o.ptype === 'floor' ? o.area_ad : o.area_m2, lng: o.lng!, lat: o.lat!, color: k[0], label: p || (ar ? k[1] : k[2]), sub: [ar ? k[1] : k[2], ppm && o.ptype === 'land' ? `${n0(ppm)} ${ar ? 'ر.س/م²' : 'SAR/m²'}` : o.area_m2 && !areaDoubt(o) ? `${n0(o.area_m2)} ${ar ? 'م²' : 'm²'}` : ''].filter(Boolean).join(' · ') }; };
     return {
-      offers: pins.filter((o) => o.ptype !== 'land').map(t), land: pins.filter((o) => o.ptype === 'land').map(t),
+      every: pins.map(t), offers: pins.filter((o) => wanted(o, want)).map(t),
       deals: ds.filter((d) => d.deals).map((d) => ({ id: `d:${d.id}`, kind: 'deals', lng: d.lng, lat: d.lat, color: '#7FD6A0', label: name(d), sub: `${n0(d.deals)} ${ar ? 'صفقة' : 'deals'} · ${n0(d.med)} ${ar ? 'ر.س/م²' : 'SAR/m²'}` })),
     };
-  }, [off.offers, ds, ar, name]);
+  }, [off.offers, ds, ar, name, want]);
 
   useEffect(() => {
     let dead = false, f: Flight | null = null;
@@ -77,7 +81,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
     // the flight is made once; everything else is handed to it below
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => { if (made) fly.current?.setTargets(targets[mode]); }, [made, targets, mode]);
+  useEffect(() => { if (made) fly.current?.setTargets(targets[mode], targets.every); }, [made, targets, mode]);
   useEffect(() => { if (made) fly.current?.setHour(hour); }, [made, hour]);
   // which streets are commercial axes, by the city's own building-rules document
   useEffect(() => { if (!made) return; import('@/lib/axes').then(({ nearAxes }) => fly.current?.setTrade((lng, lat) => nearAxes(lng, lat, () => 40).length > 0)).catch(() => {}); }, [made]);
@@ -88,7 +92,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
     if (!made || linked.current) return; const q = new URLSearchParams(location.search), o = q.get('o'), d = q.get('d');
     if (d && byId.has(Number(d))) { linked.current = true; const t = targets.deals.find((x) => x.id === `d:${Number(d)}`); if (t) fly.current?.go(t); return; }
     if (!o) { linked.current = true; return; } if (!off.loaded) return; linked.current = true;
-    const m: Mode = offers.get(o)?.ptype === 'land' ? 'land' : 'offers', t = targets[m].find((x) => x.id === `o:${o}`); if (t) { setMode(m); fly.current?.setTargets(targets[m]); fly.current?.go(t); } else setMsg(ar ? 'هذا العرض بلا موقع مؤكد، فلا يمكن الطيران إليه.' : 'This offer has no confirmed place, so there is nowhere to fly to.');
+    const m: Mode = 'offers', t = targets[m].find((x) => x.id === `o:${o}`); if (t) { setMode(m); fly.current?.setTargets(targets[m], targets.every); fly.current?.go(t); } else setMsg(ar ? 'هذا العرض بلا موقع مؤكد، فلا يمكن الطيران إليه.' : 'This offer has no confirmed place, so there is nowhere to fly to.');
   }, [made, off.loaded, targets, offers, byId, ar]);
 
   // in flight, keep the falcon above the place panel and the buttons
@@ -160,6 +164,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
   const enter = () => { if (!find.trim()) return; if (pinned) take(() => toPin(pinned)); else if (mapsUrl(find)) void unfold(); else if (results.length) take(results[0].go); else setMsg(T('لم أجد حياً أو شارعاً أو مبنى بهذا الاسم. جرّب اسماً أقصر أو الصق الإحداثيات.', 'No district, street or building by that name. Try a shorter name or paste coordinates.')); };
   const turn = () => { const h = HOURS[(HOURS.findIndex((x) => x[0] === hour) + 1) % HOURS.length]; setHour(h[0]); const m = T(`الوقت: ${h[1]}`, `Time: ${h[2]}`); setMsg(m); setTimeout(() => setMsg((x) => (x === m ? '' : x)), 2200); };
   const change = (m: Mode) => { setMsg(''); if (at) fly.current?.release(); setMode(m); };
+  const seek = (w: Want) => { setMsg(''); setHint(false); if (at) fly.current?.release(); setMode('offers'); setWant(w); };
   const leave = () => fly.current?.release();
   /** closing a card leaves the falcon where it is, so nothing is lost from view */
   const shut = () => fly.current?.halt();
@@ -175,7 +180,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
 
       <div className="ftop">
         <span className="mmode" role="group" aria-label={T('ماذا يقصد الصقر', 'What the falcon aims at')}>
-          {([['offers', 'عروض', 'Offers'], ['land', 'أراضي', 'Land'], ['deals', 'صفقات الأحياء', 'District deals']] as const).map(([k, a, e]) => <button key={k} aria-pressed={mode === k} onClick={() => change(k)}>{T(a, e)}</button>)}
+          {([['offers', 'عروض', 'Offers'], ['deals', 'صفقات الأحياء', 'District deals']] as const).map(([k, a, e]) => <button key={k} aria-pressed={mode === k} onClick={() => change(k)}>{T(a, e)}</button>)}
         </span>
         <div className="msearch">
           <input value={find} enterKeyHint="go" onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); enter(); } }} placeholder={T('اكتب حياً أو شارعاً أو مبنى', 'District, street or building')} aria-label={T('ابحث عن حي أو شارع أو مبنى', 'Search a district, street or building')} />
@@ -188,12 +193,16 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
           <svg viewBox="0 0 24 24" aria-hidden="true">{hour === 'now' ? <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.2 2" /></> : hour === 'night' ? <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /> : <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" /></>}</svg>
         </button>
         <button className={`mbtn${info ? ' on' : ''}`} onClick={() => setInfo((v) => !v)} aria-expanded={info} aria-label={T('عن هذه الصورة', 'About this view')}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 7.6v.2" /></svg></button>
+        {mode === 'offers' && <div className="fwants" role="group" aria-label={T('نوع العقار', 'Property type')}>
+          {WANTS.map(([k, a, e]) => <button key={k} aria-pressed={want === k} onClick={() => seek(k)}>{T(a, e)}</button>)}
+        </div>}
       </div>
       {info && (
         <div className="finfo">
           <p>{T('مباني جدة هنا على مساقطها الحقيقية، لكن ارتفاعاتها تقديرية إلا 611 مبنى مسجل الارتفاع. الواجهات والسيارات والنخيل والمآذن للشكل فقط، وخطوط القطع تقديرية وليست حدوداً رسمية. وفي مربعات لا تغطيها خرائط المباني، ومنها جانبا طريق المدينة المنورة، وضعنا مباني تقديرية حيث تظهر أسطح في صورة القمر الصناعي.', 'Buildings stand on their real footprints, but heights are estimates except for 611 with a recorded height. Fronts, cars, palms and minarets are for looks only, and plot lines are estimates, not official boundaries. In squares the building maps leave out, both sides of Madinah Road among them, estimated buildings stand where the satellite picture shows roofs.')}</p>
           <p>{T('ستة معالم مبنية على شكلها المعروف من صور ومقاسات منشورة: برج الشاشة، هيدكوارترز، برج البنك الأهلي، برج جدة كما وصل إليه البناء، سارية العلم، ونافورة الملك فهد. تفاصيلها الصغيرة تقديرية، وما يظهر على الشاشات رسم من عندنا وليس إعلاناً حقيقياً.', 'Six landmarks follow their known shape from published photos and figures: Screen Tower, Headquarters, the National Commercial Bank tower, Jeddah Tower as built so far, the flagpole and King Fahd Fountain. Small details are estimates, and the picture on the screens is our own, not a real advert.')}</p>
           <p>{T('اثنان وعشرون مركزاً ومبنى مبنية على مسقطها وبواجهات مأخوذة من صورها المنشورة: ستارز أفينيو، سولز، رد سي مول، مول العرب، الأندلس، السلام، جدة بارك، عزيز، يو ووك، الصيرفي، هيفاء، فلامنجو، روشان، ذا فيلج، بوليفارد، قبة سنتربوينت، سوبر دوم، برج الشراع، مسجد الرحمة، ملعب الجوهرة، أمانة جدة ومقر البنك الإسلامي للتنمية. مسقط البنك وبرج الأمانة مأخوذان بالنظر من صورة القمر الصناعي. الارتفاعات وأماكن البوابات واللوحات تقديرية إلا ارتفاع سوبر دوم وبرج الشراع والبنك الإسلامي، وسولز مبني من صورة واجهتيه الغربية والجنوبية، والجهتان الأخريان تقديريتان. بقية الأسماء من OpenStreetMap، وواجهات مبانيها وشرفاتها وغرفها للشكل فقط.', 'Twenty-two centres and buildings stand on their outline, with fronts after published photos: Stars Avenue, SOUL\'S, Red Sea Mall, Mall of Arabia, Al Andalus, Al Salaam, Jeddah Park, Aziz, U Walk, Serafi, Haifaa, Flamingo, Roshan, The Village, Boulevard KSA, the Centrepoint dome, Super Dome, Sail Tower, Al Rahmah Mosque, Al Jawharah Stadium, Jeddah Municipality and the Islamic Development Bank. The outlines of the bank and of the municipality tower were judged by eye from the satellite picture. Heights and the places of gates and signs are estimates, except the heights of Super Dome, Sail Tower and the Islamic Development Bank. SOUL\'S follows a photo of its west and south sides; the other two are estimates. Other names come from OpenStreetMap, and the fronts, balconies and rooms of those buildings are for looks only.')}</p>
+          <p>{T('تسعة مبانٍ أخرى على طريق الملك والكورنيش مبنية على مسقطها، وشكلها بالنظر إلى الصور المنشورة في صفحاتها على خرائط Google: لو بريستيج، مركز إيتوال، مستشفى السلامة، أوتو مول، وزارة الطاقة، قاعة ليلتي، تريو بوليفارد، جدة هيلتون ووالدورف أستوريا. لم ننسخ الصور ولم نقِس منها، والارتفاعات وأماكن الأبواب والنوافذ واللوحات تقديرية، والجهات التي لا تظهر في الصور تقديرية أيضاً.', 'Nine more buildings on King Road and the corniche stand on their outline, shaped by eye after the photos published on their Google Maps pages: Le Prestige, Etoile Center, Al Salama Hospital, Auto Mall, the Ministry of Energy, Leylaty hall, Trio Boulevard, Jeddah Hilton and Waldorf Astoria. No photo was copied or measured. Heights and the places of doors, windows and signs are estimates, and so are the sides no photo shows.')}</p>
           <p>{T('مباني الإعلانات: خريطة المباني ينقصها نحو 3500 مبنى معلن، فنضع مكانها مبنى تقديرياً. واحد وعشرون منها بواجهة مأخوذة من صورة إعلانها، ومقاساتها واتجاهها تقديرية. السماء والشمس والقمر على ساعة جدة الحقيقية.', 'Buildings of ads: the building map lacks about 3,500 advertised ones, so an estimated building stands there. Twenty-one follow the front in their ad photo; their size and direction are estimates. Sky, sun and moon follow the real time in Jeddah.')}</p>
           <p>{T('العروض: الإعلانات ذات الموقع المؤكد فقط. الصفقات: ملفات وزارة العدل تذكر الحي ولا تذكر موقع القطعة، فيقف الصقر عند وسط الحي.', 'Offers: only ads with a confirmed place. Deals: Ministry of Justice files name the district, not the plot, so the falcon stops at the middle of the district.')}</p>
           <p>{T('مسارات الطرق الرئيسية وجزرها وطرق الخدمة والجسور من خريطة OpenStreetMap. عدد المسارات مسجل لبعض الطرق فقط، وللبقية العدد المعتاد لنوع الطريق، وارتفاعات الجسور تقديرية. أسماء الشوارع من الخريطة نفسها، وحدود الأحياء من خريطة الأحياء في المنصة. النقطة الذهبية تعني محوراً تجارياً في وثيقة نظام البناء بجدة، وغيابها لا يعني أن الشارع غير تجاري.', 'The course of main roads, their medians, service roads and flyovers come from OpenStreetMap. Lane counts are recorded for some roads only; the rest have the usual count for their class, and flyover heights are estimates. Street names come from the same map and district borders from the district map of this platform. A gold dot marks a commercial axis in the Jeddah building-rules document; a street without one may still be commercial.')}</p>
@@ -210,7 +219,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
           {hud && <Where hud={hud} ds={ds} ar={ar} />}
           <div className="fbtns">
             {goal ? <button className="btn" onClick={() => fly.current?.halt()}>{T(`في الطريق: ${goal.label}. إيقاف`, `On the way: ${goal.label}. Stop`)}</button>
-              : <button className="btn" disabled={!aim} onClick={() => aim && fly.current?.go(aim.id)}>{aim ? T(`طِر إلى ${aim.label}`, `Fly to ${aim.label}`) : off.loaded || mode === 'deals' ? T('لا هدف أمامك', 'Nothing ahead') : T('جارٍ تحميل العروض', 'Loading offers')}</button>}
+              : <button className="btn" disabled={!aim} onClick={() => aim && fly.current?.go(aim.id)}>{aim ? T(`طِر إلى ${aim.label}`, `Fly to ${aim.label}`) : off.loaded || mode === 'deals' ? want !== 'all' && mode === 'offers' ? T('لا يوجد منه أمامك، اضغط التالي', 'None ahead, press Next') : T('لا هدف أمامك', 'Nothing ahead') : T('جارٍ تحميل العروض', 'Loading offers')}</button>}
             <button className="btn ghost" disabled={!count} onClick={() => fly.current?.next()}>{T('التالي', 'Next')}</button>
             <button className="btn ghost" onClick={() => fly.current?.landHere()}>{T('افحص الأرض', 'Check plot')}</button>
           </div>
@@ -223,7 +232,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
         <div className="fbot">
           <div className="fhint" role="status">{at.kind === 'place' ? T(`وصلنا: ${at.label}. اسحب لتدور حوله`, `Here: ${at.label}. Drag to look around it`) : T('الصقر واقف. اسحب لتنظر حولك', 'The falcon is holding still. Drag to look around')}</div>
           {hud && <Where hud={hud} ds={ds} ar={ar} still />}
-          <div className="fbtns two"><button className="btn" onClick={leave}>{T('واصل الطيران', 'Fly on')}</button><button className="btn ghost" disabled={!count} onClick={() => fly.current?.next()}>{mode === 'deals' ? T('أقرب حي', 'Nearest district') : mode === 'land' ? T('أقرب أرض معروضة', 'Nearest land for sale') : T('أقرب عرض', 'Nearest offer')}</button></div>
+          <div className="fbtns two"><button className="btn" onClick={leave}>{T('واصل الطيران', 'Fly on')}</button><button className="btn ghost" disabled={!count} onClick={() => fly.current?.next()}>{mode === 'deals' ? T('أقرب حي', 'Nearest district') : want === 'land' ? T('أقرب أرض معروضة', 'Nearest land for sale') : T('أقرب عرض', 'Nearest offer')}</button></div>
         </div>
       )}
 

@@ -213,7 +213,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); stop = true; on.lost?.(); });
   return {
     homeOf: (id) => homes.of(id), go, release, setOutline, input, places, visit, halt,
-    setTargets(l) { all = l.map((t) => { const [x, z] = toWorld(t.lng, t.lat); return { ...t, x, z }; }); homes.set(all, city.roofAt, city.known); if (mode === 'free') aim = null; tScan = 0; },
+    setTargets(l, every = l) { const put = (t) => { const [x, z] = toWorld(t.lng, t.lat); return { ...t, x, z }; }, map = new Map(every.map((t) => [t.id, put(t)])); all = l.map((t) => map.get(t.id) ?? put(t)); homes.set(every === l ? all : [...map.values()], city.roofAt, city.known); if (mode === 'free') aim = null; tScan = 0; },
     get aim() { return aim; }, next() { const l = near.filter((t) => t !== aim && t !== last && t.d > 60); const t = l.sort((a, b) => a.d * (1 + a.a) - b.d * (1 + b.a))[0]; if (t) go(t.id); else if (all.length) go(all.reduce((a, b) => (Math.hypot(a.x - pos.x, a.z - pos.z) < Math.hypot(b.x - pos.x, b.z - pos.z) && a !== aim ? a : b)).id); },
     setHour(h) { live = h === 'now'; tSky = time + 240; sky.set(h); post.reset(); snapped = true; }, setInset(x, y) { inset.x = x; inset.y = y; }, pause(v) { paused = v; prev = performance.now(); },
     here() { return toLngLat(pos.x, pos.z); }, landHere() { const [lng, lat] = toLngLat(pos.x, pos.z); const t = { id: `spot:${lng.toFixed(6)},${lat.toFixed(6)}`, kind: 'spot', lng, lat, x: pos.x, z: pos.z, label: '', color: '#D4AF61' }; arrive(t); },
