@@ -27,7 +27,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   const marks = createLandmarks({ scene, U }), homes = createHomes({ scene, mat: marks.mat, plotAt: (lng, lat, lot) => import('./plot.js').then((m) => m.plotAt(assets.plots, lng, lat, 16, lot || 0)) });
   const city = createCity({ renderer, scene, U, hi, marks: { ...marks, covers: (x, z) => marks.covers(x, z) || homes.covers(x, z) }, fileUrl: assets.buildings, onError: (e) => on.error?.(e) });
   const heightAt = (x, z) => Math.max(city.heightAt(x, z), homes.heightAt(x, z)), roofAt = (x, z) => Math.max(city.roofAt(x, z), homes.heightAt(x, z, 0));
-  const ways = createWays({ tags, ar, phone, roofAt, toLngLat }), roads = createRoads({ scene, U, hi, heightAt, ways, url: assets.roads }), bird = await createBird({ U, glb: assets.falcon, png: assets.feathers }); scene.add(bird.root); light_(sky);
+  const ways = createWays({ tags, ar, phone, roofAt, toLngLat }), roads = createRoads({ renderer, scene, U, hi, heightAt, roofAt, known: city.known, covers: (x, z) => marks.covers(x, z), groups: marks.palms, ways, url: assets.roads, lanesUrl: assets.lanes }), bird = await createBird({ U, glb: assets.falcon, png: assets.feathers }); scene.add(bird.root); light_(sky);
   const SM = hi ? 2048 : phone ? 1536 : 1024, SR = hi ? 330 : 240, light = sky.sun; light.castShadow = true; light.shadow.mapSize.set(SM, SM); light.shadow.bias = -0.0006; light.shadow.normalBias = 0.35; light.shadow.radius = soft ? SR * 2 : 2.2;
   Object.assign(light.shadow.camera, { left: -SR, right: SR, top: SR, bottom: -SR, near: 10, far: 2600 }); light.shadow.camera.updateProjectionMatrix();
 
@@ -164,8 +164,8 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   let ruler = null, wasHour = null; const seenBy = camera.layers.mask;
   function above() { const h = ruler.mpp * H / 2 / Math.tan(15 * Math.PI / 180); camera.clearViewOffset(); camera.fov = 30; camera.up.set(0, 0, -1); camera.position.set(ruler.x, h, ruler.z); camera.lookAt(ruler.x, 0, ruler.z); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); }
   function setRuler(v) {
-    if (v && !ruler) { ruler = v; camera.layers.set(3); bird.root.visible = false; tags.style.display = 'none'; city.fine(true); tCity = 0; wasHour = live ? 'now' : asked; live = false; sky.set('day'); fit(); post.reset(); }
-    else if (!v && ruler) { ruler = null; camera.layers.mask = seenBy; bird.root.visible = true; tags.style.display = ''; city.fine(false); live = wasHour === 'now'; sky.set(wasHour); snap = snapped = true; ins.x = inset.x; ins.y = inset.y; ms.length = 0; fit(); post.reset(); }
+    if (v && !ruler) { ruler = v; camera.layers.set(3); bird.root.visible = false; tags.style.display = 'none'; roads.lanes.show(false); city.fine(true); tCity = 0; wasHour = live ? 'now' : asked; live = false; sky.set('day'); fit(); post.reset(); }
+    else if (!v && ruler) { ruler = null; camera.layers.mask = seenBy; bird.root.visible = true; tags.style.display = ''; roads.lanes.show(true); city.fine(false); live = wasHour === 'now'; sky.set(wasHour); snap = snapped = true; ins.x = inset.x; ins.y = inset.y; ms.length = 0; fit(); post.reset(); }
     else ruler = v;
   }
   const FU = V(0, 1, 0), tmp3 = V();
@@ -223,7 +223,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     if (time > tScan) { tScan = time + 0.25; scan(); ways.scan(pos, onScreen, camera.position, mode === 'hold' && !!goal && goal.kind !== 'stop' && goal.kind !== 'place'); }
     roads.update(pos.x, pos.z, dt, time);
     const shade = frames % shadeEvery === 0 || frames < 5; // never the shadows and a side of the mirror in one frame: every frame then takes about as long
-    U.uStep.value = frames % 16; if (frames > 3 && !ruler && (hi || !shade || snapped)) { if (!trace3.step(pos, dt, city.count, snapped) || snapped) mirror.step(pos, dt, snapped); snapped = false; }
+    U.uStep.value = U.lane.uTurn.value = frames % 16; if (frames > 3 && !ruler && (hi || !shade || snapped)) { if (!trace3.step(pos, dt, city.count, snapped) || snapped) mirror.step(pos, dt, snapped); snapped = false; }
     // the shadow map follows the falcon in whole steps, so shadow edges stay still
     if (light.visible) { const s = SR * 2 / SM * 8, f = tmp.copy(FWD).applyQuaternion(q); const cx = Math.round((pos.x + f.x * SR * 0.55) / s) * s, cz = Math.round((pos.z + f.z * SR * 0.55) / s) * s; light.target.position.set(cx, 0, cz); light.position.copy(sky.dir).multiplyScalar(1300).add(light.target.position); }
     bird.shade(shade); if (shade) renderer.shadowMap.needsUpdate = true;

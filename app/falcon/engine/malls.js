@@ -1,11 +1,11 @@
 import { clamp, mix } from './geo.js';
-import { K, shape } from './shape.js';
+import { K, shape, rect } from './shape.js';
 
 /* Jeddah's malls and named centres, each built on its real outline and dressed after published photographs. Nothing here is measured, traced or copied from Google.
    Outlines: OpenStreetMap (ODbL). Roofs: the satellite picture the map already shows.
    Looked at, never copied: Stars Avenue (midad real estate, jamed, sixteen-nine.net), SOUL'S (a photograph the owner sent, and the satellite picture; its place from jeddahnight.com),
    Red Sea Mall (batley partners, en.wikipedia.org/wiki/Red_Sea_Mall), Mall of Arabia (lynx contracting, echo architecture, dormakaba), Al Andalus, Al Salaam,
-   Jeddah Park (alucopanel middle east, premco), Aziz, U Walk (abp contractors, echo architecture), Serafi, Haifaa, Flamingo (alucopanel middle east), Roshan (alumatec),
+   Jeddah Park (alucopanel middle east, premco), Aziz, U Walk (its page in Google Maps, seen 29 December 2026; abp contractors, echo architecture; paths, beds, pool and trees judged by eye from the satellite picture), Serafi, Haifaa, Flamingo (alucopanel middle east), Roshan (alumatec),
    The Village (hamat), Boulevard KSA (photographs on its page in Google Maps, seen 29 December 2026; outline judged by eye from the satellite picture), Centrepoint, Jeddah Super Dome (210 m wide, 46 m high: en.wikipedia.org/wiki/Jeddah_Super_Dome), Sail Tower (264 m: OpenStreetMap; alumco),
    Al Rahmah Mosque (commons.wikimedia.org/wiki/Category:Al-Rahmah_Mosque; 52 small domes: en.wikipedia.org/wiki/Al-Rahmah_Mosque), Al Jawharah stadium (arup), Jeddah Municipality
    (commons.wikimedia.org/wiki/File:Jeddah_city_hall.jpg), Islamic Development Bank (commons.wikimedia.org/wiki/Category:Islamic_Development_Bank_headquarters; 107 m, 22 floors: structurae).
@@ -190,14 +190,65 @@ function aziz() {
   box(o, P[1], P[2], 96, 121, 14, 3, 0, 20, K.PANEL(C.DARK), K.ROOF); box(o, P[8], P[9], 0, 10, 10, 6, 0, 20, K.PANEL(C.DARK), K.ROOF); sign(o, P[1], P[2], 62, 11, 26, 'عزيز مول', 'Aziz Mall', '#ffffff'); return { o, h: 18 };
 }
 
-/* ---------- U Walk: open two-storey street, rust frames, screens, an oval orange canopy ---------- */
+/* ---------- U Walk: a long bow of shops and terraces over a great paved court with a round pool, its restaurants and gardens ---------- */
 function uwalk() {
-  const o = shape(), P = OUT.uwalk, H = 12; shell(o, P, H, (i) => (i > 12 && i < 20 ? null : K.PANEL(C.GREY)));
-  const f = smooth(P.slice(13, 21), 5), L = lengths(f).pop(), KIND = [K.RIB(C.DARK), K.PANE(C.DARK), K.RIB(C.WHITE), K.SCREEN, K.PANE(C.DARK), K.PANEL(C.RUST)]; follow(o, f, 0, H, K.PANE(C.DARK), -1.5);
-  for (let i = 0, s = 0; s < L - 14; i++, s += 15) { const a = along(f, s).p, b = along(f, s + 14).p, w = Math.hypot(a[0] - b[0], a[1] - b[1]); box(o, a, b, 0.6, w - 0.6, 2, 0.6 + (i % 3) * 0.8, 5.2, H + (i % 2) * 2, KIND[i % 6], K.ROOF);
-    if (i % 2 === 0) { const e = at0(a, b); for (const [x, y] of [[0, 0], [w, 0]]) o.bar(e.at(x, 0, 4), e.at(x, H + 2.6, 4), 0.35, K.PANEL(C.RUST)); o.bar(e.at(0, H + 2.6, 4), e.at(w, H + 2.6, 4), 0.35, K.PANEL(C.RUST)); for (const x of [0, w]) o.bar(e.at(x, H + 2.6, 4), e.at(x, H + 2.6, -2), 0.35, K.PANEL(C.RUST)); } }
-  const c = [-30, -52], el = Array.from({ length: 40 }, (_, i) => [c[0] + Math.cos(i / 20 * Math.PI) * 24, c[1] + Math.sin(i / 20 * Math.PI) * 15]); o.block(el, 8, 9.2, K.PANEL(C.ORANGE)); o.flat(el, 8, K.PANEL(C.ORANGE)); for (let i = 0; i < 10; i++) { const a = i / 5 * Math.PI, q = [c[0] + Math.cos(a) * 17, c[1] + Math.sin(a) * 10]; o.bar([q[0], 0, q[1]], [q[0] + Math.cos(a) * 3, 8, q[1] + Math.sin(a) * 3], 0.3, K.PANEL(C.RUST)); }
-  sign(o, [-60, 6.4], [-20, 6.2], 20, 11, 15, 'يو ووك', 'U Walk', '#ffffff', 3.4); return { o, h: H + 2 };
+  // outlines from the open map; paths, beds, trees and the pool set out by eye on the satellite picture the map shows; the fronts follow published photographs. Heights are estimates
+  const o = shape(), P = OUT.uwalk, H = 12, D = K.PANEL(C.DARK), G = K.PANE(C.DARK), R = K.PANEL(C.RUST), W = K.PANEL(C.WHITE), solids = [], palms = [];
+  shell(o, P, H, (i) => (i > 12 && i < 20 ? null : i > 19 && i < 25 ? K.PANE(C.TEAL) : i % 2 ? K.PANEL(C.GREY) : K.RIB(C.GREY)));
+  const f = smooth(P.slice(13, 21), 6), L = lengths(f).pop(), at = (s, d, h) => { const a = along(f, clamp(s, 0.01, L - 0.01)); return [a.p[0] + a.n[0] * d, h, a.p[1] + a.n[1] * d]; }, near = (e) => { let b = 0, m = 1e9; for (let s = 0; s < L; s += 2) { const d = Math.abs(at(s, 0, 0)[0] - e); if (d < m) { m = d; b = s; } } return b; };
+  const pic = (a, b, d, h0, h1, k) => { const p = at(a, d, h0), q = at(b, d, h0); o.quad(p, q, [q[0], h1, q[2]], [p[0], h1, p[2]], k); };
+  const blk = (a, b, d0, d1, h0, h1, k, top = K.ROOF) => { const q = [at(a, d1, 0), at(b, d1, 0), at(b, d0, 0), at(a, d0, 0)].map(flat2); o.block(q, h0, h1, k, top); if (h0 > 1) o.flat(q, h0, D); };
+  // the upper floor stands back behind its terrace, under a flat dark eave with a line of light
+  follow(o, f, 0, H, G, 0); band(o, f, -2, 3, H, H + 0.9, D); follow(o, f, H + 0.2, H + 0.5, K.NEON, 3.05);
+  band(o, f, 0, 9.4, 5.2, 6, D, K.FLOOR); follow(o, f, 0, 5.2, G, 9); follow(o, f, 5.25, 5.45, K.NEON, 9.45);
+  const mid = near(-26), SKIN = [K.RIB(C.GREY), W, K.PIXEL, K.RIB(C.DARK), K.PANEL(C.GREY), K.RIB(C.WHITE), K.PANEL(C.BROWN)], HUE = [C.ORANGE, C.NAVY, C.ROSE, C.TEAL, C.YELLOW, C.RED];
+  for (let i = 0, s = 4; s < L - 13; i++, s += 13) {
+    if (Math.abs(s + 6.5 - mid) < 17) continue; const h = [0.5, 0.93, 0.27, 0.71, 0.08][i % 5];
+    for (const x of [0.2, 8.6]) blk(s + x, s + x + 0.9, 8.6, 9.7, 0, 5.2, K.PANEL(HUE[(i + (x > 1 ? 2 : 0)) % 6]), null); // lit panels between the shops
+    if (i % 3 !== 1) { const t = 11 + h * 4.5; blk(s, s + 12.4, 0.2, 10, 6, t, SKIN[i % 7]); pic(s + 0.8, s + 11.6, 10.08, 6.5, 9.4, i % 7 === 4 ? K.SCREEN : G); } // a room with a skin of ribbed metal
+    else { // an open terrace under a steel frame
+      for (const x of [0.4, 6.2, 12]) { o.bar(at(s + x, 9, 6), at(s + x, 9, 10.4), 0.16, D); o.bar(at(s + x, 9.3, 10.4), at(s + x, 0, 10.4), 0.16, D); } o.bar(at(s, 9, 10.4), at(s + 12.6, 9, 10.4), 0.18, D); for (let d = 1.2; d < 8.6; d += 0.9) o.bar(at(s, d, 10.5), at(s + 12.6, d, 10.5), 0.07, D);
+      pic(s, s + 12.6, 9.35, 6, 7.1, K.PANE(C.TEALPALE)); }
+    if (i % 4 !== 2) { blk(s + 0.6, s + 12, 11, 16.5, 3.5, 3.75, W, W); for (const x of [1, 11.6]) o.bar(at(s + x, 16.2, 0), at(s + x, 16.2, 3.5), 0.09, D); } // awnings before the shops
+    if (i % 6 === 3) { const q = [at(s + 2, -3, 0), at(s + 9, -3, 0), at(s + 9, -10, 0), at(s + 2, -10, 0)], u = H + 6.4; q.forEach((p, k) => { const n = q[(k + 1) % 4]; o.bar([p[0], H - 1, p[2]], [p[0], u, p[2]], 0.2, D); for (const y of [H + 1.6, u]) o.bar([p[0], y, p[2]], [n[0], y, n[2]], 0.2, D); }); } // an open cube of steel on the roof
+  }
+  // the way in: tall glass between rust frames, a green screen on its left, a dark ribbed tower behind
+  blk(mid - 13, mid + 13, -4, 7, 0, 14.5, G); blk(mid - 14.5, mid + 14.5, -4, 11, 14.5, 15.8, D); pic(mid - 14.5, mid + 14.5, 11.06, 14.9, 15.2, K.NEON); pic(mid - 27, mid - 16, 10.6, 1.4, 11.6, K.SCREEN);
+  for (const m of [mid - 14, mid + 13, mid + 17, mid + 21]) { for (const x of [0, 0.01]) o.bar(at(m + x, 13.5, 0), at(m + x, 13.5, 11.4 + (m % 3) * 0.6), 0.42, R); o.bar(at(m, 13.5, 11.4 + (m % 3) * 0.6), at(m, 1, 11.4 + (m % 3) * 0.6), 0.42, R); }
+  blk(mid + 24, mid + 33, -9, -1, H - 1, 21, K.RIB(C.BROWN)); { const p = flat2(at(mid - 11, 7, 0)), q = flat2(at(mid + 11, 7, 0)); sign(o, p, q, 11, 11.2, 17, 'يو ووك', 'U Walk', '#ffffff', 0.6); const a = flat2(at(mid + 24, -1, 0)), b = flat2(at(mid + 33, -1, 0)); sign(o, a, b, 4.5, 17.6, 7, 'يو ووك', 'U Walk', '#ffffff', 0.4); }
+  // the gate toward the car park on the other side
+  for (const x of [-36, -20]) o.block(rect(x, 57, x + 1.6, 72), 0, 12.6, D); o.block(rect(-36, 57, -18.4, 72), 12.6, 14, D); o.flat(rect(-36, 57, -18.4, 72), 12.6, D); o.block(rect(-34, 58, -20.4, 60), 0, 12.4, G); sign(o, [-18.4, 72], [-36, 72], 8.8, 13.3, 5, 'يو ووك', 'U Walk', '#ffffff', 0.2);
+  // the rounded glass corner at the east end, with its screens
+  const c = smooth(P.slice(20, 26), 5); band(o, c, -1, 1.6, H, H + 1, D); follow(o, c, H + 0.3, H + 0.6, K.NEON, 1.65); follow(o, c.slice(9, 20), 4.6, 10.4, K.SCREEN, 0.25);
+
+  // the court
+  const south = [[-150, -117], [-86, -109.5], [-52, -106], [-2, -108], [66, -120.5], [104, -129.5], [143, -139.5], [195, -143], [229, -125], [231, -62], [212, -56]], west = [[-216, -27], [-217, -39], [-213, -66], [-200, -79], [-186, -86], [-173, -83], [-160, -77], [-143, -89]];
+  o.flat([...south, ...f.slice().reverse(), ...west], 0.16, K.FLOOR); const lay = (pts, d0, d1, h, k) => o.flat([...offset(pts, d1), ...offset(pts, d0).reverse()], h, k);
+  lay(f.slice(4, 36), 12, 31, 0.19, K.SETTS); const walk = smooth([[-193, -58], [-174, -68], [-138, -58.5], [-100, -50.5], [-64, -46.5], [-25, -43], [13, -47.6], [54.5, -55], [91.5, -65], [118.5, -77], [138, -83]], 5); lay(walk, -7.6, 7.6, 0.23, K.PROM);
+  const pool = [-25.3, -63.6], arc = (r, a, b, m = 24) => ring(...pool, r, m, a * Math.PI / 180, b * Math.PI / 180), sector = (r0, r1, a, b) => [...arc(r1, a, b), ...arc(r0, a, b).reverse()];
+  o.flat(ring(...pool, 24, 48), 0.25, K.PROM); o.turn(...pool, [[15.4, 0.2], [15.4, 0.75], [14.4, 0.75], [14.4, 0.5]], K.PALE, 48); o.turn(...pool, [[14.42, 0.56], [14.42, 0.68]], K.NEON, 48); o.flat(ring(...pool, 14.45, 48), 0.52, K.POOL); for (const r of [4.5, 8, 11.4]) o.turn(...pool, [[r + 0.12, 0.5], [r + 0.12, 0.58], [r - 0.12, 0.58], [r - 0.12, 0.5]], K.METAL, 40); o.turn(...pool, [[1.1, 0.5], [0.7, 1.3], [0.01, 1.4]], K.METAL, 16);
+  const hedge = (poly, h = 0.7) => { const p = area(poly) > 0 ? poly : poly.slice().reverse(); o.block(p, 0, h, K.HEDGE, K.HEDGE); }; hedge(sector(17.6, 26, 205, 335), 0.9); o.block(sector(26, 26.7, 200, 340), 0, 1.1, D, D);
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 24; i++) { const a = (38 + i * 4.5 + (j % 2) * 2.2) * Math.PI / 180, r = 27 + j * 1.9, e = pool[0] + Math.cos(a) * r, n = pool[1] + Math.sin(a) * r; o.turn(e, n, [[0.5, 0.2], [0.56, 0.75], [0.44, 0.8], [0.3, 0.62], [0.01, 0.6]], K.PANEL(C.ORANGE), 8); } // the arc of orange seats facing the water
+  for (const [e, n] of [[-194, -62.8], [141.4, -75.9]]) { o.flat(ring(e, n, 5.4, 28), 0.3, K.FLOOR); o.turn(e, n, [[6.7, 0], [6.7, 0.7], [5.5, 0.7], [5.5, 0]], K.HEDGE, 28); }
+  for (const a of [walk.slice(8, 22), walk.slice(29, 46)]) o.block([...offset(a, 8.6), ...offset(a, 7.7).reverse()], 0, 0.55, K.HEDGE, K.HEDGE);
+  // planted beds along the walk
+  for (const t of [[[-133, -67], [-119, -62], [-125, -76]], [[-99, -59.5], [-84, -56], [-94, -70]], [[-66, -56], [-49, -57], [-46, -76], [-53, -77]], [[-4, -75], [5, -60], [17, -59], [2, -73]], [[29, -59.5], [44, -62.5], [33, -71]], [[70, -68], [88, -74.5], [79, -82]], [[116, -87], [129, -92.5], [122, -99]]]) { hedge(t); const m = t.reduce((a, q) => [a[0] + q[0] / t.length, a[1] + q[1] / t.length], [0, 0]); palms.push([...m, 0.75]); }
+  // the garden rows before the shops: slatted shades and small white kiosks
+  const spot = (e, n, w, d, a) => [[-w, -d], [w, -d], [w, d], [-w, d]].map(([x, y]) => [e + (x * Math.cos(a) - y * Math.sin(a)) / 2, n + (x * Math.sin(a) + y * Math.cos(a)) / 2]);
+  for (const [e, n, a] of [[-141, -43, 0.24], [-112, -37.7, 0.2], [-87, -34, 0.14], [39.3, -39, -0.12], [63.6, -44.4, -0.2]]) { const q = spot(e, n, 11, 8.6, a); o.flat(spot(e, n, 14, 11, a), 0.24, K.HEDGE); o.flat(q, 0.3, K.PANEL(C.WOOD)); q.forEach((p, k) => { const m = q[(k + 1) % 4]; o.bar([p[0], 0, p[1]], [p[0], 3.2, p[1]], 0.12, W); o.bar([p[0], 3.2, p[1]], [m[0], 3.2, m[1]], 0.13, W); }); for (let k = 1; k < 12; k++) { const t = k / 12; if (k % 4 === 0) continue; o.quad([mix(q[0][0], q[3][0], t), 3.3, mix(q[0][1], q[3][1], t)], [mix(q[1][0], q[2][0], t), 3.3, mix(q[1][1], q[2][1], t)], [mix(q[1][0], q[2][0], t + 0.05), 3.3, mix(q[1][1], q[2][1], t + 0.05)], [mix(q[0][0], q[3][0], t + 0.05), 3.3, mix(q[0][1], q[3][1], t + 0.05)], W); } for (const x of [-8.6, 8.6]) palms.push([e + x * Math.cos(a), n + x * Math.sin(a) + 2, 0.7]); }
+  for (const [e, n, a] of [[-166, -50, 0.27], [91.5, -54, -0.27], [114, -63.6, -0.36]]) { const q = spot(e, n, 11.6, 9.2, a), g = spot(e, n, 10.6, 8.2, a); o.block(g, 0, 3, G, null); o.block(q, 3, 4.2, W, W); o.flat(q, 3, W); for (let k = 0; k < 4; k += 2) o.block(spot(q[k][0] * 0.95 + e * 0.05, q[k][1] * 0.95 + n * 0.05, 2, 2, a), 0, 3, W); solids.push([q, 4.2]); }
+  // the restaurants between their slanting paths, each behind a deck
+  [[[-71, -96], [-62, -81], [-77, -72], [-86, -87]], [[-113, -102], [-104, -87], [-119, -79], [-128, -94]], [[15, -100], [32, -91], [20, -68], [2, -77]], [[56, -107], [71, -99], [62, -84], [48, -92]], [[98, -122], [116, -113], [104, -90], [86, -99]], [[141, -131], [155, -124], [146, -108], [132, -115]]].forEach((r, i) => {
+    const q = area(r) > 0 ? r : r.slice().reverse(), h = 7.2 + (i % 3) * 0.6, m = q.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]), big = q.map((p) => [m[0] + (p[0] - m[0]) * 1.09, m[1] + (p[1] - m[1]) * 1.09]), k = [K.RIB(C.WOOD), W, K.PANEL(C.GREY), K.RIB(C.DARK), K.PANEL(C.SAND), K.PANEL(C.BROWN)][i];
+    o.block(q, 0, 4.4, G, null); o.block(q, 4.4, h, k, null); o.block(big, h, h + 0.6, i % 2 ? D : W, K.ROOF); o.flat(big, h, D); solids.push([q, h]);
+    const top = q.slice().sort((a, b) => b[1] - a[1]).slice(0, 2).sort((a, b) => b[0] - a[0]), e = at0(top[0], top[1]), dk = [e.at(0, 0, 0), e.at(0, 0, 8), e.at(e.L, 0, 8), e.at(e.L, 0, 0)].map(flat2); o.flat(area(dk) > 0 ? dk : dk.reverse(), 0.3, K.PANEL(C.WOOD)); for (let s = 0; s <= 1; s++) o.bar(e.at(s * e.L, 0, 7.6), e.at(s * e.L, 3.4, 7.6), 0.1, D); for (let t = 0; t <= 1; t += 0.125) o.bar(e.at(t * e.L, 3.4, 0), e.at(t * e.L, 3.4, 7.8), 0.08, D); o.bar(e.at(0, 3.4, 7.6), e.at(e.L, 3.4, 7.6), 0.1, D); });
+  // the two large blocks in the west; the low sweeping orange front follows the bend of the walk
+  const A = [[-203, -141], [-180, -134], [-171, -130], [-143, -89], [-160, -77], [-173, -83], [-186, -86], [-200, -79]], B = [[-253, -139], [-203, -141], [-200, -79], [-213, -66], [-218, -56], [-217, -39], [-248, -37]]; o.block(A, 0, 9, K.PANEL(C.GREY)); o.block(B, 0, 11, K.PANEL(C.SAND)); solids.push([A, 9], [B, 11]);
+  const w = smooth([[-218, -56], [-213, -66], [-200, -79], [-186, -86], [-173, -83], [-160, -77], [-143, -89]], 6); follow(o, w, 0, 4.4, G, 0.3); { const n = w.length - 1, a = offset(w, 0.4), b = offset(w, 4.6); o.sheet((s, t) => { const i = Math.round(s * n), g = Math.sin(s * Math.PI), h0 = 6.4 - 2.2 * g, h1 = 9 + 1.6 * (1 - g); return [mix(b[i][0], a[i][0], t * 0.7), mix(h0, h1, t), mix(b[i][1], a[i][1], t * 0.7)]; }, n, 4, K.PANEL(C.TERRA), 90, 4, 10); o.sheet((s, t) => { const i = Math.round(s * n), g = Math.sin(s * Math.PI); return [mix(a[i][0], b[i][0], t), mix(4.6, 6.4 - 2.2 * g, t), mix(a[i][1], b[i][1], t)]; }, n, 1, K.PANEL(C.TERRA), 90, 4, 6); }
+  // trees where the satellite shows them
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 11; i++) { const e = -59 + i * 6.6 + (j % 2) * 1.5, n = -86.5 - j * 5.2; if (Math.hypot(e - pool[0], n - pool[1]) < 30.5 || (e > 1 && n > -101)) continue; palms.push([e, n, 0.42 + 0.1 * ((i * 7 + j * 3) % 5) / 5]); }
+  for (let i = 0; i < 9; i++) palms.push([155 + i * 2.1, -88 - i * 5.4, 0.8]); for (let i = 0; i < 6; i++) palms.push([214 + (i % 2) * 6, -84 - i * 8, 0.75]);
+  return { o, h: H + 2, solids, palms, clear: [[-258, -145], [-196, -147], [-125, -114], [-60, -106], [20, -110], [100, -131], [165, -143], [236, -130], [258, 32], [170, 40], [104, 46], [30, 60], [-32, 76], [-64, 61], [-186, 34], [-201, 50], [-258, 52]] };
 }
 
 /* ---------- Serafi Mega Mall: beige arcaded podium with a curved front ---------- */
@@ -362,7 +413,7 @@ function isdb() {
 }
 
 /** from: the compass side its front is best seen from */
-const M = (id, name, en, lng, lat, from, build) => ({ id, name, en, lng, lat, from, mall: true, make() { const { o, h, solids = [], out = OUT[id] } = build(); return { o, solids: [[out, h], ...solids, ...(o.solid ?? [])], clear: offset([...out, out[0]], 5).slice(0, -1) }; } });
+const M = (id, name, en, lng, lat, from, build) => ({ id, name, en, lng, lat, from, mall: true, make() { const { o, h, solids = [], out = OUT[id], clear, palms } = build(); return { o, palms, solids: [[out, h], ...solids, ...(o.solid ?? [])], clear: clear ?? offset([...out, out[0]], 5).slice(0, -1) }; } });
 
 export const MALLS = [
   M('stars', 'ستارز أفينيو', "Stars Avenue", 39.1288259, 21.5735799, 215, stars),

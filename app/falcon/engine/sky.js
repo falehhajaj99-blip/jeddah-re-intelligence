@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { heavens } from './sun.js';
 import { MIRROR_PARS, mirrorUniforms } from './mirror.js';
 import { TRACE_PARS, traceUniforms } from './trace.js';
+import { laneUniforms, GLINT } from './lanes.js';
 
 /** The hours the view offers. el/az: the sun's height and compass direction in degrees; night: how many windows and lamps are lit. */
 export const HOURS = {
@@ -64,7 +65,7 @@ export function createSky(renderer, scene) {
   const bake = new THREE.ShaderMaterial({ uniforms: { uSun: { value: new THREE.Vector3() }, uMie: { value: 1 }, uClouds: { value: 1 } }, vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: BAKE, depthTest: false, depthWrite: false });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bake), qs = new THREE.Scene(), qc = new THREE.Camera(); quad.frustumCulled = false; qs.add(quad);
   const pm = new THREE.PMREMGenerator(renderer); let env = null;
-  const U = { uAir: { value: air.texture }, uHaze: { value: 1e-4 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uNight: { value: 0 }, uTime: { value: 0 }, uPx: { value: 1 }, uStep: { value: 0 }, mirror: mirrorUniforms(), trace: traceUniforms() }; // uPx: how much finer the shown picture is than the drawn one
+  const U = { uAir: { value: air.texture }, uHaze: { value: 1e-4 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uNight: { value: 0 }, uTime: { value: 0 }, uPx: { value: 1 }, uStep: { value: 0 }, mirror: mirrorUniforms(), trace: traceUniforms(), lane: laneUniforms() }; // uPx: how much finer the shown picture is than the drawn one
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { t: { value: full.texture }, uSunDir: U.uSunDir, uDisc: { value: 1 }, uTrue: { value: new THREE.Vector3(0, 1, 0) }, uMoon: { value: new THREE.Vector3(0, -1, 0) }, uStars: { value: 0 }, uTime: U.uTime },
     vertexShader: 'varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position*100.,1.);gl_Position=p;}',
@@ -113,8 +114,15 @@ const MIRROR = /* glsl */`#include <lights_fragment_maps>
 #define MIRR 170.
 #define TRACED
 #endif
-{float k_=MIRK;if(k_>.01){vec3 r_m=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);vec3 m_=mirrored(vWP,r_m,radiance,MIRR,roughnessFactor*7.);
+{float k_=MIRK;if(k_>.01){vec3 r_m=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);
+#ifdef STREET
+if(wet_>.02)${GLINT}
+#endif
+vec3 m_=mirrored(vWP,r_m,radiance,MIRR,roughnessFactor*7.);
 #ifdef TRACED
+#ifdef STREET
+if(wet_>.02)
+#endif
 m_=traced(vWP,inverseTransformDirection(nonPerturbedNormal,viewMatrix),r_m,m_,radiance,length(vWP-cameraPosition));
 #endif
 radiance=mix(radiance,m_,k_);}}

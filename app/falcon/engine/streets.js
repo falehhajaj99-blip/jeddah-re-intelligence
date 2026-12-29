@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { toWorld, hash } from './geo.js';
 import { withAir } from './sky.js';
 import { withRelief } from './pbr.js';
+import { LANE_PARS, FILM } from './lanes.js';
 
 /** The main roads of Jeddah built as roads: carriageways with their lanes, the strip between them, service roads, flyovers and their ramps.
     Lines, lanes, directions and bridges are OpenStreetMap's (public/geo/jeddah-roads.json); where it gives no number of lanes, the usual number for that kind of road
@@ -27,18 +28,18 @@ export function createStreets({ scene, U, hi, url }) {
   const mk = (up) => {
     const m = new THREE.MeshStandardMaterial({ roughness: 0.9, side: up ? THREE.DoubleSide : THREE.FrontSide, depthWrite: up, polygonOffset: !up, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     m.onBeforeCompile = (s) => {
-      s.uniforms.uPx = U.uPx; withAir(s, U); withRelief(s, U);
+      s.uniforms.uPx = U.uPx; Object.assign(s.uniforms, U.lane); withAir(s, U); withRelief(s, U);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aR;attribute float aK;varying vec4 vR;varying float vK;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=aR;vK=aK;');
-      s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\nvarying vec4 vR;varying float vK;
+      s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n#define STREET\n#define TRACED\n#define MIRK wet_\n#define MIRR 170.\n${LANE_PARS}\nuniform float uPx;varying vec4 vR;varying float vK;
         float hh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
         float nn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y);}
         /* a painted line w wide at distance d: fades instead of flickering when it is thinner than a dot */
         float paint(float d,float w,float px){return clamp((w*.5-abs(d))/px+.5,0.,1.)*min(1.,w/px);}`)
         .replace('#include <color_fragment>', /* glsl */`
-        float a_=vR.x,v_=vR.y,hw_=vR.z,n_=abs(vR.w),D_=length(vWP-cameraPosition),px_=max(fwidth(a_),.004),pv_=max(fwidth(v_),.004),near_=1.-smoothstep(150.,520.,D_);vec3 c_;float ro_=.9;
+        float a_=vR.x,v_=vR.y,hw_=vR.z,n_=abs(vR.w),D_=length(vWP-cameraPosition),px_=max(fwidth(a_),.004),pv_=max(fwidth(v_),.004),near_=1.-smoothstep(150.,520.,D_);vec3 c_;float ro_=.9,wet_=0.;float pp_=max(length(fwidth(vWP.xz))*uPx*.7,.004);
         float big_=nn(vWP.xz*.045),mid_=nn(vWP.xz*.37);
         if(vK<.5||vK>4.5){ /* asphalt, bleached by the sun, darker where the tyres run */
-          c_=vec3(.128,.126,.122)*(.86+.26*big_)*(.94+.12*mid_);
+          float dm_;c_=tarmac(vWP.xz,vK<.5?hw_-abs(a_):6.,0.,pp_,dm_,ro_)*1.08;wet_=(.35+.65*dm_)*(1.-smoothstep(500.,900.,D_));
           if(vK<.5){float lw_=(hw_*2.-1.)/n_,l_=(a_+hw_-.5)/lw_,t_=abs(fract(l_)-.5)*lw_;c_*=1.-.13*exp(-pow((t_-.82)/.30,2.))*(.4+.6*near_);
             float seam_=step(.55,hh(vec2(floor(v_/7.),floor(l_))))*step(.93,hh(vec2(floor(v_/21.),floor(l_)+3.)));c_*=1.-.16*seam_*near_;
             float e_=paint(hw_-.45-abs(a_),.16,px_),k_=clamp(floor(l_+.5),1.,n_-1.),d_=(l_-k_)*lw_,dash_=mix(smoothstep(-pv_,pv_,3.-mod(v_,9.)),.33,smoothstep(2.,6.,pv_));
@@ -50,10 +51,13 @@ export function createStreets({ scene, U, hi, url }) {
           float kerb_=1.-smoothstep(.34-px_,.34+px_,a_);vec2 g_=abs(fract(vWP.xz*mat2(.8,.6,-.6,.8)/.42)-.5);vec3 pave_=vec3(.40,.35,.29)*(.86+.2*big_)*(1.-.22*near_*smoothstep(.45,.49,max(g_.x,g_.y))*step(px_,.12));
           c_=pave_;if(vK<1.5&&hw_>.9){float in_=smoothstep(.62-px_,.62+px_,a_);float pl_=smoothstep(.36,.60,nn(vWP.xz*.06+9.));vec3 earth_=vec3(.36,.27,.18)*(.8+.35*mid_),grass_=mix(vec3(.075,.115,.035),vec3(.13,.16,.05),mid_)*(.7+.6*nn(vWP.xz*2.1));c_=mix(pave_,mix(earth_,grass_,pl_),in_);}
           c_=mix(c_,vec3(.50,.48,.44)*(.9+.2*mid_),kerb_);
+          /* a side street comes in: the pavement opens for it */
+          if(vK>1.5){vec4 ln_=lane(vWP.xz);float o_=smoothstep(-.05-pp_,.05+pp_,ln_.x)*(1.-ln_.w)*laneIn(vWP.xz);if(o_>.001){float dm_,r2_;vec3 t_=tarmac(vWP.xz,max(ln_.x,0.),0.,pp_,dm_,r2_);c_=mix(c_,t_,o_);ro_=mix(ro_,r2_,o_);wet_=o_*(.35+.65*dm_);}}
         }else{ /* concrete of a flyover, stained from its joints down */
           c_=vec3(.46,.43,.38)*(.82+.26*nn(vec2(v_*.35,vWP.y*.12)))*(1.-.35*step(.985,fract(v_/12.))*near_)*(.9+.14*mid_);}
-        diffuseColor.rgb=c_;Relief r_=relief(vWP.xz/1.7,2.);float am_=(1.-smoothstep(90.,320.,D_));vec2 slope_=r_.n*(vK<.5?.42:.6)*am_*(vK>2.5&&vK<4.5?0.:1.);float open_=mix(1.,r_.o,am_*.8);diffuseColor.rgb*=mix(1.,.62+.42*r_.o,am_);`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(ro_+r_.r*.2*am_-(vK<.5?.10:0.),.4,1.);');
+        diffuseColor.rgb=c_;Relief r_=relief(vWP.xz/1.7,2.);float am_=(1.-smoothstep(90.,320.,D_));vec2 slope_=r_.n*(1.-.86*wet_)*(vK<.5?.42:.6)*am_*(vK>2.5&&vK<4.5?0.:1.);float open_=mix(1.,r_.o,am_*.8);diffuseColor.rgb*=mix(1.,.62+.42*r_.o,am_);`)
+        .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${FILM}`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(ro_+r_.r*(wet_>.01?.06:.2)*am_,.12,1.);');
     };
     m.customProgramCacheKey = () => `street${up ? 1 : 0}`; return m;
   };

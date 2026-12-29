@@ -195,6 +195,11 @@ Skin skin(vec3 k,vec3 wp){
     vec2 q=vec2(u,v)/1.5,i_=floor(q),f_=fract(q);float far=smoothstep(.2,.6,max(wu,wv)/1.5),r=h21(i_+4.),z=mod(i_.x+i_.y,2.)<.5?f_.y:1.-f_.y,a=max(wu,wv)/1.5;
     float hole=mix(smoothstep(-a,a,(.80-z)*.5-abs(f_.x-.5)-.03)*step(.18,z)*step(r,.86),.24,far);vec3 c=t==26?vec3(.55,.49,.41):vec3(.56,.35,.19);
     o.col=mix(c*(.86+.18*vn(vec2(u,v)*.35)),vec3(.03,.028,.025),hole);o.rough=mix(.62,.4,hole);o.em=vec3(1.,.66,.28)*uNight*hole*.55;
+  }else if(t==28){o.col=vec3(.60,.62,.68);o.rough=.4;o.em=mix(vec3(.16,.22,1.),vec3(.62,.16,1.),.5+.5*sin(u*.045+uTime*.25))*(.03+uNight*2.6);
+  }else if(t==29){vec2 q=wp.xz*.9;float a_=1.-smoothstep(.1,.6,max(wu,wv));o.col=mix(vec3(.030,.105,.115),vec3(.055,.170,.165),vn(wp.xz*.25));o.rough=.06;o.metal=.82;o.b=(vec2(vn(q+uTime*.7),vn(q+7.-uTime*.6))-.5)*.16*a_;o.em=vec3(.02,.17,.36)*uNight*.17;
+  }else if(t==30){vec2 q=mod(wp.xz,64.);float g=vn(q*2.4+wp.y),h=vn(q*9.+wp.y*7.);o.col=mix(vec3(.030,.055,.016),vec3(.095,.135,.040),g*.55+h*.45);o.rough=.95;
+  }else if(t==31){vec2 q=wp.xz/vec2(.6,.3),i_=mod(floor(q),vec2(83.,97.));float far=smoothstep(.15,.5,max(wu,wv)),r=mix(step(.90,h21(i_+3.)),.1,far),j=mix(fp(q.x,.02,.98,wu/.6)*fp(q.y,.04,.96,wv/.3),.92,far);o.col=mix(vec3(.55,.53,.485),vec3(.15,.15,.15),r)*(.86+.2*vn(wp.xz*.35))*mix(.65,1.,j);o.rough=.62;
+  }else if(t==32){vec2 q=wp.xz/vec2(.9,.45),i_=mod(floor(q),vec2(83.,97.));float far=smoothstep(.2,.7,max(wu,wv)),r=mix(h21(i_+6.),.5,far),j=mix(fp(q.x,.015,.985,wu/.9)*fp(q.y,.03,.97,wv/.45),.94,far);o.col=mix(vec3(.21,.215,.21),vec3(.36,.355,.335),r)*(.85+.2*vn(wp.xz*.3))*mix(.6,1.,j);o.rough=.6;
   }else if(t==22){float s=fp(u/8.56,.0,.985,wu/8.56)*fp(v/8.2,.0,.985,wv/8.2);o.col=vec3(.70,.71,.71)*mix(.84,1.,s)*(.92+.12*vn(vec2(u,v)*.1));o.rough=.46;o.metal=.08;o.em=vec3(.10,.28,1.)*uNight*.22;
   }else if(t==0||t==2||t==3||t==6||t==8){
     float fh=t==6?4.1:4.25,bw=t==6?3.2:1.5;float x=u/bw,y=v/fh,fx=wu/bw,fy=wv/fh;vec2 id=vec2(floor(x),floor(y));float far=smoothstep(.25,.9,max(fx,fy));
@@ -227,7 +232,8 @@ Skin skin(vec3 k,vec3 wp){
   }else if(t==14){float b=fp((v-132.)/6.,.12,.62,wv/6.),x=1.-fp(u/1.7,.06,.94,wu/1.7);o.col=mix(vec3(.70,.70,.68),vec3(.10,.15,.20),b*(1.-x*.7));o.rough=mix(.35,.08,b);o.metal=.8*b;o.em=vec3(1.,.85,.6)*uNight*(.10+.30*b);
   }else if(t==12){float g=fp(u/2.2,.0,.5,wu/2.2)*fp(v/2.6,.0,.6,wv/2.6);o.col=mix(vec3(.36,.25,.06),vec3(.10,.085,.06),g*.8);o.rough=.6;
   }else if(t==13){float g=vn(wp.xz*.35);o.col=mix(vec3(.42,.37,.30),vec3(.07,.13,.045)*(.7+.7*vn(wp.xz*2.)),smoothstep(.42,.55,g));o.rough=.95;}
-  o.col*=mix(.62,1.,smoothstep(-.5,t>15?4.:10.,t==9||t==13||t==25||abs(vNW.y)>.7?99.:v));return o;}`;
+  if(t==24||t==31||t==32){vec2 q=mod(wp.xz,17.)-8.5;o.em=o.col*vec3(1.,.74,.45)*uNight*(.10+.62*exp(-dot(q,q)/22.));} /* a court under its lamps */
+  o.col*=mix(.62,1.,smoothstep(-.5,t>15?4.:10.,t==9||t==13||t==25||t>27||abs(vNW.y)>.7?99.:v));return o;}`;
 
 export function createLandmarks({ scene, U }) {
   const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
@@ -240,7 +246,7 @@ export function createLandmarks({ scene, U }) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{int t=int(vK.z+.5);if(t==0||t==2||t==6){vec2 b_=t==6?vec2(3.2,4.1):vec2(1.5,4.25),i_=floor(vK.xy/b_);float k_=1.-smoothstep(.2,.7,max(fwidth(vK.x)/b_.x,fwidth(vK.y)/b_.y));normal=normalize(normal+(vec3(h21(i_),h21(i_+5.),h21(i_+9.))-.5)*.05*k_);}}');
   };
   mat.customProgramCacheKey = () => 'landmark';
-  let closed = false; const trash = [mat], all = LIST.map((l) => { const [x, z] = toWorld(l.lng, l.lat), m = l.make?.() ?? { solids: [], clear: null }, w = (p) => p.map(([e, n]) => [x + e, z - n]); return { ...l, x, z, o: m.o, solids: m.solids.map(([p, h]) => ({ p: w(p), h })), clear: m.clear && w(m.clear), mesh: null }; });
+  let closed = false; const trash = [mat], all = LIST.map((l) => { const [x, z] = toWorld(l.lng, l.lat), m = l.make?.() ?? { solids: [], clear: null }, w = (p) => p.map(([e, n]) => [x + e, z - n]); return { ...l, x, z, o: m.o, solids: m.solids.map(([p, h]) => ({ p: w(p), h })), clear: m.clear && w(m.clear), palms: m.palms?.map(([e, n, s]) => [x + e, z - n, s]), mesh: null }; });
   for (const l of all) { const ps = l.solids.flatMap((s) => s.p); if (!ps.length) { l.c = [l.x, l.z]; l.r = 4; l.top = 0; continue; } const X = ps.map((p) => p[0]), Z = ps.map((p) => p[1]); l.c = [(Math.min(...X) + Math.max(...X)) / 2, (Math.min(...Z) + Math.max(...Z)) / 2]; l.r = Math.hypot(Math.max(...X) - Math.min(...X), Math.max(...Z) - Math.min(...Z)) / 2; l.top = Math.max(...l.solids.map((s) => s.h)); }
 
   function flag(l) {
@@ -318,6 +324,8 @@ export function createLandmarks({ scene, U }) {
     /** where a tall tower stands in the way: 1 to the right of the path, -1 to the left, 0 clear */
     around(x, z, y, dx, dz) { for (const l of all) { if (l.top < 100 || y > l.top + 12) continue; const ex = l.c[0] - x, ez = l.c[1] - z, d = Math.hypot(ex, ez), r = Math.min(l.r, 62) + 22; if (d > 520 || d < 1) continue; const f = ex * dx + ez * dz, s = ex * dz - ez * dx; if (f > 0 && Math.abs(s) < r) return (s > 0 ? -1 : 1) * clamp((520 - d) / 260, 0.2, 1); } return 0; },
     list: all.map(({ id, name, en, lng, lat, top, from, r }) => ({ id, name, en, lng, lat, top, from, size: r })),
+    /** palms and trees that belong to one of them: x, z, size */
+    palms: all.filter((l) => l.palms).map((l) => ({ x: l.x, z: l.z, list: l.palms })),
     middle(id) { return all.find((l) => l.id === id).c; },
     dispose() { closed = true; for (const l of all) if (l.mesh) scene.remove(l.mesh); trash.forEach((t) => t.dispose()); },
   };

@@ -5,21 +5,42 @@ import { tileSize, tileX, tileZ, tileOf, hash } from './geo.js';
 import { withAir } from './sky.js';
 import { withSurface } from './pbr.js';
 import { createStreets, CELL as WIDE } from './streets.js';
+import { createLanes } from './lanes.js';
 
 /** Moving cars, street lamps and palms along the real main roads (OpenStreetMap). The roads are real; what stands or drives on them is decoration. */
-export function createRoads({ scene, U, hi, heightAt, ways, url: roadsUrl }) {
+export function createRoads({ renderer, scene, U, hi, heightAt, roofAt, known, covers, groups = [], ways, url: roadsUrl, lanesUrl }) {
   const streets = createStreets({ scene, U, hi, url: roadsUrl }), groves = new Map(); // lamps and palms, by cell of the road network
   const tiles = new Map(), MAX = hi ? 340 : 150; let url = null; const got = fetch('https://tiles.openfreemap.org/planet').then((r) => r.json()).then((j) => { url = j.tiles[0]; }); got.catch(() => {});
   const mat = (o, key, fs) => { const m = key === 'car' ? new THREE.MeshPhysicalMaterial(o) : new THREE.MeshStandardMaterial(o); m.onBeforeCompile = (s) => { s.uniforms.uNight = U.uNight; withAir(s, U); if (key === 'palm') withSurface(s, U, 4, 1.1, 1.6); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aL;varying float vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=aL;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vL;uniform float uNight;').replace('#include <emissivemap_fragment>', fs); }; m.customProgramCacheKey = () => key; return m; };
-  // a saloon car from its side outline: 0 paint, 1 glass and tyres, 2 headlights, 3 tail lights
+  // a saloon car drawn over ten ribs, each from sill to shoulder to roof: 0 paint, 1 glass, tyres and trim, 2 headlights, 3 tail lights
   const carG = (() => {
-    const P = [], C = [], L = [], I = [], q = (a, c, l) => { const k = P.length / 3; a.forEach((v) => { P.push(...v); C.push(...c); L.push(l); }); I.push(k, k + 1, k + 2, k, k + 2, k + 3); };
-    const S = [[-2.25, 0.35], [-2.25, 0.78], [-1.15, 0.92], [-0.45, 1.42], [1.05, 1.42], [1.75, 0.98], [2.25, 0.92], [2.25, 0.35]], w = [0.86, 0.9, 0.88, 0.68, 0.68, 0.86, 0.88, 0.86], white = [1, 1, 1], dark = [0.03, 0.035, 0.04];
-    for (let i = 0; i < 7; i++) { const [z, y] = S[i], [a, b] = S[i + 1]; q([[-w[i], y, z], [w[i], y, z], [w[i + 1], b, a], [-w[i + 1], b, a]].reverse(), i === 2 || i === 4 ? dark : white, i === 2 || i === 4 ? 1 : 0); }
-    for (const s of [-1, 1]) { const o = (a) => (s < 0 ? a : a.reverse()); q(o([[s * 0.88, 0.35, -2.25], [s * 0.88, 0.35, 2.25], [s * 0.89, 0.95, 2.2], [s * 0.89, 0.86, -1.9]]), white, 0); q(o([[s * 0.875, 0.93, -1.1], [s * 0.875, 0.95, 1.7], [s * 0.68, 1.42, 1.05], [s * 0.68, 1.42, -0.45]]), dark, 1);
-      for (const z of [-1.4, 1.4]) q(o([[s * 0.90, 0, z - 0.33], [s * 0.90, 0, z + 0.33], [s * 0.90, 0.64, z + 0.3], [s * 0.90, 0.64, z - 0.3]]), dark, 1);
-      q([[s * 0.8 - 0.2, 0.55, -2.27], [s * 0.8 + 0.05, 0.55, -2.27], [s * 0.8 + 0.05, 0.74, -2.27], [s * 0.8 - 0.2, 0.74, -2.27]].reverse(), white, 2); q([[s * 0.75 - 0.22, 0.62, 2.27], [s * 0.75 + 0.1, 0.62, 2.27], [s * 0.75 + 0.1, 0.82, 2.27], [s * 0.75 - 0.22, 0.82, 2.27]], [0.4, 0.02, 0.01], 3); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aL', new THREE.Float32BufferAttribute(L, 1)); g.setIndex(I); const u = g.toNonIndexed(); u.computeVertexNormals(); return u;
+    const P = [], N = [], C = [], L = [], white = [1, 1, 1], dark = [0.03, 0.035, 0.04], trim = [0.09, 0.09, 0.095];
+    const tri = (v, n, c, l) => { for (const k of [0, 1, 2, 0, 2, 3]) { P.push(...v[k]); N.push(...n[k]); C.push(...c); L.push(l); } };
+    const nor = (a, b, c) => { const u = b.map((v, i) => v - a[i]), w = c.map((v, i) => v - a[i]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1; return n.map((v) => v / l); };
+    const flat = (v, c, l) => { const n = nor(v[0], v[1], v[2]); tri(v, [n, n, n, n], c, l); };
+    // along the car: height of the shoulder, of the top, half width, half width of the top
+    const R = [[-2.30, 0.60, 0.62, 0.68, 0.58], [-2.16, 0.72, 0.75, 0.80, 0.70], [-1.5, 0.80, 0.87, 0.88, 0.74], [-0.98, 0.86, 0.94, 0.90, 0.74], [-0.22, 0.90, 1.38, 0.905, 0.63], [0.5, 0.91, 1.45, 0.905, 0.63], [1.12, 0.93, 1.39, 0.90, 0.62], [1.78, 0.95, 1.05, 0.88, 0.70], [2.17, 0.93, 0.98, 0.84, 0.70], [2.30, 0.62, 0.66, 0.76, 0.62]];
+    const rib = ([z, b, t, w, r]) => [[w - 0.05, 0.22, z], [w, 0.46, z], [w, b - 0.07, z], [w - 0.035, b, z], [r + 0.035, t - 0.05, z], [r - 0.07, t, z], [0, t + 0.025, z]], G = R.map(rib);
+    for (const s of [1, -1]) {
+      const at = (i, j) => { const [x, y, z] = G[i][j]; return [x * s, y, z]; }, face = (i, j) => { const n = nor(at(i, j), at(i, j + 1), at(i + 1, j)); return n.map((v) => v * s); };
+      for (let j = 0; j < 6; j++) for (let i = 0; i < 9; i++) {
+        const mid = (a, b) => { const n = a.map((v, k) => v + b[k]), l = Math.hypot(...n) || 1; return n.map((v) => v / l); }, f = face(i, j), n0 = i ? mid(f, face(i - 1, j)) : f, n1 = i < 8 ? mid(f, face(i + 1, j)) : f;
+        const glass = (j === 3 && i > 2 && i < 7) || (j > 3 && (i === 3 || i === 6)), v = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)], n = [n0, n0, n1, n1]; if (s < 0) { v.reverse(); n.reverse(); }
+        tri(v, n, glass ? dark : j === 0 ? trim : white, glass || j === 0 ? 1 : 0);
+      }
+      for (const [i, z, d] of [[0, -2.301, 1], [9, 2.301, -1]]) for (let j = 0; j < 6; j++) { const a = G[i][j], b = G[i][j + 1], v = [[0, a[1], z], [a[0] * s, a[1], z], [b[0] * s, b[1], z], [0, b[1], z]]; if (s * d > 0) v.reverse(); flat(v, j === 0 ? trim : white, j === 0 ? 1 : 0); }
+      // the pillar between the two side windows
+      { const x = (t) => 0.905 - 0.035 - 0.21 * t + 0.006, v = [[x(0) * s, 0.90, 0.40], [x(0) * s, 0.90, 0.50], [x(1) * s, 1.38, 0.50], [x(1) * s, 1.38, 0.40]]; if (s > 0) v.reverse(); flat(v, trim, 1); }
+      for (const z of [-1.40, 1.38]) { // the arch, the tyre, its rim
+        const disc = (r, x, c, m, low) => { for (let k = 0; k < m; k++) { const a = k / m * 6.2832, b = (k + 1) / m * 6.2832, p = (t) => [s * x, Math.max(low, 0.33 + Math.sin(t) * r), z + Math.cos(t) * r], v = [[s * x, 0.33, z], p(a), p(b), p(b)]; if (s > 0) v.reverse(); const n = [s, 0, 0]; tri(v, [n, n, n, n], c, 1); } };
+        disc(0.41, 0.909, [0.012, 0.012, 0.013], 9, 0.23); disc(0.325, 0.915, dark, 10, 0.005); disc(0.20, 0.921, [0.42, 0.43, 0.44], 7, 0);
+        for (let k = 0; k < 6; k++) { const a = -k / 6 * 3.1416, b = -(k + 1) / 6 * 3.1416, p = (t, x) => [s * x, 0.33 + Math.sin(t) * 0.325, z + Math.cos(t) * 0.325]; flat([p(a, 0.70), p(b, 0.70), p(b, 0.915), p(a, 0.915)], dark, 1); }
+      }
+      const lamp = (x0, x1, y0, y1, z, c, l) => { const v = [[x0 * s, y0, z], [x1 * s, y0, z], [x1 * s, y1, z], [x0 * s, y1, z]]; if ((s > 0) === (z < 0)) v.reverse(); flat(v, c, l); };
+      lamp(0.36, 0.66, 0.48, 0.58, -2.306, white, 2); lamp(0.36, 0.72, 0.48, 0.60, 2.306, [0.4, 0.02, 0.01], 3); lamp(0, 0.32, 0.36, 0.54, -2.305, dark, 1);
+      { const v = [[0.86 * s, 0.92, -0.72], [1.02 * s, 0.93, -0.70], [1.02 * s, 1.05, -0.70], [0.86 * s, 1.04, -0.72]]; flat(v, white, 0); } // mirror
+    }
+    const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', P, 3], ['normal', N, 3], ['color', C, 3], ['aL', L, 1]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); return g;
   })();
   const carM = mat({ vertexColors: true, roughness: 0.42, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.06, side: THREE.DoubleSide } /* metal flake under clear lacquer */, 'car', 'if(vL>2.5)totalEmissiveRadiance+=vec3(1.,.03,.01)*(.25+uNight*5.);else if(vL>1.5)totalEmissiveRadiance+=vec3(1.,.9,.7)*uNight*9.;');
   const cars = new THREE.InstancedMesh(carG, carM, MAX); cars.castShadow = true; cars.layers.set(2); cars.frustumCulled = false; cars.count = 0; cars.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(cars);
@@ -39,6 +60,8 @@ export function createRoads({ scene, U, hi, heightAt, ways, url: roadsUrl }) {
   const palmM = mat({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }, 'palm', '');
   const poolG = new THREE.PlaneGeometry(36, 36).rotateX(-Math.PI / 2);
   const poolM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uNight: U.uNight }, vertexShader: 'varying vec2 q;varying float d;void main(){q=uv*2.-1.;vec4 p=viewMatrix*modelMatrix*instanceMatrix*vec4(position,1.);d=-p.z;gl_Position=projectionMatrix*p;}', fragmentShader: 'varying vec2 q;varying float d;uniform float uNight;void main(){float r=dot(q,q);gl_FragColor=vec4(vec3(1.,.70,.40)*exp(-r*5.5)*(1.-r)*step(r,1.)*uNight*.15*exp(-d*.0006),1.);}' });
+
+  const lanes = createLanes({ renderer, scene, U, hi, url: lanesUrl, roofAt, known, covers, kit: { carG, carM, lampG, lampM, poolG, poolM, PAINT } });
 
   // the light each lamp throws, seen in the dusty air
   const coneG = new THREE.CylinderGeometry(0.22, 4.6, 9.7, 14, 1, true).translate(2.3, 5.05, 0);
@@ -63,12 +86,14 @@ export function createRoads({ scene, U, hi, heightAt, ways, url: roadsUrl }) {
     const f = free(palm); const by = new Map(), size = (x, z) => 0.8 + 0.5 * hash(x, z, 2); for (const q of f) { const k = `${Math.floor(q[0] / CELL)}/${Math.floor(q[1] / CELL)}`; if (!by.has(k)) by.set(k, []); by.get(k).push(q); }
     for (const [k, l] of by) { if (groves.get(c.k) !== t) return; const [i, j] = k.split('/').map(Number), a = mk(l, palmG, palmM, size, true), b = mk(l, palmFarG, palmM, size, false); a.visible = false; t.cells.push({ a, b, x: (i + 0.5) * CELL, z: (j + 0.5) * CELL }); yield; }
   }
+  const own = groups.map((g) => { const [a, b] = [palmG, palmFarG].map((geo) => { const o = new THREE.InstancedMesh(geo, palmM, g.list.length); g.list.forEach(([x, z, s], i) => { Q.setFromAxisAngle(UP, hash(x, z) * 6.28); o.setMatrixAt(i, M.compose(P.set(x, 0, z), Q, Z.set(s, s, s))); }); o.castShadow = geo === palmG; o.layers.set(2); o.computeBoundingSphere(); o.visible = false; scene.add(o); return o; }); return { ...g, a, b }; });
   const drop = (k) => { tiles.delete(k); ways?.drop(k); }, clear = (k, t) => { t.set.forEach((o) => { scene.remove(o); o.dispose(); }); groves.delete(k); };
   const EU = new THREE.Euler(), spot = (c, time) => { let u = (c.h * c.l.len + time * c.v) % c.l.len; if (c.dir < 0) u = c.l.len - u; return at(c.l, u, c.off * c.dir); };
   const run = []; let look = 0, job = null;
   return {
-    streets, kinds: () => [[carM, 2, true], [lampM, 1], [palmM, 1, true], [poolM, 1], [coneM, 1], ...streets.kinds()],
+    streets, lanes, kinds: () => [[carM, 2, true], [lampM, 1], [palmM, 1, true], [poolM, 1], [coneM, 1], ...streets.kinds()],
     update(x, z, dt, time) {
+      lanes.step(x, z, time);
       if (job) { if (job.next().done) job = null; } else streets.update(x, z, time);
       if (time > look) {
         look = time + 0.7; const [X, Y] = tileOf(x, z, 14), s = tileSize(14), keep = new Set();
@@ -77,6 +102,7 @@ export function createRoads({ scene, U, hi, heightAt, ways, url: roadsUrl }) {
         if (streets.ready) { let one = false; for (const c of streets.cells.values()) { const d = Math.hypot(Math.max(0, Math.abs(c.x - x) - WIDE / 2), Math.max(0, Math.abs(c.z - z) - WIDE / 2)), t = groves.get(c.k); if (t) { if (d > (hi ? 1500 : 1000)) clear(c.k, t); } else if (!one && !job && d < (hi ? 1200 : 750)) { job = plant(c); one = true; } } }
         const lit = U.uNight.value > 0.02; for (const t of groves.values()) for (const o of t.glow) o.visible = lit; // lamps give no light by day, so nothing is drawn for it
         for (const t of groves.values()) for (const c of t.cells) { c.a.visible = Math.hypot(c.x - x, c.z - z) < NEAR + CELL * 0.71; c.b.visible = !c.a.visible; }
+        for (const g of own) { const d = Math.hypot(g.x - x, g.z - z); g.a.visible = d < NEAR + 240; g.b.visible = !g.a.visible && d < 1200; }
         // which cars are near enough to draw
         run.length = 0; const R = hi ? 950 : 600;
         for (const l of streets.lines) {
@@ -88,6 +114,6 @@ export function createRoads({ scene, U, hi, heightAt, ways, url: roadsUrl }) {
       }
       run.forEach((c, i) => { const q = spot(c, time); Q.setFromEuler(EU.set(Math.atan(q[5] * c.dir), Math.atan2(-q[2] * c.dir, -q[3] * c.dir), 0, 'YXZ')); cars.setMatrixAt(i, M.compose(P.set(q[0], 0.14 + q[4], q[1]), Q, Z.set(1, 1, 1))); }); cars.count = run.length; cars.instanceMatrix.needsUpdate = true;
     },
-    dispose() { [...tiles.keys()].forEach(drop); [...groves].forEach(([k, t]) => clear(k, t)); streets.dispose(); cars.dispose(); [carG, lampG, palmG, palmFarG, poolG, coneG, coneM, carM, lampM, palmM, poolM].forEach((o) => o.dispose()); },
+    dispose() { [...tiles.keys()].forEach(drop); [...groves].forEach(([k, t]) => clear(k, t)); streets.dispose(); lanes.dispose(); own.forEach((g) => { scene.remove(g.a, g.b); g.a.dispose(); g.b.dispose(); }); cars.dispose(); [carG, lampG, palmG, palmFarG, poolG, coneG, coneM, carM, lampM, palmM, poolM].forEach((o) => o.dispose()); },
   };
 }

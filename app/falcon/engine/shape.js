@@ -3,7 +3,7 @@ import { clamp, mix } from './geo.js';
 
 /** The kinds of surface the landmark shader can draw, and a small builder for the shapes that carry them. */
 export const K = { GLASS: 0, STONE: 1, LED: 2, SLOT: 3, METAL: 4, SQUARES: 5, RIBS: 6, RAW: 7, LOBBY: 8, ROOF: 9, DARK: 10, PALE: 11, FORM: 12, GARDEN: 13, PEARL: 14,
-  SCREEN: 16, VAULT: 17, DIAMOND: 18, PIXEL: 19, RELIEF: 20, LATTICE: 21, SHELL: 22, LAMP: 23, FLOOR: 24, GLOBE: 25,
+  SCREEN: 16, VAULT: 17, DIAMOND: 18, PIXEL: 19, RELIEF: 20, LATTICE: 21, SHELL: 22, LAMP: 23, FLOOR: 24, GLOBE: 25, /** a line of coloured light, water in a basin, clipped green, pale paving with dark stones in it, grey setts */ NEON: 28, POOL: 29, HEDGE: 30, PROM: 31, SETTS: 32,
   /** plain panels, ribbed metal, arcades and big-paned glass, each in any colour of the list in the shader */
   PANEL: (c) => 100 + c, RIB: (c) => 200 + c, ARCADE: (c) => 300 + c, PANE: (c) => 400 + c, /** a wall pierced with small triangles, lit from behind at night: 0 pale stone, 1 gold */ PERF: (c) => 26 + c, /** windows of homes: black frames, curtains behind some, a lamp on in some at night */ HOME: 500, /** a panel or ribbed wall washed with light from above */ WASH: (k) => 500 + k };
 
