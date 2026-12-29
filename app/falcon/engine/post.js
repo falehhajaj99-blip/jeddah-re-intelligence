@@ -69,7 +69,7 @@ export function createPost(renderer) {
       vec3 c=texture2D(t,vUv).rgb,n=texture2D(t,vUv+vec2(0.,opx.y)).rgb,s=texture2D(t,vUv-vec2(0.,opx.y)).rgb,e_=texture2D(t,vUv+vec2(opx.x,0.)).rgb,w=texture2D(t,vUv-vec2(opx.x,0.)).rgb;
       /* bring the edges up to full strength, never past what stands beside them */
       vec3 lo=min(c,min(min(n,s),min(e_,w))),hi=max(c,max(max(n,s),max(e_,w)));c=clamp(c+(c-(n+s+e_+w)*.25)*.85,lo-(hi-lo)*.06,hi+(hi-lo)*.06);c=clamp(c,0.,.995);c=c/(1.-max(c.r,max(c.g,c.b)));
-      vec2 q=(vUv-box.xy)/box.zw;if(all(greaterThan(q,vec2(0.)))&&all(lessThan(q,vec2(1.)))){vec4 b=texture2D(own,q);c=c*(1.-b.a)+b.rgb;}
+      vec2 q=(vUv-box.xy)/box.zw;if(all(greaterThan(q,vec2(0.)))&&all(lessThan(q,vec2(1.)))){vec4 b=texture2D(own,q);float a=min(1.,sqrt(b.a)*1.12);c=mix(c,b.rgb/max(b.a,1e-3),a);}
       c+=texture2D(glow,vUv).rgb*.22+texture2D(rays,vUv).rgb*ray;
       vec2 e=(vUv-.5)*vec2(min(asp,1.4),1.);c*=ex*(1.-dot(e,e)*.30);
       c=aces(c*1.25);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.10);

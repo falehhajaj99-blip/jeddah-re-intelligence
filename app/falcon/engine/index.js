@@ -62,7 +62,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
 
   /* ----- flying ----- */
   const pos = V(), vel = V(), q = new THREE.Quaternion(), camP = V(), camL = V(), camU = V(0, 1, 0), input = { x: 0, y: 0, gas: 1 / 3, boost: false }, tmp = V(), tm2 = V(), qa = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
-  let yaw = 0, pitch = 0, roll = 0, speed = 34, mode = 'free', holdT = 0, arrivedAt = 0, orbit = 0, flapT = 0, snap = true, time = 0;
+  let yaw = 0, pitch = 0, roll = 0, speed = 34, mode = 'free', holdT = 0, arrivedAt = 0, orbit = 0, flapT = 0, beat = true, power = 0, spd = 34, snap = true, time = 0;
   function place(x, z, y, dir) { pos.set(x, Math.max(y, heightAt(x, z) + 15), z); yaw = dir; pitch = -0.05; roll = 0; speed = 38; q.setFromEuler(eul.set(pitch, yaw, 0)); snap = true; post.reset(); snapped = true; city.update(x, z, -Math.sin(yaw), -Math.cos(yaw)); }
   const find = (id) => all.find((t) => t.id === id);
   /** Fly to a target. One far across the city is first brought near, so no one waits out minutes of travel. */
@@ -143,9 +143,12 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   }
   const FU = V(0, 1, 0), tmp3 = V();
   function wings(dt) {
-    flapT -= dt; if (flapT < -2.4) flapT = 1.1 + Math.random() * 1.2; // beats in bursts, glides between
-    const hold = mode === 'hold', climb = Math.max(0, pitch) * 1.8, dive = clamp((-pitch - 0.30) * 2.2 + (speed - 80) / 50, 0, 1), d = goal && !hold ? Math.hypot(goal.x - pos.x, goal.z - pos.z) : 1e9, brake = hold ? 0.85 : Math.max(mode === 'free' ? slow_ : 0, clamp(1 - (d - 40) / 170, 0, 0.8));
-    bird.update(dt, { flap: hold ? 0.74 : clamp((flapT > 0 ? 0.55 : 0.03) + climb + brake * 0.6 - dive, 0.02, 1), tuck: hold ? 0 : dive * 0.92 * (1 - brake), brake, legs: hold ? 1 : clamp((brake - 0.35) * 2, 0, 1), bank: clamp(roll, -1, 1) });
+    const hold = mode === 'hold', gain = (speed - spd) / Math.max(dt, 1e-3); spd = speed; power = mix(power, hold ? 0 : clamp(vel.y / 14, -1, 1.2) + clamp(gain / 16, -1, 1) + Math.abs(roll) * 0.35, ease(5, dt));
+    // beats in bursts with glides between them; without a pause where it climbs, gains speed or turns hard
+    flapT -= dt; if (flapT < 0) { beat = !beat; flapT = beat ? (hold ? 1.6 : 1.1) + Math.random() * 1.5 : hold ? 0.35 + Math.random() * 0.5 : 0.9 + Math.random() * 1.9; }
+    const dive = clamp((-pitch - 0.30) * 2.2 + (speed - 80) / 50, 0, 1), d = goal && !hold ? Math.hypot(goal.x - pos.x, goal.z - pos.z) : 1e9, brake = hold ? (holdT < 1.4 ? 0.95 : beat ? 0.72 : 0.5) : Math.max(mode === 'free' ? slow_ : 0, clamp(1 - (d - 40) / 170, 0, 0.8));
+    const flap = hold ? (holdT < 1.4 ? 0.95 : beat ? 0.62 : 0.10) : clamp((power > 0.38 ? 0.40 + power * 0.5 : beat && power > -0.25 ? 0.46 : 0.02) + brake * 0.6 - dive * 1.2, 0.02, 1);
+    bird.update(dt, { flap, tuck: hold ? 0 : clamp(Math.max(dive * 0.92, flap < 0.1 ? clamp((speed - 34) / 60, 0, 1) * 0.30 : 0), 0, 1) * (1 - brake), brake, legs: hold ? 1 : clamp((brake - 0.35) * 2, 0, 1), bank: clamp(roll, -1, 1), pitch, air: hold ? 0.12 : clamp(speed / 92, 0, 1) });
     bird.root.position.copy(pos); bird.root.quaternion.copy(q);
   }
 
