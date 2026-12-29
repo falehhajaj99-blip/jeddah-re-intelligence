@@ -52,11 +52,10 @@ export type IngestRun = { id: number; source_file: string; rows_read: number | n
 
 export const cityQuarters = () => q<CityQuarter[]>('city_quarter_stats?select=*&order=quarter');
 export const districtScores = async () => (await q<DistrictScore[]>('district_scores_fair?select=*&order=val_cur.desc')).map(withSea);
-/** Distance to the sea, measured on lib/coast.json: [from the nearest edge, from the middle when the stored figure is wrong].
- *  26 districts were stored too near: OpenStreetMap draws the flood drain along Al Haramain Road as coast (way 1463901266).
- *  scripts/sea-distance.py makes the file. */
+/** Distance to the sea in km, straight lines: [from the nearest edge, from the middle]. Checked against the Local Plan Atlas
+ *  1445H and the satellite picture; made by scripts/sea-distance.py, which says what was wrong in the stored figures. */
 const SEA = seaDistance as Record<string, number[]>;
-const withSea = (d: DistrictScore): DistrictScore => { const s = SEA[d.id]; return s ? { ...d, sea_near_km: s[0], sea_km: d.sea_km == null ? null : s[1] ?? d.sea_km } : d; };
+const withSea = (d: DistrictScore): DistrictScore => { const s = SEA[d.id]; return s ? { ...d, sea_near_km: s[0], sea_km: s[1] } : d; };
 /** The market figures behind the opportunity points as they stood `back` quarters ago, for today's districts. */
 export type FactsAt = { id: number; upto: string; price_mom: number; deals_adj: number; deals_prev_adj: number };
 export const factsAt = (back: number) => q<FactsAt[]>(`rpc/district_facts_at?back=${back}`);
