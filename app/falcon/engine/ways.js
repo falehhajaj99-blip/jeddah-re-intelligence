@@ -1,4 +1,5 @@
 import { hash } from './geo.js';
+import { streetAr } from './names.js';
 
 const RANK = { motorway: 5, trunk: 5, primary: 4, secondary: 3, tertiary: 2 };
 const same = (a, b) => a === b || a.startsWith(b + ' ') || b.startsWith(a + ' ');
@@ -9,7 +10,7 @@ export function createWays({ tags, ar, phone, roofAt, toLngLat }) {
   /** the named lines of one map tile */
   function add(k, layer, x0, z0, s) {
     const L = []; for (let i = 0; i < layer.length; i++) {
-      const f = layer.feature(i), q = f.properties, a = q['name:ar'] || q.name, e = q['name:en'] || q['name:latin'] || a; if (f.type !== 2 || !a || /^[A-Z0-9]{1,3}([-\s]?[A-Z0-9]{1,3})?$/.test(a) || q.class === 'path' || q.class === 'rail') continue; // bare codes of streets not named yet
+      const f = layer.feature(i), q = f.properties, raw = q['name:ar'] || q.name, a = streetAr(raw), e = q['name:en'] || q['name:latin'] || raw; if (f.type !== 2 || !a || /^[A-Z0-9]{1,3}([-\s]?[A-Z0-9]{1,3})?$/.test(a) || q.class === 'path' || q.class === 'rail') continue; // bare codes of streets not named yet
       for (const g of f.loadGeometry()) { const p = g.map((c) => [x0 + c.x / layer.extent * s, z0 + c.y / layer.extent * s]); if (p.length > 1) L.push({ ar: a, en: e, rank: RANK[q.class] ?? 1, p, trade: null, at: null }); }
     }
     tiles.set(k, L);
