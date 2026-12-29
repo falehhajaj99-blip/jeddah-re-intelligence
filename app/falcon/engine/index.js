@@ -10,6 +10,7 @@ import { createRoads } from './roads.js';
 import { createWays } from './ways.js';
 import { createPost } from './post.js';
 import { createMirror } from './mirror.js';
+import { createTrace } from './trace.js';
 import { softShadows } from './shade.js';
 
 /** the lamps of the scene also light the falcon's own layer */
@@ -36,7 +37,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   const beamM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime, k: { value: 1 } },
     vertexShader: 'attribute vec4 aC;varying vec4 c;varying float h,e;void main(){c=aC;h=position.y;vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);vec3 v=normalize(w.xyz-cameraPosition),n=normalize(vec3(position.x,0.,position.z));e=abs(dot(v,n));gl_Position=projectionMatrix*viewMatrix*w;}',
     fragmentShader: 'varying vec4 c;varying float h,e;uniform float uTime,k;void main(){float a=pow(1.-h,1.6)*e*e*c.a;a*=.8+.2*sin(h*26.-uTime*4.);gl_FragColor=vec4(c.rgb*a*k,1.);}' });
-  const beams = new THREE.InstancedMesh(beamG, beamM, BMAX), beamC = new THREE.InstancedBufferAttribute(new Float32Array(BMAX * 4), 4); beamG.setAttribute('aC', beamC); beams.frustumCulled = false; beams.count = 0; beams.renderOrder = 5; let snapped = true; const mirror = createMirror(renderer, scene, U, hi, [beams, bird.root]); camera.layers.enable(2); scene.add(beams);
+  const beams = new THREE.InstancedMesh(beamG, beamM, BMAX), beamC = new THREE.InstancedBufferAttribute(new Float32Array(BMAX * 4), 4); beamG.setAttribute('aC', beamC); beams.frustumCulled = false; beams.count = 0; beams.renderOrder = 5; let snapped = true; const mirror = createMirror(renderer, scene, U, hi, [beams, bird.root]), trace3 = createTrace(renderer, scene, U, hi, [beams, bird.root]); camera.layers.enable(2); scene.add(beams);
   const fenceM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime, k: beamM.uniforms.k, col: { value: new THREE.Color(1, 0.75, 0.3) } },
     vertexShader: 'attribute vec2 q;varying vec2 v;void main(){v=q;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 v;uniform float uTime,k;uniform vec3 col;void main(){float a=v.y<.0?.10:pow(1.-v.y,2.2)*.75+smoothstep(.07,.0,v.y)*2.;gl_FragColor=vec4(col*a*(.85+.15*sin(uTime*2.5))*k,1.);}' });
   let fence = null;
@@ -106,9 +107,14 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   function front(h) {
     const v = Math.tan((W > H ? 50 : 60) * Math.PI / 360), wide = h.open ? Math.max(v * W / H, v * 0.85) * 0.9 : v * W / H * (W > 700 ? 0.5 : 0.86), R = h.D / 2 + clamp(Math.max((h.W * 0.5 + 2) / wide, (h.top * 0.62) / (v * 0.72)), 24, h.far ?? 95), mid = h.top * 0.46; let best = null;
     for (const a of [0.42, -0.42, 0.15, -0.15, 0.75, -0.75]) {
-      const c = Math.cos(a), s = Math.sin(a), d = [h.f[0] * c - h.f[1] * s, h.f[1] * c + h.f[0] * s]; let y = h.over ? h.top + h.over : Math.max(h.top * 0.62, 7, h.open ? (R - 70) * 0.36 : 0);
-      for (let k = 0; k < 14; k++, y += 4) { let ok = true; for (let i = 1; i <= 12 && ok; i++) { const q = h.D / 2 + 3 + (R - h.D / 2 - 3) * i / 12, w = (q - h.D / 2) / (R - h.D / 2); if (roofAt(h.c[0] + d[0] * q, h.c[1] + d[1] * q) + 1.5 > mix(h.top * 0.25, y, w)) ok = false; } if (ok) break; }
-      const cost = y + Math.abs(a) * 5; if (!best || cost < best.cost - 0.5) best = { cost, a, y, R, mid, h };
+      // the roofs between the eye and the front: from its middle and both ends, at rest and where the eye sways to while the falcon waits; it stays still where swaying would put a neighbour in the way
+      const way = (a) => [h.f[0] * Math.cos(a) - h.f[1] * Math.sin(a), h.f[1] * Math.cos(a) + h.f[0] * Math.sin(a)], sway = 0.16 * Math.min(1, 95 / R), roofs = [], L = R - h.D / 2 - 3;
+      for (const e of [a - sway, a, a + sway]) for (const u of [-0.45, 0, 0.45]) { const d = way(e); for (let i = 1; i <= 12; i++) { const w = i / 12, q = h.D / 2 + 3 + L * w, k = u * h.W * (1 - w); roofs.push([w, e === a ? 1 : 0, roofAt(h.c[0] + d[0] * q - h.f[1] * k, h.c[1] + d[1] * q + h.f[0] * k)]); } }
+      let y = h.over ? h.top + h.over : Math.max(h.top * 0.62, 7, h.open ? (R - 70) * 0.36 : 0);
+      for (let k = 0; k < 12; k++, y += 4) {
+        let hid = 0, off = 0; for (const [w, rest, r] of roofs) if (r + 1.5 > mix(h.top * 0.25, y, w)) { const n = w > 0.75 ? 2 : 1; if (rest) hid += n; else off += n; } // a roof right under the eye hides the most
+        const cost = y + Math.abs(a) * 5 + hid * 3; if (!best || cost < best.cost - 0.5) best = { cost, a, y, R, mid, h, sway: off > hid * 2 ? 0.03 : sway }; if (!hid) break;
+      }
     }
     return best;
   }
@@ -123,7 +129,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
       holdT += dt; if (goal.kind !== 'stop') arrivedAt = mix(arrivedAt, perch(goal), ease(1.5, dt)); const e = ease(goal.kind === 'stop' ? STOP : 1.7, dt);
       if (time > faceT) { faceT = time + (face ? 2 : 0.4); // looked at again, as more buildings may have come up in between
         const h = goal.of ? lookOf(goal.of, goal.look.f) : homes.at(goal.id); if (h) face = front(h); }
-      if (face) { const { h, y, R, mid } = face, a = face.a + spin + Math.sin(holdT * 0.16) * 0.16 * Math.min(1, 95 / R), s = face.a > 0 ? -1 : 1, u = stand(face), v = Math.min(h.W * 0.34, 8, (R - u) * Math.tan((W > H ? 25 : 30) * Math.PI / 180) * W / H * (W > 700 ? 0.36 : 0.5)) * s, fx = h.f[0], fz = h.f[1], c = Math.cos(a), n = Math.sin(a), dx = fx * c - fz * n, dz = fz * c + fx * n; tmp.set(h.c[0] + dx * u - dz * v, mix(mid, y + lift, u / R) + (R - u) * (W > H ? 0.19 : 0.11), h.c[1] + dz * u + dx * v); tmp.y = Math.max(tmp.y, heightAt(tmp.x, tmp.z) + 4); tmp.x += Math.sin(time * 0.6) * 0.5; tmp.y += Math.sin(time * 1.1) * 0.4; if (heightAt(pos.x, pos.z) + 3 > pos.y) tmp.set(pos.x, heightAt(pos.x, pos.z) + 6, pos.z); }
+      if (face) { const { h, y, R, mid } = face, a = face.a + spin + Math.sin(holdT * 0.16) * face.sway, s = face.a > 0 ? -1 : 1, u = stand(face), v = Math.min(h.W * 0.34, 8, (R - u) * Math.tan((W > H ? 25 : 30) * Math.PI / 180) * W / H * (W > 700 ? 0.36 : 0.5)) * s, fx = h.f[0], fz = h.f[1], c = Math.cos(a), n = Math.sin(a), dx = fx * c - fz * n, dz = fz * c + fx * n; tmp.set(h.c[0] + dx * u - dz * v, mix(mid, y + lift, u / R) + (R - u) * (W > H ? 0.19 : 0.11), h.c[1] + dz * u + dx * v); tmp.y = Math.max(tmp.y, heightAt(tmp.x, tmp.z) + 4); tmp.x += Math.sin(time * 0.6) * 0.5; tmp.y += Math.sin(time * 1.1) * 0.4; if (heightAt(pos.x, pos.z) + 3 > pos.y) tmp.set(pos.x, heightAt(pos.x, pos.z) + 6, pos.z); }
       else tmp.set(goal.x + Math.sin(time * 0.6) * 0.7, arrivedAt + 12 + Math.sin(time * 1.1) * 0.5, goal.z + Math.cos(time * 0.5) * 0.7); vel.subVectors(tmp, pos).multiplyScalar(e / Math.max(dt, 1e-3)).clampLength(0, 90); pos.addScaledVector(vel, dt); speed = mix(speed, vel.length(), 0.2);
       yaw += dt * 0.05; pitch = mix(pitch, 0.42, e); roll = mix(roll, Math.sin(time * 0.9) * 0.06, e); q.slerp(qa.setFromEuler(eul.set(pitch, yaw, roll)), ease(5, dt)); return;
     }
@@ -146,7 +152,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   const inset = { x: 0, y: 0 }, ins = { x: 0, y: 0 };
   function chase(dt) {
     const land = W > H, D = (land ? 8.2 : 10.2) + speed * 0.045;
-    if (mode === 'hold' && face) { const { h, y, R, mid } = face, a = face.a + spin + Math.sin(holdT * 0.16) * 0.16 * Math.min(1, 95 / R), c = Math.cos(a), n = Math.sin(a); tmp.set(h.c[0] + (h.f[0] * c - h.f[1] * n) * R, y + lift, h.c[1] + (h.f[1] * c + h.f[0] * n) * R); tm2.set(h.c[0], mid, h.c[1]); camU.lerp(FU, ease(3, dt)); }
+    if (mode === 'hold' && face) { const { h, y, R, mid } = face, a = face.a + spin + Math.sin(holdT * 0.16) * face.sway, c = Math.cos(a), n = Math.sin(a); tmp.set(h.c[0] + (h.f[0] * c - h.f[1] * n) * R, y + lift, h.c[1] + (h.f[1] * c + h.f[0] * n) * R); tm2.set(h.c[0], mid, h.c[1]); camU.lerp(FU, ease(3, dt)); }
     else if (mode === 'hold') { if (goal.kind !== 'stop') orbit += dt * 0.10; const r = land ? 17 : 23; tmp.set(pos.x + Math.sin(orbit) * r, pos.y + (land ? 7.5 : 9) + lift, pos.z + Math.cos(orbit) * r); tm2.set(pos.x, pos.y - 3.5, pos.z); camU.lerp(FU, ease(3, dt)); }
     else { tmp.set(0, 0, 1).applyQuaternion(q); tmp.y = tmp.y * 0.75; tmp.normalize().multiplyScalar(D).add(pos); tmp.y += land ? 3.9 : 4.3; tm2.copy(FWD).applyQuaternion(q).multiplyScalar(9).add(pos); tm2.y += 0.9; tmp3.set(0, 1, 0).applyAxisAngle(V(0, 0, 1).applyAxisAngle(FU, yaw), roll * 0.30); camU.lerp(tmp3, ease(4, dt)).normalize(); }
     if (mode !== 'hold') { camP.addScaledVector(vel, dt * 0.85); camL.addScaledVector(vel, dt * 0.85); } // keep close at any speed, lag only in the turns
@@ -217,7 +223,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     if (time > tScan) { tScan = time + 0.25; scan(); ways.scan(pos, onScreen, camera.position, mode === 'hold' && !!goal && goal.kind !== 'stop' && goal.kind !== 'place'); }
     roads.update(pos.x, pos.z, dt, time);
     const shade = frames % shadeEvery === 0 || frames < 5; // never the shadows and a side of the mirror in one frame: every frame then takes about as long
-    U.uStep.value = frames % 16; if (frames > 3 && !ruler && (hi || !shade || snapped)) { mirror.step(pos, dt, snapped); snapped = false; }
+    U.uStep.value = frames % 16; if (frames > 3 && !ruler && (hi || !shade || snapped)) { if (!trace3.step(pos, dt, city.count, snapped) || snapped) mirror.step(pos, dt, snapped); snapped = false; }
     // the shadow map follows the falcon in whole steps, so shadow edges stay still
     if (light.visible) { const s = SR * 2 / SM * 8, f = tmp.copy(FWD).applyQuaternion(q); const cx = Math.round((pos.x + f.x * SR * 0.55) / s) * s, cz = Math.round((pos.z + f.z * SR * 0.55) / s) * s; light.target.position.set(cx, 0, cz); light.position.copy(sky.dir).multiplyScalar(1300).add(light.target.position); }
     bird.shade(shade); if (shade) renderer.shadowMap.needsUpdate = true;
@@ -241,6 +247,6 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     setHour(h) { asked = h; if (ruler) { wasHour = h; return; } live = h === 'now'; tSky = time + 240; sky.set(h); post.reset(); snapped = true; }, setInset(x, y) { inset.x = x; inset.y = y; }, pause(v) { paused = v; prev = performance.now(); },
     here() { return toLngLat(pos.x, pos.z); }, landHere() { const [lng, lat] = toLngLat(pos.x, pos.z); const t = { id: `spot:${lng.toFixed(6)},${lat.toFixed(6)}`, kind: 'spot', lng, lat, x: pos.x, z: pos.z, label: '', color: '#D4AF61' }; arrive(t); },
     setTrade: ways.setTrade, stats: () => ({ ms: slow, ratio, shown, trace, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, W, H, ...city.state, pos: pos.toArray(), mode, speed, ...renderer.info.memory }), debug: { ways, roads, camera, scene, renderer, pos, bird, sky, post, mirror, place, SCALE, marks, city, homes, U, targets: () => all },
-    dispose() { stop = true; cancelAnimationFrame(raf); ro.disconnect(); city.dispose(); marks.dispose(); homes.dispose(); roads.dispose(); bird.dispose(); post.dispose(); mirror.dispose(); U.uPbr.value.dispose(); sky.dispose(); setOutline(null); scene.remove(warm); warm.children.forEach((o) => o.dispose?.()); warmG.dispose(); beamG.dispose(); beamM.dispose(); fenceM.dispose(); renderer.dispose(); renderer.domElement.remove(); pool.forEach((b) => b.remove()); words.forEach((b) => b.remove()); },
+    dispose() { stop = true; cancelAnimationFrame(raf); ro.disconnect(); city.dispose(); marks.dispose(); homes.dispose(); roads.dispose(); bird.dispose(); post.dispose(); mirror.dispose(); trace3.dispose(); U.uPbr.value.dispose(); sky.dispose(); setOutline(null); scene.remove(warm); warm.children.forEach((o) => o.dispose?.()); warmG.dispose(); beamG.dispose(); beamM.dispose(); fenceM.dispose(); renderer.dispose(); renderer.domElement.remove(); pool.forEach((b) => b.remove()); words.forEach((b) => b.remove()); },
   };
 }
