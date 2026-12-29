@@ -20,6 +20,9 @@ export default function OppClient({ data, past, latest, ar, initial, cur: P, pre
   const num = (x: number | null | undefined) => (x == null ? '–' : Math.round(x).toLocaleString('en-US'));
   const sign = (x: number) => `${x > 0 ? '+' : ''}${x}%`;
   const km = (x: number | null) => (x == null ? '–' : `${x.toFixed(1)} ${T('كم', 'km')}`);
+  const sea = (d: DistrictScore) => (d.sea_near_km == null ? T(`البحر ${km(d.sea_km)}`, `Sea ${km(d.sea_km)}`)
+    : d.sea_near_km < 0.05 ? T(`الحي على البحر، ووسطه يبعد عنه ${km(d.sea_km)}`, `The district is on the sea, its middle ${km(d.sea_km)} away`)
+    : T(`البحر ${km(d.sea_near_km)} من أقرب طرف للحي و${km(d.sea_km)} من وسطه`, `Sea ${km(d.sea_near_km)} from the nearest edge and ${km(d.sea_km)} from the middle`));
   const list = useMemo(() => data.filter((d) => d.ranked).map((d) => ({ d, p: totalOf(d, on) })).sort((a, b) => b.p - a.p || b.d.deals_adj - a.d.deals_adj), [data, on]);
   const none = data.filter((d) => !d.ranked);
   const blank = none.find((d) => d.id === initial);
@@ -55,7 +58,7 @@ export default function OppClient({ data, past, latest, ar, initial, cur: P, pre
     if (t === 'rent') return figure(d, t) != null ? T(`متوسط عقود الشقق المسجلة ${num(d.rent_year)} ر.س سنوياً (${num(d.rent_m2)} للمتر)، من ${num(d.rent_n)} عقداً في مؤشر الهيئة العامة للعقار، ${per(d.rent_from, d.rent_to)}. المؤشر لا يفصل المباني القديمة عن الجديدة. وسيط بيع المتر ${num(d.apt_med)} ر.س. العائد قبل المصاريف والشواغر.`, `Average of registered apartment contracts SAR ${num(d.rent_year)} a year (${num(d.rent_m2)} per m²), from ${num(d.rent_n)} contracts in the Real Estate General Authority index, ${per(d.rent_from, d.rent_to)}. The index does not separate old buildings from new. Median sale SAR ${num(d.apt_med)} per m². Yield before costs and vacancy.`)
       : d.rent_year == null ? T('لا توجد صفقات إيجار شقق كافية. يأخذ نقطة واحدة، وهي الوسط.', 'Not enough apartment rent deals. It gets 1 point, the middle.')
       : T(`بيع الشقق ${num(d.apt_n ?? 0)} صفقة فقط، ونحتاج 50 لحساب العائد. يأخذ نقطة واحدة، وهي الوسط.`, `Only ${num(d.apt_n ?? 0)} apartment sales; 50 needed for a yield. It gets 1 point, the middle.`);
-    return figure(d, t) != null ? T(`البحر ${km(d.sea_km)}، الطريق السريع ${km(d.road_km)}، المستشفى ${km(d.hospital_km)}، المول ${km(d.mall_km)}.`, `Sea ${km(d.sea_km)}, motorway ${km(d.road_km)}, hospital ${km(d.hospital_km)}, mall ${km(d.mall_km)}.`)
+    return figure(d, t) != null ? T(`${sea(d)}، الطريق السريع ${km(d.road_km)}، المستشفى ${km(d.hospital_km)}، المول ${km(d.mall_km)}.`, `${sea(d)}, motorway ${km(d.road_km)}, hospital ${km(d.hospital_km)}, mall ${km(d.mall_km)}.`)
       : T('لا توجد حدود مؤكدة لهذا الحي. يأخذ نقطة واحدة، وهي الوسط.', 'No confirmed boundary for this district. It gets 1 point, the middle.');
   };
   // points at the end of earlier quarters: the same rules on the figures of that time (rent and place as now)
@@ -70,7 +73,7 @@ export default function OppClient({ data, past, latest, ar, initial, cur: P, pre
         <h2>{T('كيف نعطي النقاط؟', 'How are points given?')}</h2>
         <div className="scroll"><table className="t"><thead><tr><th>{T('السؤال', 'Question')}</th><th>{T('نقطتان', '2 points')}</th><th>{T('نقطة', '1 point')}</th><th>{T('صفر', '0')}</th></tr></thead>
           <tbody>{TESTS.map((t) => <tr key={t}><td><b>{Q[t].q}</b></td><td className="pos">{Q[t].two}</td><td>{Q[t].one}</td><td className="neg">{Q[t].zero}</td></tr>)}</tbody></table></div>
-        <p className="note" style={{ margin: 0 }}>{T('* الخدمات الأربع: البحر ضمن 5 كم، وطريق سريع ومستشفى ومول، كل منها ضمن 2 كم.', '* The four: the sea within 5 km; a motorway, a hospital and a mall each within 2 km.')} {T(`الأرقام عن ${P} مقارنة بـ ${PP}. من 8 إلى 10 قوي، و6 إلى 7 جيد، و4 إلى 5 متوسط، وأقل من 4 ضعيف.`, `Figures cover ${P} against ${PP}. 8 to 10 is strong, 6 to 7 good, 4 to 5 medium, under 4 weak.`)}</p>
+        <p className="note" style={{ margin: 0 }}>{T('* الخدمات الأربع: البحر ضمن 5 كم، وطريق سريع ومستشفى ومول، كل منها ضمن 2 كم. تُحسب النقاط على المسافة من وسط الحي في خط مستقيم.', '* The four: the sea within 5 km; a motorway, a hospital and a mall each within 2 km. Points use the straight-line distance from the middle of the district.')} {T(`الأرقام عن ${P} مقارنة بـ ${PP}. من 8 إلى 10 قوي، و6 إلى 7 جيد، و4 إلى 5 متوسط، وأقل من 4 ضعيف.`, `Figures cover ${P} against ${PP}. 8 to 10 is strong, 6 to 7 good, 4 to 5 medium, under 4 weak.`)}</p>
       </section>
 
       {blank && <div className="alert" role="note"><b>{name(blank)}: {T('بلا نقاط', 'no points')}.</b> {why(blank)}.{blank.bulk_n > 0 && ` ${bulk(blank)}.`}</div>}
