@@ -16,7 +16,7 @@ const DOC_EN = 'Jeddah Local Plan Building Regulations, Jeddah Municipality, 144
 
 /** Plot check: the person picks the zone code (from the Local Plan Atlas) and enters area and street width;
  *  the panel shows what the general rules allow, each line with its article. */
-export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured: line, onDraw, noLine, own }: {
+export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured: line, onDraw, noLine, own: mine }: {
   pick: PlotPick; ar: boolean; onClose: () => void; onOffer?: (z: { zone: ZoneKey | undefined; area: number | null; streetW: number | null }) => void;
   init?: { zone?: ZoneKey; area?: number | null; streetW?: number | null };
   measured?: Measured | null; onDraw?: () => void; noLine?: boolean;
@@ -24,7 +24,7 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured: 
   own?: Measured | null;
 }) {
   const T = (a: string, e: string) => (ar ? a : e);
-  const measured = own?.area ? own : line, est = own?.area && line?.est ? line : null;
+  const measured = mine?.area ? mine : line, est = mine?.area && line?.est ? line : null;
   const L = (x: { ar: string; en: string }) => (ar ? x.ar : x.en);
   const axes = pick.axes ?? [];
   const sea = axes.find((x) => corniche(x.k)) ?? null;
@@ -152,7 +152,7 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured: 
 
       {onDraw && (
         <button type="button" className="btn ghost pdraw" onClick={onDraw}>
-          {own === null ? T('قِس القطعة بنفسك', 'Measure the plot yourself') : own && !own.est ? T('عدّل قياسك أو قِس من جديد', 'Edit your measurement or measure again') : measured?.est ? T('حرّك الأركان على سور القطعة لضبط المساحة', 'Move the corners onto the plot\u2019s wall to correct the area') : measured ? T('عدّل القياس أو قِس من جديد', 'Edit the measurement or measure again') : T('قِس الأرض على صورة القمر الصناعي', 'Measure the plot on the satellite image')}
+          {mine === null ? T('قِس القطعة بنفسك', 'Measure the plot yourself') : mine && !mine.est ? T('عدّل قياسك أو قِس من جديد', 'Edit your measurement or measure again') : measured?.est ? T('حرّك الأركان على سور القطعة لضبط المساحة', 'Move the corners onto the plot\u2019s wall to correct the area') : measured ? T('عدّل القياس أو قِس من جديد', 'Edit the measurement or measure again') : T('قِس الأرض على صورة القمر الصناعي', 'Measure the plot on the satellite image')}
         </button>
       )}
       {noLine && !measured && <p className="note pz">{T('لا يوجد خط قطعة منفصل في هذا الموقع. قِس الأرض على الصورة أو أدخل مساحة الصك.', 'There is no separate plot line at this spot. Measure the plot on the image, or enter the deed area.')}</p>}
