@@ -44,20 +44,21 @@ export function createPost(renderer, fine = true) {
   { dep: v(null), inv: v(new THREE.Matrix4()), vp: v(new THREE.Matrix4()), eye: v(new THREE.Vector3()), right: v(new THREE.Vector3()), upv: v(new THREE.Vector3()), foc: v(new THREE.Vector2()), sun: v(new THREE.Vector3()), px: v(new THREE.Vector2()), seed: v(0), near: v(1), far: v(1), sunK: v(0), keep: v(0) });
   /* the frames laid over each other */
   const join = mat(`uniform sampler2D t,dep,old,shade;uniform mat4 inv,prev;uniform vec2 px,jit,opx;uniform float keep,fresh,useAo,scale;
+    bool bad3(vec3 c){return any(equal(floatBitsToUint(c)&uvec3(0x7f800000u),uvec3(0x7f800000u)));}
     vec3 sq(vec3 c){return c/(1.+max(c.r,max(c.g,c.b)));}
     vec3 hist(vec2 u){vec2 s=1./opx,p=u*s,c=floor(p-.5)+.5,f=p-c;vec2 w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w=w1+w2,o=w2/w;
       vec2 a=(c-1.)*opx,b=(c+o)*opx,d=(c+2.)*opx;vec3 r=texture2D(old,vec2(b.x,a.y)).rgb*w.x*w0.y+texture2D(old,vec2(a.x,b.y)).rgb*w0.x*w.y+texture2D(old,b).rgb*w.x*w.y+texture2D(old,vec2(d.x,b.y)).rgb*w3.x*w.y+texture2D(old,vec2(b.x,d.y)).rgb*w.x*w3.y;
       return max(r/(w.x*w0.y+w0.x*w.y+w.x*w.y+w3.x*w.y+w.x*w3.y),0.);}
     void main(){
       vec2 s=vUv/px+jit,c=floor(s)+.5,f=s-c;vec3 m1=vec3(0.),m2=vec3(0.),sum=vec3(0.);float ws=0.,best=0.,dn=1.;vec2 un=vUv;
-      for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=vec2(float(x),float(y)),u=(c+o)*px;vec3 q=sq(texture2D(t,u).rgb*mix(1.,texture2D(shade,u).r,useAo));vec2 e=o-f;float w=exp(-dot(e,e)*2.6*scale);sum+=q*w;ws+=w;best=max(best,w);m1+=q;m2+=q*q;
+      for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=vec2(float(x),float(y)),u=(c+o)*px;vec3 q=texture2D(t,u).rgb;if(bad3(q))q=vec3(.2);q=sq(q*mix(1.,texture2D(shade,u).r,useAo));vec2 e=o-f;float w=exp(-dot(e,e)*2.6*scale);sum+=q*w;ws+=w;best=max(best,w);m1+=q;m2+=q*q;
         if(x==0||y==0){float d=texture2D(dep,u).r;if(d<dn){dn=d;}}}
       vec3 now=sum/ws;m1/=9.;vec3 sd=sqrt(max(m2/9.-m1*m1,0.));
       vec2 back=vUv;if(dn>keep){vec4 p=inv*vec4(vUv*2.-1.,dn*2.-1.,1.),q=prev*vec4(p.xyz/p.w,1.);back=q.xy/q.w*.5+.5;}
       bool lost=any(lessThan(back,vec2(0.)))||any(greaterThan(back,vec2(1.)));vec3 h=hist(back);
       vec3 lo=m1-sd*1.15,hi=m1+sd*1.15,mid=(lo+hi)*.5,ext=(hi-lo)*.5+1e-4,dl=h-mid,au=abs(dl/ext);float mx=max(au.x,max(au.y,au.z));if(mx>1.)h=mid+dl/mx;
       float a=mix(.035,.16,best);if(dn<=keep)a=max(a,.13);if(lost||fresh>.5)a=1.;
-      gl_FragColor=vec4(mix(h,now,a),1.);}`,
+      gl_FragColor=vec4(bad3(h)?now:mix(h,now,a),1.);}`,
   { t: v(null), dep: v(null), old: v(null), shade: v(null), inv: v(new THREE.Matrix4()), prev: v(new THREE.Matrix4()), px: v(new THREE.Vector2()), jit: v(new THREE.Vector2()), opx: v(new THREE.Vector2()), keep: v(0), fresh: v(1), useAo: v(1), scale: v(1) });
   const last = mat(`uniform sampler2D t,glow,rays,own;uniform vec4 box;uniform vec2 opx;uniform float ex,ray,time,asp;
     /* ACES fitted: Rec.709 to the ACES working space, the reference and output curve, and back */

@@ -132,13 +132,16 @@ radiance=mix(radiance,m_,k_);}}
 export const AIR_PARS = /* glsl */`${MIRROR_PARS}
 ${TRACE_PARS}
 uniform sampler2D uAir;uniform float uHaze;varying vec3 vWP;${EQ}
+/* a triangle thinner than a dot can give no valid number, and one such dot would spread into a black fleck as the frames are laid over each other. The bits are looked at, as a compiler may drop a plain comparison. */
+bool bad3(vec3 c){return any(equal(floatBitsToUint(c)&uvec3(0x7f800000u),uvec3(0x7f800000u)));}
+vec3 sound(vec3 c,vec3 d){return bad3(c)?(bad3(d)?vec3(.2):d*.5):min(c,vec3(6e4));}
 vec3 through(vec3 c,vec3 p){vec3 v=p-cameraPosition;float d=length(v);v/=max(d,.001);
   float low=mix(1.,.55,clamp(cameraPosition.y/900.,0.,1.));
   vec3 T=exp(-vec3(1.,1.18,1.5)*uHaze*low*max(d-40.,0.));
   return c*T+textureLod(uAir,eq(normalize(vec3(v.x,max(v.y,0.)+.035,v.z))),0.).rgb*(1.-T);}`;
 export function withAir(shader, U) {
   Object.assign(shader.uniforms, { uAir: U.uAir, uHaze: U.uHaze, uStep: U.uStep }, U.trace); { const { blank, ...m } = U.mirror; Object.assign(shader.uniforms, m); }
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n#define TSIZE 512.\n#define TSTEPS ${U.fine ? 30 : 22}\n#define TFAR ${U.fine ? '600.' : '380.'}\n${AIR_PARS}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb=through(gl_FragColor.rgb,vWP);')
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n#define TSIZE 512.\n#define TSTEPS ${U.fine ? 30 : 22}\n#define TFAR ${U.fine ? '600.' : '380.'}\n${AIR_PARS}`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb=through(sound(gl_FragColor.rgb,diffuseColor.rgb),vWP);')
     .replace('#include <lights_fragment_maps>', MIRROR);
   if (!shader.vertexShader.includes('varying vec3 vWP')) shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
     .replace('#include <project_vertex>', '#include <project_vertex>\n{vec4 w_=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nw_=instanceMatrix*w_;\n#endif\nvWP=(modelMatrix*w_).xyz;}');

@@ -40,7 +40,7 @@ export function createStreets({ scene, U, hi, url }) {
         float big_=nn(vWP.xz*.045),mid_=nn(vWP.xz*.37);
         if(vK<.5||vK>4.5){ /* asphalt, bleached by the sun, darker where the tyres run */
           float dm_;c_=tarmac(vWP.xz,vK<.5?hw_-abs(a_):6.,0.,pp_,dm_,ro_)*1.08;wet_=(.35+.65*dm_)*(1.-smoothstep(500.,900.,D_));
-          if(vK<.5){float lw_=(hw_*2.-1.)/n_,l_=(a_+hw_-.5)/lw_,t_=abs(fract(l_)-.5)*lw_;c_*=1.-.13*exp(-pow((t_-.82)/.30,2.))*(.4+.6*near_);
+          if(vK<.5){float lw_=(hw_*2.-1.)/n_,l_=(a_+hw_-.5)/lw_,t_=abs(fract(l_)-.5)*lw_;c_*=1.-.13*exp(-sq2((t_-.82)/.30))*(.4+.6*near_);
             float seam_=step(.55,hh(vec2(floor(v_/7.),floor(l_))))*step(.93,hh(vec2(floor(v_/21.),floor(l_)+3.)));c_*=1.-.16*seam_*near_;
             float e_=paint(hw_-.45-abs(a_),.16,px_),k_=clamp(floor(l_+.5),1.,n_-1.),d_=(l_-k_)*lw_,dash_=mix(smoothstep(-pv_,pv_,3.-mod(v_,9.)),.33,smoothstep(2.,6.,pv_));
             float worn_=.62+.38*nn(vWP.xz*1.7);bool two_=vR.w<0.;float c2_=0.;
