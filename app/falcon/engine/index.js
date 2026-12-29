@@ -148,7 +148,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     flapT -= dt; if (flapT < 0) { beat = !beat; flapT = beat ? (hold ? 1.6 : 1.1) + Math.random() * 1.5 : hold ? 0.35 + Math.random() * 0.5 : 0.9 + Math.random() * 1.9; }
     const dive = clamp((-pitch - 0.30) * 2.2 + (speed - 80) / 50, 0, 1), d = goal && !hold ? Math.hypot(goal.x - pos.x, goal.z - pos.z) : 1e9, brake = hold ? (holdT < 1.4 ? 0.95 : beat ? 0.72 : 0.5) : Math.max(mode === 'free' ? slow_ : 0, clamp(1 - (d - 40) / 170, 0, 0.8));
     const flap = hold ? (holdT < 1.4 ? 0.95 : beat ? 0.62 : 0.10) : clamp((power > 0.38 ? 0.40 + power * 0.5 : beat && power > -0.25 ? 0.46 : 0.02) + brake * 0.6 - dive * 1.2, 0.02, 1);
-    bird.update(dt, { flap, tuck: hold ? 0 : clamp(Math.max(dive * 0.92, flap < 0.1 ? clamp((speed - 34) / 60, 0, 1) * 0.30 : 0), 0, 1) * (1 - brake), brake, legs: hold ? 1 : clamp((brake - 0.35) * 2, 0, 1), bank: clamp(roll, -1, 1), pitch, air: hold ? 0.12 : clamp(speed / 92, 0, 1) });
+    bird.update(dt, { flap, tuck: hold ? 0 : clamp(Math.max(dive * 0.92, flap < 0.1 ? clamp((speed - 34) / 60, 0, 1) * 0.30 : 0), 0, 1) * (1 - brake), brake, legs: hold ? 1 : clamp((brake - 0.35) * 2, 0, 1), bank: clamp(roll, -1, 1), pitch, air: hold ? 0.12 : clamp(speed / 92, 0, 1), moon: clamp((2 - sky.hour.el) / 6, 0, 1) * 0.12 });
     bird.root.position.copy(pos); bird.root.quaternion.copy(q);
   }
 

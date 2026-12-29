@@ -32,10 +32,11 @@ export async function createBird({ U, glb, png }) {
   const body = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, side: THREE.DoubleSide }), wet = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12 });
   body.onBeforeCompile = (s) => withAir(s, U); body.customProgramCacheKey = () => 'bird';
   // the head turns on the neck by itself (uTurn: axis times angle, uShift: how far it stays behind the body), and the wind runs through the coat
-  const uTime = { value: 0 }, uTurn = { value: V() }, uShift = { value: V() }, uRuff = { value: 0 }, coatM = body.clone(); body.color.setScalar(0.84); coatM.color.setScalar(0.84);
+  const uTime = { value: 0 }, uTurn = { value: V() }, uShift = { value: V() }, uRuff = { value: 0 }, uMoon = { value: 0 }, MOON = 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(.80,.90,1.10)*uMoon*(.30+.70*max(0.,normal.y));', coatM = body.clone(); body.color.setScalar(0.84); coatM.color.setScalar(0.84);
   for (const m of [coatM, wet]) {
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uTime, uTurn, uShift, uRuff }); withAir(s, U);
+      Object.assign(s.uniforms, { uTime, uTurn, uShift, uRuff, uMoon }); withAir(s, U);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uMoon;').replace('#include <emissivemap_fragment>', MOON);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
 uniform float uTime,uRuff;uniform vec3 uTurn,uShift;
 vec3 turn(vec3 v,float k){float a=length(uTurn)*k;if(a<1e-4)return v;vec3 e=normalize(uTurn);return v*cos(a)+cross(e,v)*sin(a)+e*dot(e,v)*(1.-cos(a));}
@@ -53,7 +54,7 @@ transformed+=objectNormal*uRuff*(1.-nk*.7)*(sin(position.z*130.+position.x*60.-u
 
   const uPop = { value: 0 }, fm = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62, side: THREE.DoubleSide, alphaTest: 0.4, alphaToCoverage: true });
   fm.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime, uPop }); withAir(s, U);
+    Object.assign(s.uniforms, { uTime, uPop, uMoon }); withAir(s, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aT,aD;uniform float uTime,uPop;varying vec4 vT;')
       // aT: look, tone, a number of its own, set curve. aD: bend, twist about the shaft, flutter, how far the wind can lift it
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
@@ -62,11 +63,11 @@ objectNormal.z-=2.*fb*fz+fp;objectNormal.x-=aD.y*fz+aD.z*1.6*sin(f2)*fz;`)
       .replace('#include <begin_vertex>', `vec3 transformed=position;vT=aT;
 transformed.y+=fb*fz*fz+aD.y*position.x*fz+fp*fz+aD.z*(sin(f1)*fz*fz+1.6*sin(f2)*position.x*fz);`)
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv=vec2((uv.x*.98+.01+aT.x)*.25,uv.y);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vT;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vT;uniform float uMoon;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=vT.y*(vT.x>1.5&&vT.x<2.5?.66:.78);')
       .replace('#include <dithering_fragment>', 'gl_FragColor.rgb*=gl_FragColor.a;')
       // light from behind shows through a feather
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*.05;');
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*.05;' + MOON);
   };
   fm.customProgramCacheKey = () => 'feather';
   const long = featherShape(4, 7), short = featherShape(2, 3);
@@ -135,7 +136,7 @@ transformed.y+=fb*fz*fz+aD.y*position.x*fz+fp*fz+aD.z*(sin(f1)*fz*fz+1.6*sin(f2)
 
   /** flap: strength of the beat; tuck: wings drawn in for the stoop; brake: spread to stop; legs: 0 folded, 1 reaching down; air: how fast the air goes by, 0 to 1 */
   function update(dt, to) {
-    dt = clamp(dt, 0.001, 0.1); step = mix(step, dt, 0.08); time += dt; uTime.value = time % 600; for (const k in s) s[k] += ((to[k] ?? (k === 'air' ? 0.5 : 0)) - s[k]) * (1 - Math.exp(-dt * (k === 'legs' ? 3 : k === 'bank' ? 9 : 5)));
+    dt = clamp(dt, 0.001, 0.1); step = mix(step, dt, 0.08); time += dt; uTime.value = time % 600; uMoon.value = to.moon || 0; for (const k in s) s[k] += ((to[k] ?? (k === 'air' ? 0.5 : 0)) - s[k]) * (1 - Math.exp(-dt * (k === 'legs' ? 3 : k === 'bank' ? 9 : 5)));
     roll_ = mix(roll_, clamp((s.bank - bank0) / dt, -3, 3), 1 - Math.exp(-dt * 10)); bank0 = s.bank;
     // about 3.4 to 4.7 beats a second, as falcons do; slower where the screen could not show each beat
     ph += dt * Math.min(mix(3.4, 4.7, clamp(s.flap, 0, 1)) * (s.flap > 0.05 ? 1 : 0.4), 0.17 / step); ph %= 1;
