@@ -7,16 +7,18 @@ const url = (z: number, x: number, y: number) => `https://services.arcgisonline.
 /** Where the closest zoom has no photo the server answers with one small "no data" tile of this size. */
 const NO_PHOTO = 2521;
 
-/** The picture on an offer card: the site from the air, or the plot drawn from the sides the ad states.
- *  The advertisers' own photos are not copied: they stay in the ad, one tap away. */
+/** The picture on an offer card. The site from the air, or a plot drawn from the sides the ad states.
+ *  A unit sold off-plan says so and links to the ad's pictures, instead of showing an empty plot. The advertisers' own photos are not copied or shown here. */
 export default function AdPicture({ o, ar }: { o: Offer; ar: boolean }) {
   const T = (a: string, e: string) => (ar ? a : e);
   const k = locKind(o), pinned = (k === 'pin' || k === 'manual') && o.lng != null && o.lat != null;
   const [plan, setPlan] = useState(!pinned && !!o.dim);
+  const [air, setAir] = useState(false);
+  const built = o.ptype !== 'land', own = built && !!o.op; // own: the project, not the site
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<Aerial | null>(null);
   useEffect(() => {
-    if (!pinned || !box.current) return;
+    if (!pinned || !box.current || (own && !air)) return;
     let live = true;
     const io = new IntersectionObserver(async (es) => {
       if (!es.some((e) => e.isIntersecting)) return;
@@ -31,11 +33,15 @@ export default function AdPicture({ o, ar }: { o: Offer; ar: boolean }) {
     }, { rootMargin: '300px' });
     io.observe(box.current);
     return () => { live = false; io.disconnect(); };
-  }, [pinned, o.lng, o.lat, o.ptype, o.area_m2]);
+  }, [pinned, own, air, o.lng, o.lat, o.ptype, o.area_m2]);
 
   return (
     <div className="apic" ref={box}>
-      {plan && o.dim ? <Plot o={o} ar={ar} />
+      {own && !air ? (<a className="apno apop" href={o.source_url ?? undefined} target="_blank" rel="noreferrer">
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M4 21V9l8-5 8 5v12M4 21h16M9 21v-5h6v5M9 11h.01M15 11h.01" /></svg>
+          <b>{T('بيع على الخارطة أو تحت الإنشاء', 'Off-plan or under construction')}</b><span>{T('صور المشروع في الإعلان ↗', 'Project pictures are in the ad ↗')}</span>
+        </a>)
+        : plan && o.dim ? <Plot o={o} ar={ar} />
         : !pinned ? <div className="apno"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z" /><path d="M4 4l16 16" /></svg><span>{T('لا يحدد الإعلان موقعاً مؤكداً', 'The ad gives no confirmed location')}</span></div>
         : <>
           {view && <div className="aptiles" role="img" aria-label={T('صورة جوية لموقع الإعلان', 'Aerial picture of the ad’s location')}>
@@ -43,9 +49,13 @@ export default function AdPicture({ o, ar }: { o: Offer; ar: boolean }) {
             {tiles(view).map((t) => <img key={`${t.x}/${t.y}`} src={url(view.z, t.x, t.y)} alt="" decoding="async" style={{ left: `${t.left}%`, top: `${t.top}%`, width: `${t.w}%`, height: `${t.h}%` }} />)}
           </div>}
           <i className="appin" aria-hidden="true" />
-          <span className="apcap">{k === 'manual' ? T('صورة جوية للموقع', 'The site from the air') : T('صورة جوية عند دبوس المعلن', 'From the air, at the advertiser’s pin')}</span>
+          <span className="apcap">{built ? T('صورة جوية للموقع، وقد تسبق البناء', 'The site from the air; may predate the building') : k === 'manual' ? T('صورة جوية للموقع', 'The site from the air') : T('صورة جوية عند دبوس المعلن', 'From the air, at the advertiser’s pin')}</span>
           <span className="apcr"><bdi dir="ltr">© Esri, Vantor</bdi></span>
         </>}
+      {pinned && own && <div className="apsw">
+        <button type="button" aria-pressed={!air} onClick={() => setAir(false)}>{T('المشروع', 'Project')}</button>
+        <button type="button" aria-pressed={air} onClick={() => setAir(true)}>{T('جوية', 'Aerial')}</button>
+      </div>}
       {pinned && o.dim && <div className="apsw">
         <button type="button" aria-pressed={!plan} onClick={() => setPlan(false)}>{T('جوية', 'Aerial')}</button>
         <button type="button" aria-pressed={plan} onClick={() => setPlan(true)}>{T('المخطط', 'Plot')}</button>

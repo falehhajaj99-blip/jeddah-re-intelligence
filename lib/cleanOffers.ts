@@ -2,7 +2,7 @@
  *  the original rows stay in the database and the rules can be changed at any time. */
 export type CleanRow = {
   id: string; source?: string | null; source_url?: string | null; title: string; notes: string | null; ptype?: string | null; status?: string;
-  price_bad?: boolean; area_src?: string | null; price_sar: number | null; area_m2: number | null; lat: number | null; lng: number | null; loc_kind?: string | null; district_id: number | null;
+  op?: boolean | number | null; price_bad?: boolean; area_src?: string | null; price_sar: number | null; area_m2: number | null; lat: number | null; lng: number | null; loc_kind?: string | null; district_id: number | null;
 };
 export type HideReason = 'duplicate' | 'sold' | 'rent' | 'other_city' | 'bad_price' | 'broker';
 
@@ -45,7 +45,9 @@ export function cleanOffers<T extends CleanRow>(all: T[]): { shown: (T & Extra)[
   const exact = new Map<string, T>();
   for (const o of imported) if (o.source === 'aqar' && pinned(o) && o.price_sar && o.area_m2 && o.status !== 'closed' && !invalidReason(o)) exact.set(`${o.ptype}|${o.price_sar}|${o.area_m2}|${o.district_id}`, o);
   const drop = new Set<string>(); const reps = new Map<string, number>(), alt = new Map<string, [string, string | null]>();
-  const other = (kept: T, o: T) => { if (kept.source !== o.source && !alt.has(kept.id)) alt.set(kept.id, [o.source!, o.source_url ?? null]); };
+  const plan = new Set<string>(); // the copy left out may be the one that says it is sold off-plan
+  const other = (kept: T, o: T) => { if (o.op || plan.has(o.id)) plan.add(kept.id);
+    if (kept.source !== o.source && !alt.has(kept.id)) alt.set(kept.id, [o.source!, o.source_url ?? null]); };
   for (const o of imported) {
     const why = invalidReason(o);
     if (why) { hidden[why]++; drop.add(o.id); continue; }
@@ -73,6 +75,6 @@ export function cleanOffers<T extends CleanRow>(all: T[]): { shown: (T & Extra)[
     if (!twin) { wide.set(key, [...kept, o]); continue; }
     hidden.duplicate++; drop.add(o.id); reps.set(twin.id, (reps.get(twin.id) ?? 1) + (reps.get(o.id) ?? 1)); other(twin, o);
   }
-  for (const o of all) if (!drop.has(o.id)) out.push(reps.has(o.id) ? { ...o, repeats: reps.get(o.id), ...(alt.has(o.id) ? { alt: alt.get(o.id) } : {}) } : o);
+  for (const o of all) if (!drop.has(o.id)) out.push(reps.has(o.id) ? { ...o, repeats: reps.get(o.id), ...(alt.has(o.id) ? { alt: alt.get(o.id) } : {}), ...(plan.has(o.id) ? { op: 1 } : {}) } : o);
   return { shown: out, hidden };
 }
