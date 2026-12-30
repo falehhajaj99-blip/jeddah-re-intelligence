@@ -670,6 +670,16 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 .dsr dl{margin:0 0 14px;display:grid;gap:8px}.dsr dt,.ocl dt{font-size:12.5px;color:var(--muted)}.dsr dd,.ocl dd{margin:0;font-size:14px;line-height:1.55}
 .ocs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:12px;align-items:start}
 .oc{background:var(--bg);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+/* picture on an offer card */
+.apic{position:relative;aspect-ratio:16/9;margin:-14px -14px 4px;border-radius:14px 14px 0 0;overflow:hidden;background:var(--fill)}
+.aptiles{position:absolute;inset:0;direction:ltr;animation:apin .35s ease-out}.aptiles img{position:absolute;max-width:none;display:block}@keyframes apin{from{opacity:0}}
+.appin{position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--teal);border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.45)}
+.apcap{position:absolute;inset-inline-start:10px;bottom:9px;font-size:12px;line-height:1.4;color:#fff;background:rgba(0,0,0,.55);border-radius:7px;padding:3px 8px;max-width:calc(100% - 110px)}.apcap.soft{background:none;color:var(--muted);max-width:calc(100% - 20px);padding:0}
+.apcr{position:absolute;inset-inline-end:8px;bottom:9px;font-size:10.5px;color:#fff;text-shadow:0 0 3px #000}
+.apno{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:13px;color:var(--muted)}
+.apsw{position:absolute;top:9px;inset-inline-end:9px;display:flex;background:rgba(255,255,255,.94);border-radius:9px;padding:2px}.apsw button{border:0;background:none;font:inherit;font-size:12.5px;padding:6px 11px;border-radius:7px;color:var(--ink);cursor:pointer}.apsw button[aria-pressed=true]{background:var(--teal);color:#fff}
+.applot{position:absolute;inset:0;width:100%;height:100%;direction:ltr}.applot rect{fill:var(--teal-l);stroke:var(--teal);stroke-width:2}.applot text{font-size:13px;fill:var(--ink);text-anchor:middle;font-variant-numeric:tabular-nums}.applot .big{font-size:17px;font-weight:700}
+@media (prefers-reduced-motion:reduce){.aptiles{animation:none}}
 .och{display:flex;flex-direction:column;gap:2px}.oct{font-size:15px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
 .ocp{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums}.ocp small{font-size:13px;font-weight:500;color:var(--muted)}
 .ocm{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}
@@ -958,8 +968,8 @@ main>header{margin-bottom:8px}
 .ohead{font-size:12.5px;color:var(--muted);padding:6px 0}.ohead span:nth-child(n+3){text-align:center}
 .od{border-top:1px solid var(--line)}.od>summary{cursor:pointer;list-style:none;padding:9px 0;min-height:52px}.od>summary::-webkit-details-marker{display:none}
 .on{font-size:15px;font-weight:600}.op{font-size:13px;color:var(--muted);white-space:nowrap}.op b{font-size:19px;color:var(--ink)}
-.oc{display:block;text-align:center;border-radius:9px;padding:6px 4px;font-size:13.5px;font-weight:500;background:var(--fill);white-space:nowrap}.oc small{display:none}
-.oc.p2{background:var(--teal-l);color:var(--up)}.oc.p0{background:var(--neg-l);color:var(--neg)}.oc.px{background:none;color:var(--muted);font-weight:400}
+.orow .oc{display:block;text-align:center;border-radius:9px;padding:6px 4px;font-size:13.5px;font-weight:500;background:var(--fill);white-space:nowrap}.orow .oc small{display:none}
+.orow .oc.p2{background:var(--teal-l);color:var(--up)}.orow .oc.p0{background:var(--neg-l);color:var(--neg)}.orow .oc.px{background:none;color:var(--muted);font-weight:400}
 .ob{display:grid;gap:12px;padding:6px 0 18px}.ob p{margin:2px 0 0}
 @media (max-width:760px){.ohead{display:none}.od>summary.orow{display:flex;flex-wrap:wrap;gap:6px;padding:12px 0}.on{flex:1}.op{flex:none}.op::after{content:'';display:block}
   .orow .oc{flex:1 1 17%;min-width:56px;font-size:12.5px;padding:5px 2px}.orow .oc small{display:block;font-size:11px;font-weight:400;color:var(--muted)}.orow .on{flex-basis:60%}.oppq .t{font-size:13px}.oppq .t th,.oppq .t td{padding:8px 5px}}

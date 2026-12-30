@@ -22,7 +22,7 @@ export type Offer = {
   /** set when matching ads (same type, price, area and spot) were folded into this one */
   repeats?: number; alt?: [string, string | null] | null;
   /** price or area as typed in the ad, when the ad's own text corrects it or it cannot be right */
-  price_ad?: number | null; area_ad?: number | null; area_bad?: boolean | null; price_bad?: boolean; loc_sure?: boolean | null; area_src?: AreaSrc | null;
+  price_ad?: number | null; area_ad?: number | null; area_bad?: boolean | null; price_bad?: boolean; loc_sure?: boolean | null; area_src?: AreaSrc | null; dim?: [number, number] | null; loc_doubt?: string | null;
   /** the plot's number, when the licence data in the ad names it and the pin was moved onto it */
   fix?: string | null;
   /** facts read from the ad text on the server, so lists do not need the text */
@@ -284,6 +284,7 @@ export function locKind(o: Offer): 'pin' | 'street' | 'district' | 'manual' {
 }
 export function locNote(o: Offer, ar: boolean): string {
   const k = locKind(o);
+  if (o.loc_doubt) return ar ? `الموقع: نص الإعلان يذكر حي ${o.loc_doubt} بينما دبوسه في حي آخر بعيد عنه، لذلك لا يظهر على الخريطة حتى يتأكد` : `Location: the ad's text names ${o.loc_doubt} but its pin is in another district far from it, so it is not on the map until confirmed`;
   if (o.fix) return ar ? `الموقع: القطعة رقم ${o.fix} المذكورة في بيانات ترخيص المشروع، حددناها بأبعادها وشارعها (الخط تقديري). دبوس المعلن كان بعيداً عنها أو على طرفها.` : `Location: plot ${o.fix}, named in the project's licence data and found by its size and street (the line is an estimate). The advertiser's pin was off it or at its edge.`;
   if (k === 'pin' && o.loc_sure) return ar ? 'الموقع: أكده المعلن في الإعلان (علامة "موقع دقيق" في عقار)' : 'Location: confirmed by the advertiser (Aqar\'s "exact location" mark)';
   if (k === 'pin') return ar ? 'الموقع: النقطة التي حددها المعلن في الإعلان' : 'Location: the pin the advertiser set in the ad';

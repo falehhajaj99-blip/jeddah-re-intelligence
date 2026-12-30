@@ -1,11 +1,12 @@
 'use client';
+import AdPicture from '@/components/AdPicture';
 import LandPrices, { useLand } from '@/components/LandPrices';
 import { compareWith, landDistrict, posName } from '@/lib/landPrices';
 import { ProjectList } from '@/app/map/Projects';
 import Link from 'next/link';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { sb } from '@/lib/supabaseClient';
-import { useOffers, factsLine, locKind, offerPpm, areaDoubt, areaText, figureNotes, type Offer } from '@/app/map/Offers';
+import { useOffers, factsLine, locKind, offerPpm, areaDoubt, areaText, figureNotes, locNote, type Offer } from '@/app/map/Offers';
 import { ZONES } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
 import Src from '@/components/Src';
@@ -225,6 +226,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                 const fl = factsLine(o, ar), rl = rulesLine(o, ar), notes = figureNotes(o, ar);
                 return (
                   <li key={o.id} className="oc">
+                    <AdPicture o={o} ar={ar} />
                     <div className="och">
                       <b className="oct">{o.title}</b>
                       <span className="ocp">{o.price_sar ? n0(o.price_sar) : '–'} <small>{T('ر.س', 'SAR')}</small></span>
@@ -257,6 +259,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                         {o.repeats ? <div><dt>{T('التكرار', 'Repeats')}</dt><dd>{T(`نُشر ${o.repeats} مرات`, `posted ${o.repeats} times`)}</dd></div> : null}
                       </dl>
                       {o.ptype === 'land' && <LandPrices land={land} did={landDistrict(o)} at={o.gp ?? null} ar={ar} />}
+                      {o.source && <p className="note">{locNote(o, ar)}</p>}
                       {notes.map((x) => <p key={x} className="note">{x}</p>)}
                       {fl && <div className="rl">{fl}</div>}
                       {rl && <div className="rl"><i>{T('نظام البناء (تقدير): ', 'Building rules (estimate): ')}</i>{rl}</div>}
@@ -281,6 +284,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
         <p className="note">{T(
           `ر.س/م² = السعر المطلوب ÷ المساحة. "عن وسيط الحي" = (ر.س/م² للعرض ÷ وسيط سعر المتر لصفقات الحي المسجلة ${per}) − 1، لكل أنواع العقار.`,
           `SAR/m² = asking price ÷ area. "vs district median" = (offer SAR/m² ÷ median SAR/m² of the district's recorded deals, ${per}) − 1, all property types.`)}</p>
+        <p className="note">{T('الصورة أعلى كل عرض صورة جوية لمكان دبوس المعلن، وقد تسبق البناء الجديد؛ ورسم القطعة من أبعاد الإعلان فقط. صور المعلن نفسها داخل الإعلان الأصلي. المصدر: Esri, Vantor, Earthstar Geographics.', 'The picture on each offer shows the advertiser’s pin from the air and can be older than a new building; the plot drawing uses only the sides in the ad. The advertiser’s own photos are in the original ad. Imagery: Esri, Vantor, Earthstar Geographics.')}</p>
         <Src k="calc" ar={ar} how={T('وسيط الحي فقط؛ أسعار العروض مطلوبة من المعلنين وليست صفقات', 'district median only; offer prices are asking prices, not deals')} />
         </details>
       </section>

@@ -114,6 +114,7 @@ export default function MarketCharts({ o, movers, ar, cur, prev, via }: { o: Ove
               ); })}</tbody>
             </table>
           </div>
+          {years.includes('2023') && <p className="note">{T('الزراعي في 2023 ليس أراضي زراعية: ملف الوزارة للربع الأول من 2023 يصنف 1,261 شقة «زراعي»، وأبقينا التصنيف كما نُشر.', 'Agricultural in 2023 is not farmland: the Ministry file for Q1 2023 classes 1,261 apartments as agricultural, and the class is kept as published.')}</p>}
           <p className="note">{T('* سنة غير مكتملة: ', '* Incomplete year: ')}{years.filter((y) => (o.year_quarters?.[y]?.length ?? 4) < 4).map((y) => `${y} (${o.year_quarters?.[y]?.length} ${T('أرباع', 'quarters')})`).join(T('، ', ', '))}. {T('النسب تبقى صحيحة لأنها حصص داخل السنة. الوسيط بالريال لكل م².', 'Shares stay valid because they are within each year. Median in SAR/m².')}</p>
         <Src k="calc" ar={ar} via={via} /></More>
 
