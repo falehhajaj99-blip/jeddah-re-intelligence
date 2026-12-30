@@ -76,12 +76,17 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   const pos = V(), vel = V(), q = new THREE.Quaternion(), camP = V(), camL = V(), camU = V(0, 1, 0), input = { x: 0, y: 0, gas: 1 / 3, boost: false }, tmp = V(), tm2 = V(), qa = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
   let yaw = 0, pitch = 0, roll = 0, speed = 34, mode = 'free', holdT = 0, arrivedAt = 0, orbit = 0, flapT = 0, beat = true, power = 0, spd = 34, snap = true, time = 0;
   /** to the starting point; called again when the city has loaded, since the falcon flies on meanwhile */
-  function begin() { const [x, z] = toWorld(start.lng, start.lat); place(x, z, start.alt ?? 120, start.yaw ?? 0); }
+  const SIT = 6.5; let sitT = 0, stay = false, leap = 0; // seconds on the roof before it leaves by itself; the leap off the edge
+  function begin() {
+    const p = start.roof && marks.perch(start.roof); if (p) { place(p.x, p.z, p.y, p.yaw); mode = 'perch'; sitT = 0; stay = false; speed = spd = 0; vel.set(0, 0, 0); pos.set(p.x, p.y + bird.stand, p.z); q.setFromEuler(eul.set(pitch = bird.lean, yaw, 0)); return; }
+    const [x, z] = toWorld(start.lng, start.lat); place(x, z, start.alt ?? 120, start.yaw ?? 0); }
   function place(x, z, y, dir) { pos.set(x, Math.max(y, heightAt(x, z) + 15), z); yaw = dir; pitch = -0.05; roll = 0; speed = 38; q.setFromEuler(eul.set(pitch, yaw, 0)); snap = true; post.reset(); snapped = true; city.update(x, z, -Math.sin(yaw), -Math.cos(yaw)); }
+  /** off the edge of the roof */
+  function launch() { if (mode !== 'perch') return; mode = 'free'; leap = time + 1.6; speed = 9; quiet = time + 8; }
   const find = (id) => all.find((t) => t.id === id);
   /** Fly to a target. One far across the city is first brought near, so no one waits out minutes of travel. */
   function go(id) {
-    const t = typeof id === 'object' ? (id.type && find(id.id)) || id : find(id); if (!t) return; if (t.x == null) [t.x, t.z] = toWorld(t.lng, t.lat);
+    const t = typeof id === 'object' ? (id.type && find(id.id)) || id : find(id); if (!t) return; if (t.x == null) [t.x, t.z] = toWorld(t.lng, t.lat); launch();
     const d = Math.hypot(t.x - pos.x, t.z - pos.z), near_ = t.quick ? 560 : 1300; goal = aim = t; last = null; setOutline(null); on.aim?.(t); on.goal?.(t); resumeFrom();
     if (d > (t.quick ? 1500 : 2300)) { on.jump?.(); setTimeout(() => { if (goal !== t) return; const a = t.look ? Math.atan2(t.look.f[0], t.look.f[1]) : Math.atan2(pos.x - t.x, pos.z - t.z); marks.update(t.x, t.z); place(t.x + Math.sin(a) * near_, t.z + Math.cos(a) * near_, Math.max(110, t.alt ?? 0), a); mode = 'auto'; }, 260); }
     mode = 'auto';
@@ -95,9 +100,9 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     go({ id: `p:${p.lng},${p.lat}`, kind: 'place', label: ar ? p.ar : p.en, color: '#7FD6A0', lng, lat, x, z, look, of: p, alt: mix(b.mid, b.y, u / b.R), quick: true });
   }
   /** Stop in the air: wings thrown open, at rest within about a second at any speed. It ends as far on as that takes (a quarter of a second's flight), or right here if a building stands there. */
-  function halt() { if (mode === 'hold' && goal.kind === 'stop') return; let k = mode === 'hold' ? 0 : 1 / STOP; for (const s of [0.5, 1]) if (heightAt(pos.x + vel.x * k * s, pos.z + vel.z * k * s) + 5 > pos.y + Math.min(0, vel.y * k * s)) k = 0; const x = pos.x + vel.x * k, z = pos.z + vel.z * k, [lng, lat] = toLngLat(x, z); arrive({ id: 'stop', kind: 'stop', label: '', color: '#D4AF61', lng, lat, x, z, alt: Math.max(pos.y + Math.max(vel.y, -20) * k, 6) }); }
+  function halt() { if (mode === 'perch') { stay = true; return; } /* stays on the roof until steered */ if (mode === 'hold' && goal.kind === 'stop') return; let k = mode === 'hold' ? 0 : 1 / STOP; for (const s of [0.5, 1]) if (heightAt(pos.x + vel.x * k * s, pos.z + vel.z * k * s) + 5 > pos.y + Math.min(0, vel.y * k * s)) k = 0; const x = pos.x + vel.x * k, z = pos.z + vel.z * k, [lng, lat] = toLngLat(x, z); arrive({ id: 'stop', kind: 'stop', label: '', color: '#D4AF61', lng, lat, x, z, alt: Math.max(pos.y + Math.max(vel.y, -20) * k, 6) }); }
   function resumeFrom() { if (mode === 'hold') { speed = 20; pitch = 0.25; } holdT = 0; }
-  function release() { if (mode === 'hold') { quiet = time + 6; last = goal ?? aim; setOutline(null); if (!face) yaw = Math.atan2(camera.position.x - pos.x, camera.position.z - pos.z); } /* go on the way one is looking */ resumeFrom(); goal = null; mode = 'free'; on.goal?.(null); }
+  function release() { launch(); if (mode === 'hold') { quiet = time + 6; last = goal ?? aim; setOutline(null); if (!face) yaw = Math.atan2(camera.position.x - pos.x, camera.position.z - pos.z); } /* go on the way one is looking */ resumeFrom(); goal = null; mode = 'free'; on.goal?.(null); }
   /** above the roofs around the spot, so the plot and its street are in view */
   const perch = (t) => Math.max(roofAt(t.x, t.z), heightAt(t.x, t.z), 12);
   /** in front of an ad's building, far enough to see its whole face and high enough to look over what stands between */
@@ -122,6 +127,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
 
   const STOP = 4; let slow_ = 0; // how hard the brake holds, and how far the wings are thrown open for it
   function steer(dt) {
+    if (mode === 'perch') { if (started) sitT += dt; if ((sitT > SIT && !stay) || Math.hypot(input.x, input.y) > 0.2 || input.boost) launch(); else return; }
     let tx, ty, want; const k = Math.hypot(input.x, input.y) > 0.45; if (k && mode === 'auto') { mode = 'free'; goal = null; on.goal?.(null); } // a light touch does not break off a flight
     if (mode === 'hold') { const w = input.x * dt * clamp(60 / (face?.R ?? 60), 0.12, 0.9); spin -= w; orbit -= w; lift = clamp(lift + input.y * dt * 0.35 * (face?.R ?? 40), face ? -face.y * 0.6 : -4, (face?.R ?? 40) * 0.9); }
     if (mode === 'hold') {
@@ -141,9 +147,9 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     // beside a tall tower, not through it
     if (!(goal && Math.hypot(goal.x - pos.x, goal.z - pos.z) < (goal.look ? 60 : 260))) { const l = Math.hypot(vel.x, vel.z) || 1, a = marks.around(pos.x, pos.z, pos.y, vel.x / l, vel.z / l); if (a) tx = clamp(tx - a * 1.3, -1, 1); }
     // never through a building: look ahead and rise in time
-    let top = 0; for (const s of [0, 0.45, 0.9, 1.5]) top = Math.max(top, heightAt(pos.x + vel.x * s, pos.z + vel.z * s) - (s > 1 ? 4 : 0)); const need = top + 7, gap = pos.y - need; if (gap < 14) ty = Math.max(ty, clamp((14 - gap) / 14, 0, 1) * 1.0 - 0.06); if (pos.y > 620) ty = Math.min(ty, -0.1);
+    let top = 0; for (const s of [0, 0.45, 0.9, 1.5]) top = Math.max(top, heightAt(pos.x + vel.x * s, pos.z + vel.z * s) - (s > 1 ? 4 : 0)); const need = top + 7, gap = pos.y - need; if (gap < 14) ty = Math.max(ty, clamp((14 - gap) / 14, 0, 1) * 1.0 - 0.06); if (pos.y > 620) ty = Math.min(ty, -0.1); if (time < leap) ty = 0.22;
     roll = mix(roll, -tx * 0.95, ease(4.8, dt)); yaw += Math.sin(roll) * dt * clamp(62 / Math.max(speed, 20), 0.85, 1.6); pitch = mix(pitch, clamp(ty, -1, 1) * 0.85, ease(3.8, dt)); slow_ = mix(slow_, clamp((speed - want) / 34, 0, 1), ease(6, dt));
-    speed = mix(speed, want, ease(want > speed ? 1.4 : mode === 'auto' ? 1.2 : 2.6, dt)); q.slerp(qa.setFromEuler(eul.set(pitch, yaw, roll)), ease(9, dt)); vel.copy(FWD).applyQuaternion(q).multiplyScalar(speed); pos.addScaledVector(vel, dt); if (pos.y < need - 5) pos.y = mix(pos.y, need, ease(4, dt)); pos.y = Math.max(pos.y, 5);
+    speed = mix(speed, want, ease(want > speed ? 1.4 : mode === 'auto' ? 1.2 : 2.6, dt)); q.slerp(qa.setFromEuler(eul.set(pitch, yaw, roll)), ease(9, dt)); vel.copy(FWD).applyQuaternion(q).multiplyScalar(speed); pos.addScaledVector(vel, dt); if (pos.y < need - 5 && time > leap) pos.y = mix(pos.y, need, ease(4, dt)); pos.y = Math.max(pos.y, 5);
     if (mode === 'free') {
       if (time > quiet && aim && aim !== last && Math.hypot(aim.x - pos.x, aim.z - pos.z) < 38 && pos.y < 95) { arrive(aim); return; }
       if (last && Math.hypot(last.x - pos.x, last.z - pos.z) > 160) last = null;
@@ -152,7 +158,9 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   const inset = { x: 0, y: 0 }, ins = { x: 0, y: 0 };
   function chase(dt) {
     const land = W > H, D = (land ? 8.2 : 10.2) + speed * 0.045;
-    if (mode === 'hold' && face) { const { h, y, R, mid } = face, a = face.a + spin + Math.sin(holdT * 0.16) * face.sway, c = Math.cos(a), n = Math.sin(a); tmp.set(h.c[0] + (h.f[0] * c - h.f[1] * n) * R, y + lift, h.c[1] + (h.f[1] * c + h.f[0] * n) * R); tm2.set(h.c[0], mid, h.c[1]); camU.lerp(FU, ease(3, dt)); }
+    // on the roof: first seen from the street side with the building behind it, then round to look over its shoulder
+    if (mode === 'perch') { const k = clamp(sitT / (SIT - 0.6), 0, 1), s = k * k * (3 - 2 * k), a = yaw + mix(-1.87, 0, s), r = mix(land ? 21 : 24, D, s); tmp.set(pos.x + Math.sin(a) * r, pos.y + mix(2.2, land ? 3.9 : 4.3, s), pos.z + Math.cos(a) * r); const u = mix(land ? -5 : -2, 9, s); tm2.set(pos.x - Math.sin(yaw) * u, pos.y + mix(-2.6, 0.9, s), pos.z - Math.cos(yaw) * u); camU.copy(FU); }
+    else if (mode === 'hold' && face) { const { h, y, R, mid } = face, a = face.a + spin + Math.sin(holdT * 0.16) * face.sway, c = Math.cos(a), n = Math.sin(a); tmp.set(h.c[0] + (h.f[0] * c - h.f[1] * n) * R, y + lift, h.c[1] + (h.f[1] * c + h.f[0] * n) * R); tm2.set(h.c[0], mid, h.c[1]); camU.lerp(FU, ease(3, dt)); }
     else if (mode === 'hold') { if (goal.kind !== 'stop') orbit += dt * 0.10; const r = land ? 17 : 23; tmp.set(pos.x + Math.sin(orbit) * r, pos.y + (land ? 7.5 : 9) + lift, pos.z + Math.cos(orbit) * r); tm2.set(pos.x, pos.y - 3.5, pos.z); camU.lerp(FU, ease(3, dt)); }
     else { tmp.set(0, 0, 1).applyQuaternion(q); tmp.y = tmp.y * 0.75; tmp.normalize().multiplyScalar(D).add(pos); tmp.y += land ? 3.9 : 4.3; tm2.copy(FWD).applyQuaternion(q).multiplyScalar(9).add(pos); tm2.y += 0.9; tmp3.set(0, 1, 0).applyAxisAngle(V(0, 0, 1).applyAxisAngle(FU, yaw), roll * 0.30); camU.lerp(tmp3, ease(4, dt)).normalize(); }
     if (mode !== 'hold') { camP.addScaledVector(vel, dt * 0.85); camL.addScaledVector(vel, dt * 0.85); } // keep close at any speed, lag only in the turns
@@ -170,11 +178,12 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   }
   const FU = V(0, 1, 0), tmp3 = V();
   function wings(dt) {
+    if (mode === 'perch') { bird.update(dt, { flap: 0, tuck: 1, sit: 1, legs: 1, pitch, air: 0.04, moon: clamp((2 - sky.hour.el) / 6, 0, 1) * 0.12 }); bird.root.position.copy(pos); bird.root.quaternion.copy(q); return; }
     const hold = mode === 'hold', gain = (speed - spd) / Math.max(dt, 1e-3); spd = speed; power = mix(power, hold ? 0 : clamp(vel.y / 14, -1, 1.2) + clamp(gain / 16, -1, 1) + Math.abs(roll) * 0.35, ease(5, dt));
     // beats in bursts with glides between them; without a pause where it climbs, gains speed or turns hard
     flapT -= dt; if (flapT < 0) { beat = !beat; flapT = beat ? (hold ? 1.6 : 1.1) + Math.random() * 1.5 : hold ? 0.35 + Math.random() * 0.5 : 0.9 + Math.random() * 1.9; }
     const dive = clamp((-pitch - 0.30) * 2.2 + (speed - 80) / 50, 0, 1), d = goal && !hold ? Math.hypot(goal.x - pos.x, goal.z - pos.z) : 1e9, brake = hold ? (holdT < 1.4 ? 0.95 : beat ? 0.72 : 0.5) : Math.max(mode === 'free' ? slow_ : 0, clamp(1 - (d - 40) / 170, 0, 0.8));
-    const flap = hold ? (holdT < 1.4 ? 0.95 : beat ? 0.62 : 0.10) : clamp((power > 0.38 ? 0.40 + power * 0.5 : beat && power > -0.25 ? 0.46 : 0.02) + brake * 0.6 - dive * 1.2, 0.02, 1);
+    const flap = time < leap ? 1 : hold ? (holdT < 1.4 ? 0.95 : beat ? 0.62 : 0.10) : clamp((power > 0.38 ? 0.40 + power * 0.5 : beat && power > -0.25 ? 0.46 : 0.02) + brake * 0.6 - dive * 1.2, 0.02, 1);
     bird.update(dt, { flap, tuck: hold ? 0 : clamp(Math.max(dive * 0.92, flap < 0.1 ? clamp((speed - 34) / 60, 0, 1) * 0.30 : 0), 0, 1) * (1 - brake), brake, legs: hold ? 1 : clamp((brake - 0.35) * 2, 0, 1), bank: clamp(roll, -1, 1), pitch, air: hold ? 0.12 : clamp(speed / 92, 0, 1), moon: clamp((2 - sky.hour.el) / 6, 0, 1) * 0.12 });
     bird.root.position.copy(pos); bird.root.quaternion.copy(q);
   }
@@ -234,7 +243,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     if (raw < 0.5 && !ruler) { ms.push(raw * 1000); sum += raw; if (ms.length > 90) sum -= ms.shift() / 1000; } frames++;
     if (frames % 45 === 0 && ms.length >= 45 && !ruler) { const m = [...ms].sort((a, b) => a - b)[ms.length >> 1]; slow = m; if (before && m > before * 0.93) { ratio = Math.min(top, ratio / 0.86); held = Infinity; before = 0; ms.length = sum = 0; fit(); } // fewer dots did not help (a phone saving power, say): keep the sharp picture and leave it so, as each change is felt
       else if (m > 27 && ratio > low && time > held) { before = m; ratio = Math.max(low, ratio * 0.86); ms.length = 0; fit(); } else if ((before = 0, m < 17.5) && ratio < top && frames % 270 === 0) { ratio = Math.min(top, ratio * 1.1); ms.length = 0; fit(); } }
-    if (time > tHud) { tHud = time + 0.2; const [lng, lat] = toLngLat(pos.x, pos.z); on.hud?.({ kmh: Math.round(speed * 3.6), alt: Math.round(pos.y), lng, lat, mode, dist: goal ? Math.round(Math.hypot(goal.x - pos.x, goal.z - pos.z)) : null, head: ((-yaw * 180 / Math.PI) % 360 + 360) % 360, ...ways.under(pos.x, pos.z, mode === 'hold') }); }
+    if (time > tHud) { tHud = time + 0.2; const [lng, lat] = toLngLat(pos.x, pos.z); on.hud?.({ kmh: Math.round(speed * 3.6), alt: Math.round(pos.y), lng, lat, mode: mode === 'perch' ? 'hold' : mode, dist: goal ? Math.round(Math.hypot(goal.x - pos.x, goal.z - pos.z)) : null, head: ((-yaw * 180 / Math.PI) % 360 + 360) % 360, ...ways.under(pos.x, pos.z, mode === 'hold') }); }
     if (!started) { const s = city.state; if (warmed && shade) warmed++; // seen by the picture and by the shadows
       if ((s.near && s.ready >= s.near * 0.7 && !s.queue && roads.streets.ready && warmed > 3) || now - wake > 25000) { started = true; warm.visible = false; warmed = 9; if (!goal) begin(); on.ready?.(); } }
   }

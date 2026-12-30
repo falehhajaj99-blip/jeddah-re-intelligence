@@ -111,17 +111,15 @@ function souls() {
   o.top([flat2(f(0.3, 0, -1)), flat2(f(X + 3, 0, -1)), flat2(g(0.3, 0, -X - 3)), flat2(g(0.3, 0, -0.3))], T);
   const u0 = 0, u1 = L - 3.4, wall = (h0, h1, d0, d1, k) => o.quad(g(u0, h0, d0), g(u1, h0, d0), g(u1, h1, d1), g(u0, h1, d1), k);
   wall(T, 13.4, -X - 2.6, -X - 2.6, G); wall(13.4, 16.4, -X + 0.6, -X + 1.3, W); o.quad(g(u1, 13.4, -X - 2.6), g(u0, 13.4, -X - 2.6), g(u0, 13.4, -X + 0.6), g(u1, 13.4, -X + 0.6), W); o.quad(g(u0, 16.4, -X + 1.3), g(u1, 16.4, -X + 1.3), g(u1, 16.4, -X - 2.6), g(u0, 16.4, -X - 2.6), W);
-  wall(16.4, 18.4, -X - 2.6, -X - 2.6, G); wall(18.4, H, -X - 0.4, -X - 0.4, W); o.quad(g(u1, 18.4, -X - 2.6), g(u0, 18.4, -X - 2.6), g(u0, 18.4, -X - 0.4), g(u1, 18.4, -X - 0.4), W);
+  wall(16.4, 18.4, -X - 2.6, -X - 2.6, G); o.quad(g(u0, 18.4, -X - 0.4), g(u1, 18.4, -X - 0.4), g(L - 6.5, H, -X - 0.4), g(u0, H, -X - 0.4), W); o.quad(g(u1, 18.4, -X - 2.6), g(u0, 18.4, -X - 2.6), g(u0, 18.4, -X - 0.4), g(u1, 18.4, -X - 0.4), W);
+  box(o, P[3], P[0], u0, L - 6.6, X + 1.3, -X - 0.38, H - 0.5, H, W); // the coping of the roof edge, where the falcon sits
   for (const y of [8, 17, 26, 35]) o.bar(g(y, T, -X - 0.6), g(y, 13.4, -X - 0.6), 0.45, W);
   // the two sides nobody has photographed, and the roof
   o.quad([P[1][0], 0, P[1][1] + 3], [P[2][0], 0, P[2][1]], [P[2][0], H, P[2][1]], [P[1][0], H, P[1][1] + 5], W); const n = at0(P[2], P[3]).at; o.quad(n(0, 0), n(E - X, 0), n(E - X, H), n(0, H), W); o.quad(n(E - X, 0), n(E - 0.6, 0), n(E - 0.6, 9), n(E - X, 9), W);
   o.top([f(X, 0, -5.6), f(E, 0, -5.6), n(0, 0), n(E - X, 0)].map(flat2), H - 0.4);
-  for (let i = 0; i < 8; i++) { // palms along the terrace
-    const [x, , y] = g(4 + i * 5.7, 0, -2.6 - (i % 2) * 2.4), h = T + 5.4 + (i * 37 % 5) * 0.5; o.bar([x, T, y], [x + 0.3, h, y], 0.2, K.PANEL(C.BROWN));
-    for (let k = 0; k < 11; k++) { const a = k * 0.571 + i, c = Math.cos(a), z = Math.sin(a), q = (r, v, m) => [x + 0.3 + c * r - z * m, h + v, y + z * r + c * m], up = k % 2 ? 0.9 : 0.2; o.quad(q(0, 0, -0.15), q(1.6, up, -0.5), q(1.6, up, 0.5), q(0, 0, 0.15), K.GARDEN); o.quad(q(1.6, up, -0.5), q(3.1, up - 1.5, -0.1), q(3.1, up - 1.5, 0.1), q(1.6, up, 0.5), K.GARDEN); }
-  }
+  const palms = Array.from({ length: 8 }, (_, i) => { const [x, , y] = g(4 + i * 5.7, 0, -2.6 - (i % 2) * 2.4); return [x, y, 0.6 + 0.045 * (i * 37 % 5), T]; }); // along the terrace
   const lean = (18 - 7) / 3.8; sign(o, P[0], P[1], 16.2, 14.2, 8.4, 'سولز', "SOUL'S", '#26282c', out(14.2) + 0.12); o.signs[0].lean = 1 / lean; sign(o, P[0], P[1], 16.2, 12.5, 7.6, ' ', 'COMMERCIAL CENTER', '#26282c', out(12.5) + 0.12); o.signs[1].lean = 1 / lean;
-  return { o, h: T, solids: [[[f(X, 0, 0), f(E, 0, 0), n(0, 0), n(E - X, 0)].map(flat2), H]] };
+  return { o, h: T, palms, perch: { at: g(L - 10, H, -X - 0.62), to: [w.y, -w.x] }, solids: [[[f(X, 0, 0), f(E, 0, 0), n(0, 0), n(E - X, 0)].map(flat2), H]] };
 }
 
 /* ---------- Red Sea Mall: sweeping front, dark glass below, ribbed metal above, white and blue vaults ---------- */
@@ -413,7 +411,7 @@ function isdb() {
 }
 
 /** from: the compass side its front is best seen from */
-const M = (id, name, en, lng, lat, from, build) => ({ id, name, en, lng, lat, from, mall: true, make() { const { o, h, solids = [], out = OUT[id], clear, palms } = build(); return { o, palms, solids: [[out, h], ...solids, ...(o.solid ?? [])], clear: clear ?? offset([...out, out[0]], 5).slice(0, -1) }; } });
+const M = (id, name, en, lng, lat, from, build) => ({ id, name, en, lng, lat, from, mall: true, make() { const { o, h, solids = [], out = OUT[id], clear, palms, perch } = build(); return { o, palms, perch, solids: [[out, h], ...solids, ...(o.solid ?? [])], clear: clear ?? offset([...out, out[0]], 5).slice(0, -1) }; } });
 
 export const MALLS = [
   M('stars', 'ستارز أفينيو', "Stars Avenue", 39.1288259, 21.5735799, 215, stars),

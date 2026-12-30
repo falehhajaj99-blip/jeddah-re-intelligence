@@ -343,7 +343,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
             { id: 'line', type: 'line', source: 'd', paint: { 'line-color': '#FFFFFF', 'line-opacity': 0.55, 'line-width': 0.8 } },
             // land-use zones of the Local Plan Atlas, off until asked for
             { id: 'atlas', type: 'raster', source: 'atlas', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.55, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } },
-            // estimated plot lines, as on /satellite: thin white with a soft dark edge, only from close up
+            // estimated plot lines: thin white with a soft dark edge, only from close up
             { id: 'pf', type: 'fill', source: 'plots', 'source-layer': 'plots', minzoom: 15, paint: { 'fill-color': '#FFFFFF', 'fill-opacity': ['case', ['boolean', ['feature-state', 'on'], false], 0.28, 0] } },
             { id: 'ps', type: 'line', source: 'plots', 'source-layer': 'plots', minzoom: 15, paint: { 'line-color': '#000000', 'line-opacity': 0.35, 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 0.8, 18, 2.6, 20, 4.5] } },
             { id: 'pl', type: 'line', source: 'plots', 'source-layer': 'plots', minzoom: 15, paint: { 'line-color': '#FFFFFF', 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 0.4, 18, 1.3, 20, 2.4] } },

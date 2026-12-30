@@ -23,7 +23,6 @@ export default async function FalconPage() {
   return (
     <div className="mappage">
       <header>
-        <div className="eyebrow">{ar ? 'نسخة تجريبية' : 'Test copy'}</div>
         <h1>{ar ? 'تحليق الصقر فوق جدة' : 'Falcon flight over Jeddah'}</h1>
       </header>
       <FalconClient ar={ar} ds={ds} cur={period(st.cur_from, st.cur_to, ar)} prev={period(st.prev_from, st.prev_to, ar)} />

@@ -24,6 +24,8 @@ function featherShape(nx, nz) {
 const SH = V(0.040, 0.016, -0.080), LH = 0.112, LF = 0.136, LM = 0.082;
 const PRIM = [0.150, 0.157, 0.166, 0.178, 0.194, 0.212, 0.231, 0.248, 0.256, 0.238];
 const SPAN = 1.42; // wings longer and broader than the bird's own, as asked, so that they read from behind
+/** sitting: how far the body leans back, and how high the hips are above the feet (in the bird's own size) */
+const LEAN = 0.62, STAND = 0.092;
 export const SCALE = 4.2; // drawn larger than life, so it reads against a city seen from the air
 
 export async function createBird({ U, glb, png }) {
@@ -118,12 +120,12 @@ transformed.y+=fb*fz*fz+aD.y*position.x*fz+fp*fz+aD.z*(sin(f1)*fz*fz+1.6*sin(f2)
 
   const legs = [1, -1].map((s) => ({ s, hip: V(0.018 * s, -0.026, 0.045), a: add('thigh', body), b: add('shank', body), f: add('foot', body), foot: V(), knee: V() }));
 
-  const E2 = V(), M = new THREE.Matrix4(), S = SH.clone(), E = V(), W = V(), T = V(), dh = V(), df = V(), dm = V(), c = V(), n = V(), t = V(), p = V(), x = V(), pole = V(0, -0.12, 1), q = new THREE.Quaternion(), DOWN = V(0, -1, 0), sc = V();
+  const tm = V(), E2 = V(), M = new THREE.Matrix4(), S = SH.clone(), E = V(), W = V(), T = V(), dh = V(), df = V(), dm = V(), c = V(), n = V(), t = V(), p = V(), x = V(), pole = V(0, -0.12, 1), q = new THREE.Quaternion(), DOWN = V(0, -1, 0), sc = V();
   const lay = (mesh, i, at, dir, nn, l, w) => { // length along dir, face along nn
     x.crossVectors(nn, dir).normalize(); const y = J1.crossVectors(dir, x); const e = mesh.instanceMatrix.array, o = i * 16;
     e[o] = x.x * w; e[o + 1] = x.y * w; e[o + 2] = x.z * w; e[o + 3] = 0; e[o + 4] = y.x * l; e[o + 5] = y.y * l; e[o + 6] = y.z * l; e[o + 7] = 0; e[o + 8] = dir.x * l; e[o + 9] = dir.y * l; e[o + 10] = dir.z * l; e[o + 11] = 0; e[o + 12] = at.x; e[o + 13] = at.y; e[o + 14] = at.z; e[o + 15] = 1;
   };
-  let ph = 0, s = { flap: 0.6, tuck: 0, brake: 0, legs: 0, bank: 0, air: 0.5 }, time = 0, step = 0.016, roll_ = 0, bank0 = 0, ruff = 0, glance = V(), eye = V(), tGlance = 1;
+  let ph = 0, s = { sit: 0, flap: 0.6, tuck: 0, brake: 0, legs: 0, bank: 0, air: 0.5 }, time = 0, step = 0.016, roll_ = 0, bank0 = 0, ruff = 0, glance = V(), eye = V(), tGlance = 1;
   const BEND = [], TWIST = [], FREQ = [];
   for (let i = 0; i < N1; i++) { const h = i < 10 ? i / 9 : 0; BEND.push(i < 10 ? mix(0.10, 0.23, h) : i < 23 ? 0.085 : i < 29 ? 0.05 : 0.04); TWIST.push(i < 10 ? mix(0.05, 0.13, h) : i < 23 ? 0.03 : 0.015); FREQ.push(6.2832 * (i < 10 ? mix(15, 9.5, h) : 13) * (0.94 + 0.12 * hash(i, 5))); }
   /** a feather is a springy blade: [bend, its speed, twist, its speed]. The air load pushes it, it swings past and settles */
@@ -156,17 +158,17 @@ transformed.y+=fb*fz*fz+aD.y*position.x*fz+fp*fz+aD.z*(sin(f1)*fz*fz+1.6*sin(f2)
     TL.forEach((r, i) => { const a = r.a * fan, k = i < 12 ? i : Math.round((r.a + 1) * 5.5), g = i < 12 ? 1 : 0.4, o = i * 4; tD.array[o] = tb[k * 4] * g; tD.array[o + 1] = tb[k * 4 + 2] * g; tD.array[o + 2] = i < 12 ? 0.004 + 0.012 * s.air + 0.014 * s.brake : 0.006; tD.array[o + 3] = i < 12 ? 0 : r.y > 0 ? 0.3 : -0.2;
       t.set(Math.sin(a), -Math.sin(dip), Math.cos(a) * Math.cos(dip)).normalize(); n.set(-Math.sin(tilt), Math.cos(tilt), 0); t.y += Math.sin(a) * Math.tan(tilt); t.normalize(); n.addScaledVector(t, -n.dot(t)).normalize(); p.set(r.a * 0.013, 0.008, 0.130 + r.z).addScaledVector(n, r.y); lay(tail, i, p, t, n, r.l, r.w); }); tail.instanceMatrix.needsUpdate = tD.needsUpdate = true;
     for (const l of legs) {
-      const e = s.legs; l.foot.set(l.hip.x + 0.006 * l.s * e, l.hip.y - mix(0.004, 0.092, e), l.hip.z + mix(0.090, -0.040 + 0.004 * Math.sin(time * 3 + l.s), e)); joint(l.knee, l.hip, l.foot, 0.062, 0.046, x.set(0, -0.25, -1));
+      const e = s.legs; l.foot.set(l.hip.x + 0.006 * l.s * e, l.hip.y - mix(0.004, 0.092, e), l.hip.z + mix(0.090, -0.040 + 0.004 * Math.sin(time * 3 + l.s), e)); if (s.sit > 0.01) l.foot.lerp(tm.set(l.hip.x + 0.004 * l.s, l.hip.y - STAND * Math.cos(LEAN), l.hip.z + STAND * Math.sin(LEAN)), s.sit); /* straight down, whatever the body does */ joint(l.knee, l.hip, l.foot, 0.062, 0.046, x.set(0, -0.25, -1));
       const show = clamp(e * 5, 0.001, 1); l.a.scale.set(1, mix(0.55, 1, show), 1); l.b.scale.setScalar(show); l.a.position.copy(l.hip); l.a.position.y += 0.012 * (1 - show); l.a.quaternion.setFromUnitVectors(DOWN, t.subVectors(l.knee, l.hip).normalize()); l.b.position.copy(l.knee); l.b.quaternion.setFromUnitVectors(DOWN, t.subVectors(l.foot, l.knee).normalize());
-      l.f.position.copy(l.foot); l.f.quaternion.setFromAxisAngle(x.set(1, 0, 0), mix(-2.7, 0.35, e)); l.f.scale.setScalar(mix(0.8, 1.05, e) * show);
+      l.f.position.copy(l.foot); l.f.quaternion.setFromAxisAngle(x.set(1, 0, 0), mix(mix(-2.7, 0.35, e), -LEAN, s.sit)); l.f.scale.setScalar(mix(0.8, 1.05, e) * show);
     }
   }
   function wing(wg, dt, C, psi, dn, up, f, load) {
     const { side, W1, W2, D, b } = wg, G = gust(side * 1.3 + 10), roll = clamp(roll_ * side, -2, 2), turn = s.bank * side; // turn > 0: this is the outer, upper wing
     const A = (0.02 + 0.62 * s.flap) * (1 + 0.16 * roll), th = mix(0.075 + 0.05 * s.flap + A * C + 0.022 * G - 0.05 * turn, 0.02, f), thm = mix(0.03 + A * 1.5 * Math.cos(psi - 0.62) + 0.035 * G, -0.08, f);
-    const reach = mix(0.229 * (1 - 0.27 * up) * (1 + clamp(turn, -1, 0) * 0.07 + clamp(roll, -1, 0) * 0.05), 0.092, f), sweep = mix(0.40 + 0.72 * up - 0.16 * dn * s.flap - 0.12 * s.brake - 0.05 * turn, 1.30, f), tw = mix(0.13 * (dn - 0.8 * up) * s.flap - 0.05 * roll - 0.02 * G, 0.02, f) - 0.32 * s.brake;
+    const reach = mix(0.229 * (1 - 0.27 * up) * (1 + clamp(turn, -1, 0) * 0.07 + clamp(roll, -1, 0) * 0.05), 0.092, f), sweep = mix(0.40 + 0.72 * up - 0.16 * dn * s.flap - 0.12 * s.brake - 0.05 * turn, mix(1.30, 1.62, s.sit), f), tw = mix(0.13 * (dn - 0.8 * up) * s.flap - 0.05 * roll - 0.02 * G, 0.02, f) - 0.32 * s.brake;
     // the wrist leads: forward and down in the downstroke, up and back, half folded, in the upstroke
-    W.set(S.x + reach * Math.cos(th), S.y + reach * Math.sin(th) + 0.020 * up, S.z + mix(-0.064 + 0.032 * up - 0.026 * dn * s.flap, 0.020, f)); joint(E, S, W, LH, LF, pole);
+    W.set(S.x + reach * Math.cos(th), S.y + reach * Math.sin(th) + 0.020 * up, S.z + mix(-0.064 + 0.032 * up - 0.026 * dn * s.flap, 0.020, f)); if (s.sit > 0.01) W.lerp(tm.set(S.x + 0.028, S.y - 0.014, S.z - 0.002), s.sit); /* shut against the flanks */ joint(E, S, W, LH, LF, s.sit > 0.01 ? tm.set(-0.10, mix(pole.y, -0.55, s.sit), 1) : pole);
     dm.set(Math.cos(thm) * Math.cos(sweep), Math.sin(thm) * Math.cos(sweep), Math.sin(sweep)).normalize(); T.copy(W).addScaledVector(dm, LM);
     dh.subVectors(E, S).normalize(); df.subVectors(W, E).normalize();
     // the air load on arm and hand: the bird's weight, more of it in a turn, and the speed of the stroke
@@ -174,7 +176,7 @@ transformed.y+=fb*fz*fz+aD.y*position.x*fz+fp*fz+aD.z*(sin(f1)*fz*fz+1.6*sin(f2)
     wg.arm = mix(wg.arm, rest + clamp((wg.th - th) / dt / 13, -0.9, 1.3), lag); wg.hand = mix(wg.hand, rest + clamp((wg.thm - thm) / dt / 15, -1, 1.5), lag); wg.th = th; wg.thm = thm;
     for (let i = 0; i < N1; i++) { const q = (i < 10 ? wg.hand : wg.arm) * (1 + 0.25 * Math.sin(time * 6.1 + i * 1.9 + side)) * (i < 29 ? 1 : 0.3); spring(b, i, q * BEND[i] * (1 - 0.55 * f), -q * TWIST[i] * (q < 0 ? 2.2 : 1) * (1 - f), FREQ[i], dt); }
     const fl = 0.003 + 0.012 * s.air + 0.016 * s.brake + 0.006 * Math.abs(roll), open = clamp(s.brake * 1.25 + 0.15 * s.flap * dn, 0, 1) * (1 - f);
-    const basis = (d) => { c.set(0, Math.sin(tw), Math.cos(tw)); n.crossVectors(c, d).normalize(); if (n.y < 0 && f < 0.5) n.negate(); };
+    const basis = (d) => { c.set(0, Math.sin(tw), Math.cos(tw)); n.crossVectors(c, d).normalize(); if (n.y < 0 && f < 0.5) n.negate(); if (s.sit > 0.01) n.lerp(tm.set(0.74, 0.67, 0), s.sit).normalize(); /* shut, the feathers lie along the flank */ };
     for (let i = 0; i < L1.length; i++) {
       const r = L1[i], o = i * 4, k4 = r.s * 4; D.array[o] = b[k4] * r.g; D.array[o + 1] = b[k4 + 2] * r.g; D.array[o + 2] = fl * (r.g < 1 ? 0.5 : r.k === 'p' ? 0.6 + 0.08 * r.i : 1); D.array[o + 3] = r.pop;
       if (r.k === 'p') { basis(dm); if (n.lengthSq() < 0.5) n.set(0, 1, 0); const a = mix(mix(1.36, 0.04, Math.pow(r.i / 9, 0.66)), mix(0.22, 0.02, r.i / 9), Math.max(f, up * 0.42)) + b[k4] * 0.16 * r.i / 9, v = J2.crossVectors(dm, n).normalize(); if (v.z < 0 && f < 0.6) v.negate(); t.copy(dm).multiplyScalar(Math.cos(a)).addScaledVector(v, Math.sin(a)); p.copy(W).addScaledVector(dm, LM * r.u); }
@@ -209,5 +211,5 @@ transformed.y+=fb*fz*fz+aD.y*position.x*fz+fp*fz+aD.z*(sin(f1)*fz*fz+1.6*sin(f2)
     if (big) { o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox; b.getCenter(m.position); b.getSize(m.scale).multiplyScalar(0.9); }
     m.castShadow = true; m.frustumCulled = false; o.add(m); twins.push(m);
   }
-  return { root, pose, update, /** the twin is only there in the frames that draw the shadows */ shade(on) { for (const m of twins) m.visible = on; }, dispose() { ball.dispose(); Object.values(part).forEach((g) => g.dispose()); [long, short, tail.geometry, ...wings.flatMap((w) => [w.W1.geometry, w.W2.geometry, w.skin])].forEach((g) => g.dispose()); [body, coatM, wet, fm, tex, blank].forEach((m) => m.dispose()); } };
+  return { root, pose, update, lean: LEAN, stand: SCALE * (STAND + 0.026 * Math.cos(LEAN) + 0.045 * Math.sin(LEAN)), /** the twin is only there in the frames that draw the shadows */ shade(on) { for (const m of twins) m.visible = on; }, dispose() { ball.dispose(); Object.values(part).forEach((g) => g.dispose()); [long, short, tail.geometry, ...wings.flatMap((w) => [w.W1.geometry, w.W2.geometry, w.skin])].forEach((g) => g.dispose()); [body, coatM, wet, fm, tex, blank].forEach((m) => m.dispose()); } };
 }

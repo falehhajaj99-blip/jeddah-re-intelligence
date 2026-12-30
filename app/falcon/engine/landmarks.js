@@ -246,7 +246,7 @@ export function createLandmarks({ scene, U }) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{int t=int(vK.z+.5);if(t==0||t==2||t==6){vec2 b_=t==6?vec2(3.2,4.1):vec2(1.5,4.25),i_=floor(vK.xy/b_);float k_=1.-smoothstep(.2,.7,max(fwidth(vK.x)/b_.x,fwidth(vK.y)/b_.y));normal=normalize(normal+(vec3(h21(i_),h21(i_+5.),h21(i_+9.))-.5)*.05*k_);}}');
   };
   mat.customProgramCacheKey = () => 'landmark';
-  let closed = false; const trash = [mat], all = LIST.map((l) => { const [x, z] = toWorld(l.lng, l.lat), m = l.make?.() ?? { solids: [], clear: null }, w = (p) => p.map(([e, n]) => [x + e, z - n]); return { ...l, x, z, o: m.o, solids: m.solids.map(([p, h]) => ({ p: w(p), h })), clear: m.clear && w(m.clear), palms: m.palms?.map(([e, n, s]) => [x + e, z - n, s]), mesh: null }; });
+  let closed = false; const trash = [mat], all = LIST.map((l) => { const [x, z] = toWorld(l.lng, l.lat), m = l.make?.() ?? { solids: [], clear: null }, w = (p) => p.map(([e, n]) => [x + e, z - n]); return { ...l, x, z, o: m.o, solids: m.solids.map(([p, h]) => ({ p: w(p), h })), clear: m.clear && w(m.clear), palms: m.palms?.map(([e, n, s, y = 0]) => [x + e, z - n, s, y]), perch: m.perch && { x: x + m.perch.at[0], y: m.perch.at[1], z: z - m.perch.at[2], yaw: Math.atan2(-m.perch.to[0], m.perch.to[1]) }, mesh: null }; });
   for (const l of all) { const ps = l.solids.flatMap((s) => s.p); if (!ps.length) { l.c = [l.x, l.z]; l.r = 4; l.top = 0; continue; } const X = ps.map((p) => p[0]), Z = ps.map((p) => p[1]); l.c = [(Math.min(...X) + Math.max(...X)) / 2, (Math.min(...Z) + Math.max(...Z)) / 2]; l.r = Math.hypot(Math.max(...X) - Math.min(...X), Math.max(...Z) - Math.min(...Z)) / 2; l.top = Math.max(...l.solids.map((s) => s.h)); }
 
   function flag(l) {
@@ -324,8 +324,10 @@ export function createLandmarks({ scene, U }) {
     /** where a tall tower stands in the way: 1 to the right of the path, -1 to the left, 0 clear */
     around(x, z, y, dx, dz) { for (const l of all) { if (l.top < 100 || y > l.top + 12) continue; const ex = l.c[0] - x, ez = l.c[1] - z, d = Math.hypot(ex, ez), r = Math.min(l.r, 62) + 22; if (d > 520 || d < 1) continue; const f = ex * dx + ez * dz, s = ex * dz - ez * dx; if (f > 0 && Math.abs(s) < r) return (s > 0 ? -1 : 1) * clamp((520 - d) / 260, 0.2, 1); } return 0; },
     list: all.map(({ id, name, en, lng, lat, top, from, r }) => ({ id, name, en, lng, lat, top, from, size: r })),
-    /** palms and trees that belong to one of them: x, z, size */
+    /** palms and trees that belong to one of them: x, z, size, and the height of the floor they stand on */
     palms: all.filter((l) => l.palms).map((l) => ({ x: l.x, z: l.z, list: l.palms })),
+    /** the edge of its roof where the falcon can sit, and the way it then looks */
+    perch(id) { return all.find((l) => l.id === id)?.perch; },
     middle(id) { return all.find((l) => l.id === id).c; },
     dispose() { closed = true; for (const l of all) if (l.mesh) scene.remove(l.mesh); trash.forEach((t) => t.dispose()); },
   };
