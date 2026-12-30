@@ -19,7 +19,7 @@ export type StudyAd = {
 };
 /** Similar recorded deeds: 'wait' while they load, 'mixed' where deeds cannot tell this type apart. */
 export type Deals = 'wait' | 'err' | 'mixed' | { n: number; q1: number; med: number; q3: number } | { n: number };
-export type Context = { ar: boolean; ppm: number | null; doubt: boolean; loc: 'pin' | 'street' | 'district' | 'manual'; deals: Deals; land?: LandRow; rules: string | null; today: string };
+export type Context = { ar: boolean; ppm: number | null; doubt: boolean; loc: 'pin' | 'street' | 'district' | 'manual'; deals: Deals; land?: LandRow; rules: string | null; why?: string | null; today: string };
 
 const latin = (s: string) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
 /** The ad's licence number as its text gives it. A broker's own licence (Fal) is a different number and is not taken. */
@@ -101,7 +101,7 @@ export function studyAd(o: StudyAd, c: Context): Check[] {
   // what can be built (land only)
   if (o.ptype === 'land') {
     const rt = T('نظام البناء', 'Building rules');
-    if (!c.rules) add('rules', 'none', rt, T('لا نستطيع تحديد نظام القطعة من المعلومات المتوفرة.', 'The plot\'s rules cannot be worked out from what is known.'), { q: T('ما نظام البناء المعتمد للقطعة؟ أرسل القرار المساحي أو تقرير بلدي.', 'What are the approved building rules? Please send the survey decision or Balady report.') });
+    if (!c.rules) add('rules', 'none', rt, c.why ?? T('لا نستطيع تحديد نظام القطعة من المعلومات المتوفرة.', 'The plot\'s rules cannot be worked out from what is known.'), { q: T('ما نظام البناء المعتمد للقطعة؟ أرسل القرار المساحي أو تقرير بلدي.', 'What are the approved building rules? Please send the survey decision or Balady report.') });
     else if (o.zone) add('rules', 'ok', rt, T(`${c.rules}. حسب النطاق الذي أدخله الفريق.`, `${c.rules}. By the zone the team entered.`));
     else add('rules', 'ask', rt, T(`${c.rules}. تقدير من موقع القطعة وأنظمة 1447هـ، ويؤكده تقرير بلدي.`, `${c.rules}. Estimated from the spot and the 1447 AH regulations; a Balady report confirms it.`), { q: T('ما نظام البناء المعتمد للقطعة؟ أرسل القرار المساحي أو تقرير بلدي.', 'What are the approved building rules? Please send the survey decision or Balady report.') });
   }

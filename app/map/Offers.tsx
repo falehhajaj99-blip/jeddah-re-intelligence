@@ -208,7 +208,7 @@ export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onChe
         {cmp.kind === 'front' ? <span><b style={{ fontSize: 13 }}>{posName(o.gp!, ar)}</b>{T('موقع الأرض', 'position')}</span>
           : <span><b dir="ltr">{diff == null ? '–' : `${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`}</b>{cmp.kind === 'all' ? T('عن وسيط الحي', 'vs district median') : T('عن صفقات أراضي الحي', 'vs district land deals')}</span>}
       </div>
-      <div className="fact">
+      <div className="fact two">
         {o.source_url && <a className="btn" href={o.source_url} target="_blank" rel="noreferrer">{T('فتح الإعلان ↗', 'Open ad ↗')}</a>}
         <button className="btn ghost" aria-expanded={take} onClick={() => setTake((v) => !v)}>{T('أخذ التفاصيل', 'Take details')}</button>
         {!readOnly && (locKind(o) === 'pin' || locKind(o) === 'manual') && <a className="btn ghost" href={`/falcon?o=${o.id}`}>{T('طِر إليه مع الصقر', 'Fly there')}</a>}

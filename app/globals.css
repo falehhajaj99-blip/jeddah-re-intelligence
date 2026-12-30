@@ -1031,3 +1031,4 @@ main>header{margin-bottom:8px}
 .asum{margin-inline-start:auto;font-size:12px;font-weight:500;color:var(--muted);white-space:nowrap}
 .aqs{margin:0;padding-inline-start:20px;font-size:13px;line-height:1.7}
 .take pre{margin:8px 0 0;max-height:190px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:12.5px;line-height:1.75;user-select:text;-webkit-user-select:text}.take .note{margin-top:6px}
+.ppanel .fact.two .btn{flex:1 1 42%;text-align:center}

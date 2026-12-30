@@ -5,14 +5,14 @@ import { landDistrict, posName, type LandData } from '@/lib/landPrices';
 import { adFeatures, PTYPES } from '@/lib/listing';
 import { n0 } from '@/lib/format';
 import { areaDoubt, areaText, figureNotes, locKind, locNote, offerPpm, type Offer } from './Offers';
-import { rulesLine } from './OfferRules';
+import { rulesLine, rulesWhy } from './OfferRules';
 import { spread, useSimilar } from './SimilarDeals';
 
 /** The study of one ad, worked out from its text, the recorded deeds and the other ads of the district. */
 export function useStudy(o: Offer, ar: boolean, land: LandData | null, today = new Date().toISOString().slice(0, 10)): Check[] {
   const { st, priced } = useSimilar(o);
   const deals: Deals = !priced ? 'mixed' : !o.district_id ? { n: 0 } : !st ? 'wait' : st.err ? 'err' : spread(st.deals);
-  return studyAd(o, { ar, ppm: offerPpm(o), doubt: areaDoubt(o), loc: locKind(o), deals, land: land?.d[landDistrict(o) ?? -1], rules: rulesLine(o, ar), today });
+  return studyAd(o, { ar, ppm: offerPpm(o), doubt: areaDoubt(o), loc: locKind(o), deals, land: land?.d[landDistrict(o) ?? -1], rules: rulesLine(o, ar), why: rulesWhy(o, ar), today });
 }
 
 const WORD: Record<Mark, [string, string]> = { ok: ['سليم', 'Clear'], ask: ['تأكد منه', 'Confirm'], none: ['ناقص', 'Missing'], info: ['للعلم', 'Note'] };
@@ -82,7 +82,7 @@ export function TakeDetails({ o, ar, study, district }: { o: Offer; ar: boolean;
   return (
     <div className="ofacts take">
       <h4>{T('تفاصيل الإعلان مع دراسته', 'The ad\'s details with its study')}</h4>
-      <div className="fact">
+      <div className="fact tk">
         <button className="btn" onClick={copy}>{done === 'copy' ? T('نُسخت ✓', 'Copied ✓') : T('نسخ', 'Copy')}</button>
         {typeof navigator !== 'undefined' && !!navigator.share && <button className="btn ghost" onClick={share}>{T('مشاركة', 'Share')}</button>}
         <button className="btn ghost" onClick={file}>{T('ملف Excel', 'Excel file')}</button>
