@@ -20,6 +20,13 @@ export const ZONES: { k: ZoneKey; code: string; ar: string; en: string }[] = [
   { k: 'other', code: '…', ar: 'أخرى (المنطقة المركزية، التنمية الخاصة، المشاريع المتميزة، التاريخية، الصناعية، الإقليمية، مراكز الخدمات)', en: 'Other (central, special development, featured projects, historic, industrial, regional, service centres)' },
 ];
 
+/** What the FAR area leaves out (Art. 1/10 and 22/5), so it is not read as a project's whole built area. */
+export const FAR_AREA = { ar: 'هذه المساحة هي المحسوبة في المعامل فقط، وليست كل ما يُبنى. لا يدخل فيها البدروم وطوابق المواقف والخدمات الميكانيكية والدرج والمصاعد والملاحق ضمن الحدود المذكورة في الوثيقة (1/10، ص 23–24 و22/5، ص 107)، فقد يكون إجمالي مساحة المشروع المعلن أكبر.',
+  en: 'This is only the area counted in the FAR, not everything that gets built. Basements, parking floors, mechanical areas, stairs, lifts and annexes are left out within the limits set by the document (1/10, p.23–24 and 22/5, p.107), so a project\u2019s announced total area can be larger.' };
+/** For plots with no cap on floors: the guide that decides towers is a separate document we do not hold. */
+export const TOWER_GUIDE = { ar: 'المباني فوق 12 طابقاً لها «دليل المباني العالية»، وهو وثيقة منفصلة غير متوفرة لدينا. اعتمد رخصة البناء أو قرار الأمانة للقطعة.',
+  en: 'Buildings above 12 floors follow the high-rise guide, a separate document we do not have. Rely on the building permit or the municipality\u2019s decision for the plot.' };
+
 export type Rule = {
   ok: boolean;
   floors?: number;          // floors at the base coverage
