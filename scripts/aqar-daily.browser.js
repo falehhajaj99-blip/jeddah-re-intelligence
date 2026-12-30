@@ -12,7 +12,7 @@
   const dh = (a) => { try { return decodeURIComponent(a.getAttribute('href')); } catch { return ''; } };
   const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
   const num = (s) => { const v = parseFloat(String(s ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(v) ? v : null; };
-  const S = window.AQ?.S ?? { ads: {}, jobs: {}, stop: null, err: [], req: 0, known: {}, todo: [], checked: {}, pinned: {}, nopin: [], phase: '' };
+  const S = window.AQ?.S ?? { ads: {}, jobs: {}, stop: null, err: [], req: 0, known: {}, todo: [], checked: {}, pinned: {}, nopin: [], phase: '' }; S.imgs ??= {};
   const rpc = async (fn, rows) => { for (let k = 0; k < 4; k++) { try { const r = await fetch(SB + 'rpc/' + fn, { method: 'POST', headers: H, body: JSON.stringify({ rows }, (_, v) => typeof v === 'string' ? v.toWellFormed() : v) }); // a cut emoji is refused by the database
     if (r.ok) return await r.json(); S.err.push([fn, r.status, (await r.text()).slice(0, 150)]); } catch (e) { S.err.push([fn, String(e)]); } await wait(2000 * (k + 1)); } throw new Error(fn); };
   const page = async (p) => { for (let k = 0; k < 3 && !S.stop; k++) { try { S.req++; const r = await fetch(enc(p));
@@ -35,6 +35,7 @@
     const prices = (ps.find((t) => t.includes('§')) ?? '').match(/[\d,.]+(?=\s*§)/g) ?? [];
     const title = (a.querySelector('p span')?.textContent ?? '').trim();
     const body = a.querySelector('div.hidden p')?.textContent ?? '';
+    const img = a.innerHTML.match(/images\.aqar\.fm\/[^"' ]*\/props\/(\d+_\d+\.(?:jpe?g|png|webp))/)?.[1]; if (img) S.imgs[id] ??= img; // the ad's own first picture, by name only: the picture stays on Aqar
     if (!S.ads[id]) fresh++;
     // a promoted card is short: keep the fuller one
     if (!S.ads[id] || (S.ads[id].area == null && li['area.svg'])) S.ads[id] = { id, cat: seg[1], dist: seg[4].replace(/^حي-/, '').replace(/-/g, ' '),
@@ -45,12 +46,12 @@
     await lanes(2, cats.flatMap((c) => ['شمال-جدة', 'جنوب-جدة'].map((r) => `/${c}/جدة/${r}`)), async (p) => { const x = await page(p); if (!x?.d) return; take(x.d);
       for (const h of new Set([...x.d.querySelectorAll('a[href]')].map(dh))) if (/^\/[^/]+\/جدة\/[^/]+\/حي-[^/]+$/.test(h) && h.split('/')[1] === p.split('/')[1] && !/-\d{6,8}$/.test(h) && !(h in S.jobs)) { S.jobs[h] = null; q.push(h); } }, 700);
     S.districts = q.length;
-    await lanes(3, q, async (p) => { const own = (d) => cards(d).filter((a) => dh(a).startsWith(p + '/')); const j = S.jobs[p] = { n: 0, got: 0, pages: 0 }, ids = new Set(); let dry = 0;
+    await lanes(2, q, async (p) => { const own = (d) => cards(d).filter((a) => dh(a).startsWith(p + '/')); const j = S.jobs[p] = { n: 0, got: 0, pages: 0 }, ids = new Set(); let dry = 0;
       for (let i = 1; i <= 260 && !S.stop; i++) { const x = await page(i > 1 ? p + '/' + i : p); if (!x?.d) { j.fail = i; break; }
         const o = own(x.d); if (i === 1) j.n = num(o.find((a) => a.getAttribute('count'))?.getAttribute('count')) ?? 0;
         const before = ids.size; o.forEach((a) => ids.add(dh(a).match(/\d+$/)[0])); take(x.d); j.pages = i; j.got = ids.size;
         dry = ids.size === before ? dry + 1 : 0; if (dry >= 8 || i * 20 >= j.n) break; // some pages repeat ads already seen
-        await wait(700); } }, 700);
+        await wait(1100); } }, 1100); // slower since Aqar answered 429 on 29 Dec
     S.phase = 'crawled'; };
   const known = async () => { S.known = {}; for (let last = '0';;) { const r = await fetch(`${SB}offers?select=ext_id,price_sar,area_m2,gone,source_url&source=eq.aqar&ext_id=gt.${last}&order=ext_id.asc&limit=1000`, { headers: H });
     if (!r.ok) throw new Error('known ' + r.status); const a = await r.json(); a.forEach((x) => { S.known[x.ext_id] = x; }); if (a.length < 1000) break; last = a.at(-1).ext_id; } return Object.keys(S.known).length; };
@@ -61,6 +62,8 @@
     S.todo = [...S.missing.map((k) => [k.ext_id, k.source_url]), ...[...S.fresh, ...S.back, ...S.changed].map((a) => [a.id, a.href])];
     return { listed: A.length, known: Object.keys(K).length, unseen: S.unseen.length, fresh: S.fresh.length, back: S.back.length, changed: S.changed.length, missing: S.missing.length }; };
   const sendNew = async () => { let n = 0; for (let i = 0; i < S.fresh.length; i += 50) n += await rpc('import_listings', S.fresh.slice(i, i + 50).map(({ n: _, ...a }) => a)); return n; };
+
+  const sendImages = async () => { let n = 0; const q = Object.entries(S.imgs).map(([id, img]) => ({ id, img })); for (let i = 0; i < q.length; i += 500) n += await rpc('import_ad_images', q.slice(i, i + 500)); return n; };
 
   // one line per piece of text, as shown on the page
   const lines = (d) => { const o = [], w = d.createTreeWalker(d.querySelector('main') ?? d.body, 4); for (let t; (t = w.nextNode());) { if (t.parentElement.closest('script,style')) continue; const s = t.nodeValue.trim(); if (s) o.push(s); } return o; };
@@ -82,5 +85,5 @@
     await lanes(3, q, async ([id, url]) => { const x = await page(decodeURIComponent(new URL(url).pathname)); if (!x) return; const g = x.d && !x.d.body.textContent.includes('طلب تسويق') ? point(x.d) : null;
       if (g) out.push({ source: 'aqar', id, ...g, url: `https://maps.google.com/?q=${g.lat},${g.lng}` }); else S.nopin.push(id); await flush(20); }, 450);
     await flush(1); S.phase = 'pinned'; };
-  window.AQ = { S, page, point, take, read, lines, crawl, known, plan, sendNew, check, pins, rpc, wait };
+  window.AQ = { S, page, point, take, read, lines, crawl, known, plan, sendNew, sendImages, check, pins, rpc, wait };
 })();
