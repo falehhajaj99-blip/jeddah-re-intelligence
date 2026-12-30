@@ -28,4 +28,6 @@ const by = (title: string, price: number, area: number) => f({ ...ad('apartment'
 eq('area in a Bayut title', by('شقة 3 غرف بمساحة 125م مطلة على لاندسكيب', 435000, 2436), [435000, 125, 'text']);
 eq('Arabic digits in a title', by('شقة ٤ غرف حي الربوة مساحة ١٣٥م', 498000, 616), [498000, 135, 'text']);
 eq('a roof is not the flat', by('روف غرفتين مع سطح خاص 37م² – رسايا', 509000, 2483), [509000, 2483, 'area?']);
+eq('unit list, this price', f(ad('apartment', 385000, 810, 'شقة 2 غرف – 77م²\n275,000 ريال\nشقة 3 غرف – 113م²\n385,000 ريال\nشقة 4 غرف – 132م²\n495,000 ريال')), [385000, 113, 'text']);
+eq('unit list, another price', f(ad('apartment', 400000, 810, 'شقة 2 غرف – 77م²\n275,000 ريال\nشقة 3 غرف – 113م²\n385,000 ريال')), [400000, 810, 'area?']);
 console.log(bad ? `${bad} of ${n} failed` : `all ${n} passed`); process.exit(bad ? 1 : 0);

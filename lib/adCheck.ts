@@ -80,7 +80,9 @@ function fixArea(text: string, t: string, price: number | null): Partial<Checked
     const a = one(xs.filter((v) => (price ? inRange(t, price, v) : v <= (MAX_AREA[t] ?? Infinity))));
     if (a) return { area_m2: a, area_src: 'text' };
   }
-  return { area_bad: true };
+  // a list of units: the one listed at this ad's price
+  const u = price && t === 'apartment' ? one(unitList(text).filter(([p, v]) => Math.abs(p / price - 1) < 0.004 && inRange(t, price, v)).map(([, v]) => v)) : null;
+  return u ? { area_m2: u, area_src: 'text' } : { area_bad: true };
 }
 
 /** The units an ad lists with a price each ("4 غرف بمساحة 130 السعر 320 الف"), as [price, area]. An entry with two different areas is left out. */

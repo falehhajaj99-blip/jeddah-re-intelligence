@@ -25,6 +25,8 @@ export type Offer = {
   price_ad?: number | null; area_ad?: number | null; area_bad?: boolean | null; price_bad?: boolean; loc_sure?: boolean | null; area_src?: AreaSrc | null; dim?: [number, number] | null; loc_doubt?: string | null;
   /** the unit is sold before it is finished (lib/offPlan.ts) */
   op?: number | null;
+  /** units the ad's text lists with a price each, on the server only */
+  units?: [number, number][];
   /** the plot's number, when the licence data in the ad names it and the pin was moved onto it */
   fix?: string | null;
   /** facts read from the ad text on the server, so lists do not need the text */

@@ -1,4 +1,4 @@
-import { checkAd } from './adCheck';
+import { checkAd, unitList } from './adCheck';
 import { pinDoubt, placeByDeed, plotDims, readArea } from './adFacts';
 import type { HideReason } from './cleanOffers';
 import { adFeatures } from './listing';
@@ -14,10 +14,11 @@ export type Feed = { at: string; cols: readonly string[]; rows: unknown[][]; hid
 
 /** Price and area checked, plus the facts read from the text, so the text itself is not needed later. */
 export function enrich(was: Offer): Offer {
-  const doubt = pinDoubt(was), o = placeByDeed(doubt ? { ...was, loc_kind: 'district' as const, loc_sure: false } : was), own = readArea(o, was), k = checkAd(o), c = own ? { ...k, area_m2: own.area, area_src: own.src, area_bad: false } : k, f = adFeatures(`${o.title ?? ''}\n${o.notes ?? ''}`);
+  const doubt = pinDoubt(was), o = placeByDeed(doubt ? { ...was, loc_kind: 'district' as const, loc_sure: false } : was), own = readArea(o, was), k = checkAd(o), c = own ? { ...k, area_m2: own.area, area_src: own.src, area_bad: false, ...(own.price ? { price_sar: own.price, price_src: 'text' as const, price_bad: false } : {}) } : k, f = adFeatures(`${o.title ?? ''}\n${o.notes ?? ''}`);
   // the axis a pinned plot faces; undefined when there is no confirmed pin to measure from
   const gx = o.ptype === 'land' && (o.loc_kind === 'pin' || o.loc_kind === 'manual') ? offerAxis({ ...o, area_m2: c.area_m2 }) : undefined;
-  return { ...o, op: o.ptype !== 'land' && (offPlan(`${o.title ?? ''}\n${o.notes ?? ''}`) || OFF_PLAN_ADS.has(o.source_url?.match(/\d{5,}$/)?.[0] ?? '')) ? 1 : null, loc_doubt: doubt, dim: o.ptype === 'land' ? plotDims(o.notes ?? '', c.area_m2) : null, price_sar: c.price_sar, area_m2: c.area_m2, price_bad: c.price_bad || undefined, area_bad: c.area_bad || undefined,
+  const units = o.source === 'aqar' && o.ptype === 'apartment' ? unitList((o.notes ?? '').startsWith(o.title) ? o.notes!.slice(o.title.length) : o.notes ?? '') : undefined;
+  return { ...o, units, op: o.ptype !== 'land' && (offPlan(`${o.title ?? ''}\n${o.notes ?? ''}`) || OFF_PLAN_ADS.has(o.source_url?.match(/\d{5,}$/)?.[0] ?? '')) ? 1 : null, loc_doubt: doubt, dim: o.ptype === 'land' ? plotDims(o.notes ?? '', c.area_m2) : null, price_sar: c.price_sar, area_m2: c.area_m2, price_bad: c.price_bad || undefined, area_bad: c.area_bad || undefined,
     price_ad: c.price_src ? o.price_sar : null, area_ad: c.area_src || c.area_bad ? o.area_m2 : null, area_src: c.area_src ?? null,
     feat: { w: f.widths[0] ?? null, f: f.facade, s: f.streets, c: f.corner }, gz: o.ptype === 'land' && !o.zone ? guessZone({ ...o, gx }).zone : null, gx };
 }
