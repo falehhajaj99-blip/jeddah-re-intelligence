@@ -17,7 +17,7 @@ export const MIN_N = 10;
 export const gapOf = (d?: { n: number; med: number | null }, o?: { n: number; med: number | null }) =>
   d && o && d.n >= MIN_N && o.n >= MIN_N && d.med && o.med ? o.med / d.med - 1 : null;
 
-type Row = { ptype?: string | null; title: string; notes: string | null; land_use?: string | null; kind?: string; status?: string; price_sar: number | null; area_m2: number | null; area_bad?: boolean | null; district_id: number | null; map_district_id?: number | null; gp?: string | null };
+type Row = { ptype?: string | null; title: string; notes: string | null; land_use?: string | null; kind?: string; status?: string; price_sar: number | null; area_m2: number | null; area_bad?: boolean | null; area_src?: string | null; district_id: number | null; map_district_id?: number | null; gp?: string | null };
 
 /** A plot sold as commercial. "Backs onto commercial land" or "near a commercial street" is not. */
 export function commercialLand(o: Pick<Row, 'title' | 'notes' | 'land_use'>): boolean {
@@ -30,7 +30,7 @@ export function commercialLand(o: Pick<Row, 'title' | 'notes' | 'land_use'>): bo
 }
 
 export function bandOf(o: Row): Band | null {
-  if (!o.price_sar || !o.area_m2 || o.area_bad || (o.status && o.status !== 'open') || (o.kind && o.kind !== 'sale')) return null;
+  if (!o.price_sar || !o.area_m2 || o.area_bad || o.area_src === 'twin' || o.area_src === 'list' || (o.status && o.status !== 'open') || (o.kind && o.kind !== 'sale')) return null;
   const b = o.ptype === 'apartment' || o.ptype === 'land' ? o.ptype : null;
   if (!b || o.area_m2 < BANDS[b].min || o.area_m2 > BANDS[b].max) return null;
   // plots on the sea, the Corniche or a main street are a market of their own (lib/landPrices.ts)

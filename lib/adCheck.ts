@@ -7,6 +7,12 @@ export type Checked = { price_sar: number | null; area_m2: number | null; area_s
 /** Plausible SAR/m² by type in Jeddah: just outside the 0.2% and 99.8% points of ads whose area is a normal unit size. */
 const PPM: Record<string, [number, number]> = { apartment: [2000, 26000], floor: [1500, 20000], villa: [1300, 32000], building: [1000, 38000], commercial: [1000, 90000], resthouse: [250, 20000], land: [60, 26000] };
 const MAX_AREA: Record<string, number> = { apartment: 1000, floor: 1000, villa: 5000 };
+/** The one area a Bayut title states ("بمساحة 125م"). Its rows carry no other text. A roof or a "from" size is not the flat's. */
+export function titleArea(o: CheckRow): number | null {
+  if (o.source !== 'bayut' || o.ptype !== 'apartment' || !o.price_sar) return null;
+  const t = latin(o.title), xs = [...t.matchAll(/(\d{2,3})\s*(?:م(?![\u0621-\u064A])|متر)/g)].filter((m) => !/(?:سطح|حديق|من|شارع|بعد)[^\d]{0,8}$/.test(t.slice(0, m.index!))).map((m) => Number(m[1]));
+  const a = one(xs); return a && a >= 30 && inRange('apartment', Number(o.price_sar), a) ? a : null;
+}
 /** The least a whole property of the type can cost. */
 const MIN_PRICE: Record<string, number> = { apartment: 100_000, floor: 150_000, villa: 250_000, building: 450_000, land: 50_000, commercial: 80_000, resthouse: 100_000 };
 
@@ -66,6 +72,7 @@ export function checkAd(o: CheckRow): Checked {
     if (t === 'land') { const a = fixArea(text, t, price); if (a.area_src) return { ...base, ...a }; }
     return { ...base, price_bad: true };
   }
+  const own = titleArea(o); if (own) return { ...base, area_m2: own, area_src: 'text' };
   return { ...base, ...fixArea(text, t, price) };
 }
 function fixArea(text: string, t: string, price: number | null): Partial<Checked> {

@@ -49,7 +49,7 @@ export function areaDoubt(o: Pick<Offer, 'ptype' | 'price_sar' | 'area_m2' | 'ar
 export const offerPpm = (o: Parameters<typeof areaDoubt>[0]) => (o.price_sar && o.area_m2 && !areaDoubt(o) ? Math.round(o.price_sar / o.area_m2) : null);
 
 /** An area to print: a figure that cannot be right is never shown as if it were. */
-export const areaText = (o: Offer, ar: boolean) => (!o.area_m2 ? '–' : areaDoubt(o) ? (ar ? 'غير مؤكدة' : 'unconfirmed') : n0(o.area_m2));
+export const areaText = (o: Offer, ar: boolean) => (!o.area_m2 ? '–' : areaDoubt(o) ? (ar ? 'غير مؤكدة' : 'unconfirmed') : `${o.area_src === 'twin' || o.area_src === 'list' ? '≈ ' : ''}${n0(o.area_m2)}`);
 /** Says when a figure comes from the ad's text, or why the typed one is not used. */
 export function figureNotes(o: Offer, ar: boolean): string[] {
   const out: string[] = [];
@@ -285,7 +285,7 @@ export function locKind(o: Offer): 'pin' | 'street' | 'district' | 'manual' {
 export function locNote(o: Offer, ar: boolean): string {
   const k = locKind(o);
   if (o.loc_doubt) return ar ? `الموقع: نص الإعلان يذكر حي ${o.loc_doubt} بينما دبوسه في حي آخر بعيد عنه، لذلك لا يظهر على الخريطة حتى يتأكد` : `Location: the ad's text names ${o.loc_doubt} but its pin is in another district far from it, so it is not on the map until confirmed`;
-  if (o.fix) return ar ? `الموقع: القطعة رقم ${o.fix} المذكورة في بيانات ترخيص المشروع، حددناها بأبعادها وشارعها (الخط تقديري). دبوس المعلن كان بعيداً عنها أو على طرفها.` : `Location: plot ${o.fix}, named in the project's licence data and found by its size and street (the line is an estimate). The advertiser's pin was off it or at its edge.`;
+  if (o.fix) return ar ? `الموقع: القطعة رقم ${o.fix} المذكورة في بيانات ترخيص المشروع، حددناها تقديرياً بأبعادها وشارعها. دبوس المعلن كان بعيداً عنها أو على طرفها` : `Location: plot ${o.fix}, named in the project's licence data and placed by its size and street (an estimate). The advertiser's pin was off it or at its edge`;
   if (k === 'pin' && o.loc_sure) return ar ? 'الموقع: أكده المعلن في الإعلان (علامة "موقع دقيق" في عقار)' : 'Location: confirmed by the advertiser (Aqar\'s "exact location" mark)';
   if (k === 'pin') return ar ? 'الموقع: النقطة التي حددها المعلن في الإعلان' : 'Location: the pin the advertiser set in the ad';
   if (k === 'street') return ar ? 'الموقع: على الشارع المذكور في الإعلان داخل الحي (موقع القطعة على الشارع غير معلن)' : 'Location: on the street the ad names, inside the district (plot position on the street not given)';

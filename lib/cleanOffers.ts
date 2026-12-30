@@ -2,7 +2,7 @@
  *  the original rows stay in the database and the rules can be changed at any time. */
 export type CleanRow = {
   id: string; source?: string | null; source_url?: string | null; title: string; notes: string | null; ptype?: string | null; status?: string;
-  price_bad?: boolean; price_sar: number | null; area_m2: number | null; lat: number | null; lng: number | null; loc_kind?: string | null; district_id: number | null;
+  price_bad?: boolean; area_src?: string | null; price_sar: number | null; area_m2: number | null; lat: number | null; lng: number | null; loc_kind?: string | null; district_id: number | null;
 };
 export type HideReason = 'duplicate' | 'sold' | 'rent' | 'other_city' | 'bad_price' | 'broker';
 
@@ -38,7 +38,8 @@ export function cleanOffers<T extends CleanRow>(all: T[]): { shown: (T & Extra)[
   const seen = new Map<string, T & Extra>();
   const grid = new Map<string, T[]>(); // Bayut ads by type|price|area, to match the same property on Aqar
   // hand-placed first, then the newest ad, so the copy we keep is the best one; Bayut before Aqar
-  const rank = (o: T) => (o.loc_kind === 'manual' ? 0 : o.source === 'bayut' ? 1 : 2);
+  // an ad whose area was borrowed from its twin comes last, so the card kept is the one that states the area itself
+  const rank = (o: T) => (o.loc_kind === 'manual' ? 0 : o.area_src === 'twin' ? 3 : o.source === 'bayut' ? 1 : 2);
   const imported = all.filter((o) => o.source === 'aqar' || o.source === 'bayut').sort((a, b) => rank(a) - rank(b) || adNo(b) - adNo(a));
   // Aqar ads with a real pin, by facts and district: they win over a Bayut copy whose spot is only a district default
   const exact = new Map<string, T>();
@@ -62,12 +63,12 @@ export function cleanOffers<T extends CleanRow>(all: T[]): { shown: (T & Extra)[
     if (key) seen.set(key, o);
     if (o.source === 'bayut' && pinned(o)) grid.set(facts, [...(grid.get(facts) ?? []), o]);
   }
-  // one card per property (user rule): the same type, price and area in one district is one offer, however often and wherever it was posted.
+  // one card per property (user rule): the same type, price (to the nearest thousand) and area in one district is one offer, however often and wherever it was posted.
   // Plots are the exception: neighbours in one plan often share size and price, so two pinned plots over PLOT_M apart stay separate; ads in no known district are held to the same distance.
   const wide = new Map<string, T[]>();
   const once = imported.filter((o) => !drop.has(o.id) && o.status !== 'closed' && o.price_sar && o.area_m2).sort((a, b) => Number(pinned(b)) - Number(pinned(a)));
   for (const o of once) {
-    const key = `${o.ptype}|${Math.round(o.price_sar!)}|${Math.round(o.area_m2!)}|${o.district_id}`, kept = wide.get(key) ?? [];
+    const key = `${o.ptype}|${Math.round(o.price_sar! / 1000)}|${Math.round(o.area_m2!)}|${o.district_id}`, kept = wide.get(key) ?? [];
     const twin = kept.find((k) => (o.ptype !== 'land' && o.district_id != null) || !pinned(k) || !pinned(o) || metres(k, o) <= PLOT_M);
     if (!twin) { wide.set(key, [...kept, o]); continue; }
     hidden.duplicate++; drop.add(o.id); reps.set(twin.id, (reps.get(twin.id) ?? 1) + (reps.get(o.id) ?? 1)); other(twin, o);

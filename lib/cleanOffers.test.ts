@@ -24,6 +24,7 @@ eq('same-platform repeat has no other platform', cleanOffers([ad({}), ad({})]).s
 r = cleanOffers([ad({ source: 'aqar', loc_kind: 'district', notes: T }), ad({ source: 'aqar', loc_kind: 'district', notes: T + 'قطعة أخرى' })]);
 eq('one card for one type, price, area and district', r.hidden.duplicate, 1);
 r = cleanOffers([ad({ lat: 21.5 }), ad({}), ad({})]); eq('another pin in the district is still a repeat', r.shown.length, 1); eq('and every copy is counted', r.shown[0].repeats, 3);
+r = cleanOffers([ad({ price_sar: 349303 }), ad({ price_sar: 349307, lat: 21.5 })]); eq('a few riyals of difference is the same offer', r.shown.length, 1);
 const L = { ptype: 'land', price_sar: 1020000, area_m2: 600 };
 r = cleanOffers([ad(L), ad({ ...L, lat: 21.4854 })]); eq('two plots 2 km apart both stay', r.shown.length, 2);
 r = cleanOffers([ad(L), ad({ ...L, lat: 21.4694 })]); eq('plots 220 m apart are one offer', r.shown.length, 1);
@@ -37,4 +38,6 @@ r = cleanOffers([ad(D), ad({ source: 'aqar', loc_kind: 'pin', lat: 21.5701, lng:
 eq('real pin wins over default point', r.shown.map((x) => x.source).join(), 'aqar'); eq('and knows its Bayut copy', r.shown[0].alt?.[0], 'bayut');
 const m = ad({ loc_kind: 'manual' }); r = cleanOffers([m, ad({}), ad({})]); eq('hand-placed kept', r.shown[0].id, m.id);
 r = cleanOffers([ad({ source: null }), ad({ source: null })]); eq('team offers untouched', r.shown.length, 2);
+r = cleanOffers([ad({ area_src: 'twin', source_url: 'https://www.bayut.sa/x-1.html' }), ad({ source: 'aqar', source_url: 'https://sa.aqar.fm/x-6900003' })]);
+eq('the ad that states its area is kept over the one that borrowed it', r.shown.map((x) => [x.source, x.alt?.[0]].join()).join(';'), 'aqar,bayut');
 console.log(bad ? `${bad} of ${n} failed` : `all ${n} passed`); process.exit(bad ? 1 : 0);
