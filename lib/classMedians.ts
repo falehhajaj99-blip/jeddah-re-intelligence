@@ -8,6 +8,9 @@ export const MIN_CLASS = 5;
 export type ClassMed = { res: number | null; res_n: number; res_prev: number | null; res_prev_n: number; com: number | null; com_n: number };
 type Row = { district_id: number | null; price_per_m2: number | null };
 
+/** change of the residential median against the period before, as a share */
+export const resChange = (c?: ClassMed) => (c?.res && c.res_prev ? c.res / c.res_prev - 1 : null);
+
 const PAGE = 1000; // the most rows the database returns at once
 async function rows(cls: 'residential' | 'commercial', quarter: string): Promise<Row[]> {
   const out: Row[] = [];

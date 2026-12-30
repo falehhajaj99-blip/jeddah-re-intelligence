@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { cityQuarters, dataStatus, districtScores, priceTrend } from '@/lib/db';
-import { classMedians } from '@/lib/classMedians';
+import { classMedians, resChange } from '@/lib/classMedians';
 import { getLang, dname } from '@/lib/i18n';
 import { n0, bn, pct, period, qName, viaNote } from '@/lib/format';
 import Src from '@/components/Src';
@@ -104,7 +104,7 @@ export default async function Dashboard() {
         <More id="h-top" title={L.top} hint={ds[0] ? `${T('الأول', 'First')}: ${dname(lang, ds[0])}` : ''}>
           <Link href="/map">{L.open}</Link>
           <div className="scroll"><table className="t"><thead><tr><th>{L.dist}</th><th className="num">{L.deals}</th><th className="num">{L.val}</th><th className="num">{T('السكني ر.س/م²', 'Homes SAR/m²')}</th><th className="num">{T('التجاري ر.س/م²', 'Commercial SAR/m²')}</th><th className="num">{T(`تغير السكني ${L.chg}`, `Homes ${L.chg}`)}</th></tr></thead>
-            <tbody>{ds.slice(0, 12).map((d) => <tr key={d.id}><td><span className="dcell"><Link href={`/map?d=${d.id}`} className="mapico" title={L.open} aria-label={L.open}>◎</Link><Link href={`/transactions?district=${d.id}`}>{dname(lang, d)}</Link></span></td><td className="num">{n0(d.deals_cur)}</td><td className="num">{(d.val_cur / 1e9).toFixed(2)}</td><td className="num">{n0(cm[d.id]?.res)}</td><td className="num">{n0(cm[d.id]?.com)}</td>{(() => { const c = cm[d.id], g = c?.res && c.res_prev ? c.res / c.res_prev - 1 : null; return <td className={`num ${g == null ? '' : g >= 0 ? 'pos' : 'neg'}`}><bdi dir="ltr">{pct(g)}</bdi></td>; })()}</tr>)}</tbody></table></div>
+            <tbody>{ds.slice(0, 12).map((d) => <tr key={d.id}><td><span className="dcell"><Link href={`/map?d=${d.id}`} className="mapico" title={L.open} aria-label={L.open}>◎</Link><Link href={`/transactions?district=${d.id}`}>{dname(lang, d)}</Link></span></td><td className="num">{n0(d.deals_cur)}</td><td className="num">{(d.val_cur / 1e9).toFixed(2)}</td><td className="num">{n0(cm[d.id]?.res)}</td><td className="num">{n0(cm[d.id]?.com)}</td>{(() => { const g = resChange(cm[d.id]); return <td className={`num ${g == null ? '' : g >= 0 ? 'pos' : 'neg'}`}><bdi dir="ltr">{pct(g)}</bdi></td>; })()}</tr>)}</tbody></table></div>
           <p className="note">{L.foot}</p>
           <Src k="calc" ar={ar} how={ar ? 'الصفقات والقيمة من الصكوك، والوسيط والتغير محسوبان' : 'deals and value from deeds; median and change calculated'} via={via} />
         </More>

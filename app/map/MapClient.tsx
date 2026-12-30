@@ -279,7 +279,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const M: { k: Metric; l: string; div: boolean; fmt: (p: DistrictProps) => string; pin: (p: DistrictProps) => string; unit: string }[] = [
     { k: 'res', l: ar ? 'سعر المتر السكني' : 'Residential SAR/m²', div: false, fmt: (p) => n0(p.res), pin: (p) => n0(p.res), unit: ar ? 'ر.س/م²' : 'SAR/m²' },
     { k: 'com', l: ar ? 'سعر المتر التجاري' : 'Commercial SAR/m²', div: false, fmt: (p) => n0(p.com), pin: (p) => n0(p.com), unit: ar ? 'ر.س/م²' : 'SAR/m²' },
-    { k: 'mom', l: ar ? 'تغير السعر' : 'Price change', div: true, fmt: (p) => pc(p.mom), pin: (p) => pc(p.mom), unit: '' },
+    { k: 'mom', l: ar ? 'تغير السعر السكني' : 'Residential price change', div: true, fmt: (p) => pc(p.mom), pin: (p) => pc(p.mom), unit: '' },
     { k: 'dpq', l: ar ? 'السيولة' : 'Liquidity', div: false, fmt: (p) => (p.dpq == null ? '–' : `${p.dpq} ${ar ? 'صفقة/ربع' : 'deals/qtr'}`), pin: (p) => n0(p.dpq), unit: ar ? 'صفقة/ربع' : '/qtr' },
     { k: 'act', l: ar ? 'تغير النشاط' : 'Activity change', div: true, fmt: (p) => pc(p.act), pin: (p) => pc(p.act), unit: '' },
     { k: 'score', l: ar ? 'نقاط الفرصة' : 'Opportunity points', div: false, fmt: (p) => (p.score == null ? '–' : String(p.score)), pin: (p) => (p.score == null ? '–' : String(p.score)), unit: '/10' },
@@ -1105,7 +1105,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
               <div className="kgrid">
                 <div className="k"><div className="l">{ar ? `وسيط السكني، ${P}` : `Residential median, ${P}`}</div><div className="v">{n0(s.res)}</div><div className="u">{ar ? `ر.س/م² · ${n0(s.res_n)} صفقة` : `SAR/m² · ${n0(s.res_n)} deals`}</div></div>
                 <div className="k"><div className="l">{ar ? `وسيط التجاري، ${P}` : `Commercial median, ${P}`}</div><div className="v">{n0(s.com)}</div><div className="u">{ar ? `ر.س/م² · ${n0(s.com_n)} صفقة` : `SAR/m² · ${n0(s.com_n)} deals`}</div></div>
-                <div className="k"><div className="l">{ar ? `مقابل ${PP}` : `vs ${PP}`}</div><div className={`v ${(s.mom ?? 0) >= 0 ? 'pos' : 'neg'}`}><bdi dir="ltr">{pc(s.mom)}</bdi></div></div>
+                <div className="k"><div className="l">{ar ? `تغير السكني مقابل ${PP}` : `Residential vs ${PP}`}</div><div className={`v ${(s.mom ?? 0) >= 0 ? 'pos' : 'neg'}`}><bdi dir="ltr">{pc(s.mom)}</bdi></div></div>
                 <div className="k"><div className="l">{ar ? `الصفقات، ${P}` : `Deals, ${P}`}</div><div className="v">{n0(s.deals)}</div></div>
                 <div className="k"><div className="l">{ar ? `القيمة، ${P}` : `Value, ${P}`}</div><div className="v">{mn(s.val)}</div><div className="u">{ar ? 'ر.س' : 'SAR'}</div></div>
                 <div className="k"><div className="l">{ar ? 'تغير النشاط' : 'Activity'}</div><div className={`v ${(s.act ?? 0) >= 0 ? 'pos' : 'neg'}`}><bdi dir="ltr">{pc(s.act)}</bdi></div></div>

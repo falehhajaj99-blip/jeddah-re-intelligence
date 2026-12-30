@@ -276,7 +276,7 @@ function DealsCard({ d, ar, cur, prev, onClose }: { d: FlyDistrict; ar: boolean;
       <div className="pgrid">
         <span><b>{n0(d.res)}</b>{T('ر.س/م² وسيط السكني', 'SAR/m² residential median')}</span>
         <span><b>{n0(d.com)}</b>{d.com == null ? T('التجاري: أقل من 5 صفقات', 'Commercial: fewer than 5 deals') : T(`ر.س/م² وسيط التجاري، ${n0(d.com_n)} صفقة`, `SAR/m² commercial median, ${n0(d.com_n)} deals`)}</span>
-        <span><b dir="ltr">{pct(d.mom)}</b>{T(`مقابل ${prev}`, `vs ${prev}`)}</span>
+        <span><b dir="ltr">{pct(d.mom)}</b>{T(`تغير السكني مقابل ${prev}`, `homes vs ${prev}`)}</span>
         <span><b>{n0(d.deals)}</b>{T('صفقة', 'deals')}</span>
         <span><b>{mn(d.val)}</b>{T('مليون ر.س', 'SAR m')}</span>
       </div>
