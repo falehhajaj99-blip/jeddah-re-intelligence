@@ -101,9 +101,10 @@ export function studyAd(o: StudyAd, c: Context): Check[] {
   // what can be built (land only)
   if (o.ptype === 'land') {
     const rt = T('نظام البناء', 'Building rules');
-    if (!c.rules) add('rules', 'none', rt, c.why ?? T('لا نستطيع تحديد نظام القطعة من المعلومات المتوفرة.', 'The plot\'s rules cannot be worked out from what is known.'), { q: T('ما نظام البناء المعتمد للقطعة؟ أرسل القرار المساحي أو تقرير بلدي.', 'What are the approved building rules? Please send the survey decision or Balady report.') });
-    else if (o.zone) add('rules', 'ok', rt, T(`${c.rules}. حسب النطاق الذي أدخله الفريق.`, `${c.rules}. By the zone the team entered.`));
-    else add('rules', 'ask', rt, T(`${c.rules}. تقدير من موقع القطعة وأنظمة 1447هـ، ويؤكده تقرير بلدي.`, `${c.rules}. Estimated from the spot and the 1447 AH regulations; a Balady report confirms it.`), { q: T('ما نظام البناء المعتمد للقطعة؟ أرسل القرار المساحي أو تقرير بلدي.', 'What are the approved building rules? Please send the survey decision or Balady report.') });
+    const line = c.rules?.replace(/ · (?:معامل|FAR) –/, '');
+    if (!line) add('rules', c.why ? 'ask' : 'none', rt, c.why ?? T('لا نستطيع تحديد نظام القطعة من المعلومات المتوفرة.', 'The plot\'s rules cannot be worked out from what is known.'), { q: T('ما نظام البناء المعتمد للقطعة؟ أرسل القرار المساحي أو تقرير بلدي.', 'What are the approved building rules? Please send the survey decision or Balady report.') });
+    else if (o.zone) add('rules', 'ok', rt, T(`${line}. حسب النطاق الذي أدخله الفريق.`, `${line}. By the zone the team entered.`));
+    else add('rules', 'ask', rt, T(`${line}. تقدير من موقع القطعة وأنظمة 1447هـ، ويؤكده تقرير بلدي.`, `${line}. Estimated from the spot and the 1447 AH regulations; a Balady report confirms it.`), { q: T('ما نظام البناء المعتمد للقطعة؟ أرسل القرار المساحي أو تقرير بلدي.', 'What are the approved building rules? Please send the survey decision or Balady report.') });
   }
 
   // how much the ad tells

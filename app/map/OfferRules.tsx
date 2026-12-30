@@ -19,8 +19,10 @@ export function rulesLine(o: Offer, ar: boolean): string | null {
 /** Why no rules can be given for a plot, in the regulations' own terms. */
 export function rulesWhy(o: Offer, ar: boolean): string | null {
   if (o.ptype !== 'land' || !o.area_m2) return null;
-  const r = plotRules((o.zone as ZoneKey | null) ?? (o.gz as ZoneKey | null | undefined) ?? guessZone(o).zone, o.area_m2, o.street_w, o.gx as AxisKey | null | undefined);
-  return r.ok ? null : r.notes.map((n) => (ar ? n.ar : n.en)).join(' ') || null;
+  const g = o.zone ? null : guessZone(o);
+  const r = plotRules((o.zone as ZoneKey | null) ?? g!.zone, o.area_m2, o.street_w, o.gx as AxisKey | null | undefined);
+  // what the Atlas draws at the pin (a school site, a centre) says more than the general note
+  return r.ok ? null : g && o.ga != null ? (ar ? g.why.ar : g.why.en) : r.notes.map((n) => (ar ? n.ar : n.en)).join(' ') || null;
 }
 
 /** Building rules block for a land offer (zone from the person if set, else an estimate). */
