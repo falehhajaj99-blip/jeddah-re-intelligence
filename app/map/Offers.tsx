@@ -13,6 +13,7 @@ import { compareWith, landDistrict, posName, type Pos } from '@/lib/landPrices';
 import LandPrices, { useLand } from '@/components/LandPrices';
 import OfferRules from './OfferRules';
 import SimilarDeals from './SimilarDeals';
+import AdStudy, { TakeDetails, useStudy } from './AdStudy';
 
 export type Offer = {
   id: string; kind: 'sale' | 'investment'; title: string; price_sar: number | null; area_m2: number | null;
@@ -185,13 +186,14 @@ export function OfferForm({ ar, at, district, districtId, init, onSave, onClose 
   );
 }
 
-export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onCheck, onLocate, readOnly }: {
-  o: Offer; ar: boolean; med: number | null; onClose: () => void; onStatus: (s: 'open' | 'closed') => void; onRemove: () => void; onCheck: () => void; onLocate?: () => void; readOnly?: boolean;
+export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onCheck, onLocate, readOnly, district }: {
+  o: Offer; ar: boolean; med: number | null; district?: string | null; onClose: () => void; onStatus: (s: 'open' | 'closed') => void; onRemove: () => void; onCheck: () => void; onLocate?: () => void; readOnly?: boolean;
 }) {
   const T = (a: string, e: string) => (ar ? a : e);
   const o = useFull(base);
   const ppm = offerPpm(o);
   const land = useLand(); const cmp = compareWith(o, med, land);
+  const study = useStudy(o, ar, land); const [take, setTake] = useState(false);
   const diff = ppm && cmp.med ? (ppm / cmp.med - 1) * 100 : null;
   const z = ZONES.find((x) => x.k === o.zone);
   return (
@@ -208,10 +210,13 @@ export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onChe
       </div>
       <div className="fact">
         {o.source_url && <a className="btn" href={o.source_url} target="_blank" rel="noreferrer">{T('فتح الإعلان ↗', 'Open ad ↗')}</a>}
+        <button className="btn ghost" aria-expanded={take} onClick={() => setTake((v) => !v)}>{T('أخذ التفاصيل', 'Take details')}</button>
         {!readOnly && (locKind(o) === 'pin' || locKind(o) === 'manual') && <a className="btn ghost" href={`/falcon?o=${o.id}`}>{T('طِر إليه مع الصقر', 'Fly there')}</a>}
         <a className="btn ghost" href={`/report/${o.id}`} target="_blank" rel="noreferrer">{T('تقرير صفحة واحدة', 'One-page report')}</a>
       </div>
+      {take && <TakeDetails o={o} ar={ar} study={study} district={district ?? null} />}
       {figureNotes(o, ar).map((x) => <p key={x} className="note">{x}</p>)}
+      <AdStudy study={study} ar={ar} />
       <details className="fdet"><summary>{T('مقارنة السعر بالصفقات', 'Price against recorded deals')}</summary>
       {o.ptype === 'land' && <LandPrices land={land} did={landDistrict(o)} at={o.gp ?? null} ar={ar} />}
       {o.ptype !== 'land' && o.gp === 's' && <p className="note">{T('العقار قريب من البحر، ووسيط الحي يخلطه بالعقارات الداخلية، فلا تعتمد على النسبة وحدها.', 'This property is near the sea and the district median mixes it with inland ones, so do not rely on the percentage alone.')}</p>}

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { OfferFacts, areaText, figureNotes, locKind, locNote, offerPpm, type Offer } from '@/app/map/Offers';
 import OfferRules from '@/app/map/OfferRules';
 import SimilarDeals from '@/app/map/SimilarDeals';
+import AdStudy, { useStudy } from '@/app/map/AdStudy';
 import LandPrices from '@/components/LandPrices';
 import { landDistrict, type LandData } from '@/lib/landPrices';
 import Src from '@/components/Src';
@@ -17,6 +18,7 @@ export default function ReportClient({ ar, o, land, district, cls, trend, today 
   const T = (a: string, e: string) => (ar ? a : e);
   const pt = PTYPES.find((x) => x.k === o.ptype);
   const ppm = offerPpm(o);
+  const study = useStudy(o, ar, land, today);
   const k = locKind(o); const pinned = (k === 'pin' || k === 'manual') && o.lat != null && o.lng != null;
   const max = Math.max(1, ...trend.map((x) => (x.deals >= MIN && x.median ? Number(x.median) : 0)));
   const src = o.source === 'aqar' ? T('عقار', 'Aqar') : o.source === 'bayut' ? T('بيوت', 'Bayut') : T('إدخال الفريق', 'team entry');
@@ -38,6 +40,7 @@ export default function ReportClient({ ar, o, land, district, cls, trend, today 
         <span><b>{ppm ? n0(ppm) : '–'}</b>{T('ر.س/م² (السعر ÷ المساحة)', 'SAR/m² (price ÷ area)')}</span>
         <span><b>{pinned ? <a dir="ltr" href={`https://www.google.com/maps?q=${o.lat},${o.lng}`} target="_blank" rel="noreferrer">{o.lat!.toFixed(5)}, {o.lng!.toFixed(5)}</a> : '–'}</b>{T('الموقع', 'Location')}</span>
       </div>
+      <AdStudy study={study} ar={ar} open />
       <div className="rcols">
         <div>
           {o.ptype === 'land' && <LandPrices land={land} did={landDistrict(o)} at={o.gp ?? null} ar={ar} open />}

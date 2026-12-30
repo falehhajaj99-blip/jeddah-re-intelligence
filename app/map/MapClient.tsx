@@ -1050,7 +1050,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
       })()}
       {project && !offer && !pick && !draft && <ProjectCard p={project} ar={ar} onClose={() => setProjSel(null)} />}
       {offer && !pick && !draft && (
-        <OfferCard o={offer} ar={ar} med={medOf(offer.district_id) ?? medOf(offer.map_district_id ?? null)} onClose={() => setOffSel(null)}
+        <OfferCard key={offer.id} o={offer} ar={ar} district={(() => { const p = byId.get(offer.district_id ?? offer.map_district_id ?? -1)?.properties; return p ? name(p) : null; })()} med={medOf(offer.district_id) ?? medOf(offer.map_district_id ?? null)} onClose={() => setOffSel(null)}
           onStatus={(st) => off.setStatus(offer.id, st)} onLocate={() => startLocate(offer.id)} onRemove={() => { off.remove(offer.id); setOffSel(null); }}
           onCheck={() => { const p = offer.district_id ? byId.get(offer.district_id)?.properties : undefined; if (offer.lng == null || offer.lat == null) return; const at = { lng: offer.lng, lat: offer.lat, did: offer.district_id, district: p ? name(p) : null, med: p?.med ?? null }; import('@/lib/axes').then(({ plotAxes }) => setPick({ ...at, axes: plotAxes(at.lng, at.lat) })); }} />
       )}

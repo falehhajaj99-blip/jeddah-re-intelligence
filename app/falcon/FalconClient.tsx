@@ -241,7 +241,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
         </div>
       )}
 
-      {o && !pick && <OfferCard key={o.id} o={o} ar={ar} readOnly med={byId.get(o.district_id ?? -1)?.med ?? byId.get(o.map_district_id ?? -1)?.med ?? null} onClose={shut} onStatus={() => {}} onRemove={() => {}}
+      {o && !pick && <OfferCard key={o.id} o={o} ar={ar} readOnly district={(() => { const x = byId.get(o.district_id ?? o.map_district_id ?? -1); return x ? name(x) : null; })()} med={byId.get(o.district_id ?? -1)?.med ?? byId.get(o.map_district_id ?? -1)?.med ?? null} onClose={shut} onStatus={() => {}} onRemove={() => {}}
         onCheck={() => { void import('@/lib/axes').then(({ plotAxes }) => setPick(spot(at?.lng ?? o.lng!, at?.lat ?? o.lat!, plotAxes(at?.lng ?? o.lng!, at?.lat ?? o.lat!)))); }} />}
       {pick && <div style={{ display: rule ? 'none' : 'contents' }}><PlotPanel key={`${pick.lng},${pick.lat}`} pick={pick} ar={ar} onClose={() => (o ? setPick(null) : shut())} measured={line} noLine={noLine} own={own} onDraw={() => setRule(true)} /></div>}
       {pick && rule && fly.current && <Ruler flight={fly.current} ar={ar} at={[pick.lng, pick.lat]} est={line?.est ? line : null} own={own} onClose={() => setRule(false)} onDone={(m) => { setOwn(m); fly.current?.setOutline(m.pts); setRule(false); }} />}

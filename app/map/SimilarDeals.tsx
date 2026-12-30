@@ -11,43 +11,62 @@ type Deal = { ref: string; deal_date: string; area_m2: number; price_sar: number
 const MIN = 5; // fewer recorded deals than this and no indicative price is given
 const BAND = 0.25; // similar = area within 25% of the ad's
 
+type Found = { deals: Deal[]; from: string; err?: boolean };
+const kept = new Map<string, Promise<Found>>(); // the study and the table read the same deeds once
+async function find(did: number, cls: string, lo: number, hi: number): Promise<Found> {
+  const last = await sb().from('deeds').select('deal_date').order('deal_date', { ascending: false }).limit(1);
+  const end = (last.data?.[0] as { deal_date: string } | undefined)?.deal_date;
+  if (!end) return { deals: [], from: '', err: true };
+  const d = new Date(`${end}T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 24);
+  const from = d.toISOString().slice(0, 10);
+  // the API returns at most 1,000 rows per request: keep reading until the last page, so the median covers every deal
+  const all: Deal[] = [];
+  for (;;) {
+    const { data, error } = await sb().from('deeds').select('ref,deal_date,area_m2,price_sar,price_per_m2').eq('district_id', did).eq('property_class', cls)
+      .eq('is_valid_for_pricing', true).eq('property_count', 1).gte('area_m2', lo).lte('area_m2', hi).gt('deal_date', from).order('deal_date', { ascending: false }).order('ref').range(all.length, all.length + 999);
+    if (error) return { deals: [], from, err: true };
+    all.push(...((data ?? []) as Deal[]));
+    if ((data ?? []).length < 1000) return { deals: all, from };
+  }
+}
+
 /** Recorded deeds like this ad: same district and class, area within 25%, the last 24 months of loaded data.
  *  The Ministry's files no longer say land / flat / villa, so an indicative price is given only where
  *  area tells the types apart well enough (plots, flats, floors), and the limit is stated on the card. */
-export default function SimilarDeals({ o, ar }: { o: Offer; ar: boolean }) {
-  const T = (a: string, e: string) => (ar ? a : e);
-  const [st, setSt] = useState<{ id: string; deals: Deal[]; from: string; err?: boolean } | null>(null);
+export function useSimilar(o: Offer) {
+  const [st, setSt] = useState<(Found & { key: string }) | null>(null);
   const area = o.area_m2 && !areaDoubt(o) ? Number(o.area_m2) : null;
   // a plot on a main street or sold as commercial is read against commercial deeds only
   const cls = o.ptype === 'commercial' || (o.ptype === 'land' && (o.gp === 'm' || o.gp === 'c' || o.land_use === 'تجاري')) ? 'commercial' : 'residential';
-  const lo = area ? Math.round(area * (1 - BAND)) : 0, hi = area ? Math.round(area * (1 + BAND)) : 0;
+  const lo = area ? Math.round(area * (1 - BAND)) : 0, hi = area ? Math.round(area * (1 + BAND)) : 0, did = o.district_id;
+  const key = `${did}|${cls}|${lo}|${hi}`;
+  // deeds do not say where a plot stands, so they give no price for one on the sea or a main street
+  const front = o.ptype === 'land' && !!o.gp && o.gp !== 'i';
+  const priced = (o.ptype === 'land' && !front) || o.ptype === 'apartment' || o.ptype === 'floor';
   useEffect(() => {
-    if (!area || !o.district_id) return;
+    if (!area || !did) return;
     let live = true;
-    (async () => {
-      const last = await sb().from('deeds').select('deal_date').order('deal_date', { ascending: false }).limit(1);
-      const end = (last.data?.[0] as { deal_date: string } | undefined)?.deal_date;
-      if (!end) { if (live) setSt({ id: o.id, deals: [], from: '', err: true }); return; }
-      const d = new Date(`${end}T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 24);
-      const from = d.toISOString().slice(0, 10);
-      // the API returns at most 1,000 rows per request: keep reading until the last page, so the median covers every deal
-      const all: Deal[] = [];
-      for (;;) {
-        const { data, error } = await sb().from('deeds').select('ref,deal_date,area_m2,price_sar,price_per_m2').eq('district_id', o.district_id!).eq('property_class', cls)
-          .eq('is_valid_for_pricing', true).eq('property_count', 1).gte('area_m2', lo).lte('area_m2', hi).gt('deal_date', from).order('deal_date', { ascending: false }).order('ref').range(all.length, all.length + 999);
-        if (!live) return;
-        if (error) { setSt({ id: o.id, deals: [], from, err: true }); return; }
-        all.push(...((data ?? []) as Deal[]));
-        if ((data ?? []).length < 1000) break;
-      }
-      setSt({ id: o.id, deals: all, from });
-    })();
+    const p = kept.get(key) ?? find(did, cls, lo, hi).catch((): Found => ({ deals: [], from: '', err: true }));
+    kept.set(key, p);
+    p.then((r) => { if (r.err) kept.delete(key); if (live) setSt({ ...r, key }); });
     return () => { live = false; };
-  }, [o.id, o.district_id, area, cls, lo, hi]);
+  }, [key, did, area, cls, lo, hi]);
+  return { st: st?.key === key ? st : null, area, cls, lo, hi, front, priced };
+}
 
+/** The middle half of the similar deals, or only their number when there are too few to use. */
+export const spread = (deals: { price_per_m2: number }[]): { n: number; q1: number; med: number; q3: number } | { n: number } => {
+  if (deals.length < MIN) return { n: deals.length };
+  const x = deals.map((d) => Number(d.price_per_m2));
+  return { n: x.length, q1: quantile(x, 0.25)!, med: median(x)!, q3: quantile(x, 0.75)! };
+};
+
+export default function SimilarDeals({ o, ar }: { o: Offer; ar: boolean }) {
+  const T = (a: string, e: string) => (ar ? a : e);
+  const { st, area, cls, lo, hi, front, priced } = useSimilar(o);
   if (!area || !o.district_id) return null;
   const box = (body: React.ReactNode) => <div className="ofacts sdeals"><h4>{T('الصفقات المشابهة المسجلة', 'Similar recorded deals')}</h4>{body}</div>;
-  if (!st || st.id !== o.id) return box(<p className="note muted">{T('جارٍ البحث في الصكوك…', 'Searching the deeds…')}</p>);
+  if (!st) return box(<p className="note muted">{T('جارٍ البحث في الصكوك…', 'Searching the deeds…')}</p>);
   if (st.err) return box(<p className="note err">{T('تعذّر تحميل الصفقات. أعد فتح العرض للمحاولة.', 'Could not load the deals. Reopen the offer to try again.')}</p>);
   const { deals } = st;
   const crit = T(`الحي نفسه، مساحة ${n0(lo)}–${n0(hi)} م²، منذ ${st.from}`, `Same district, ${n0(lo)}–${n0(hi)} m², since ${st.from}`);
@@ -55,9 +74,6 @@ export default function SimilarDeals({ o, ar }: { o: Offer; ar: boolean }) {
 
   const ppms = deals.map((d) => Number(d.price_per_m2));
   const med = median(ppms)!, q1 = quantile(ppms, 0.25)!, q3 = quantile(ppms, 0.75)!;
-  // deeds do not say where a plot stands, so they give no price for one on the sea or a main street
-  const front = o.ptype === 'land' && !!o.gp && o.gp !== 'i';
-  const priced = (o.ptype === 'land' && !front) || o.ptype === 'apartment' || o.ptype === 'floor';
   const ask = offerPpm(o); const gap = priced && ask ? (ask / med - 1) * 100 : null;
   const m = (v: number) => (v / 1e6).toFixed(2);
   return box(<>
