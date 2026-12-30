@@ -24,6 +24,8 @@ import type { Map as MLMap, MapMouseEvent, Marker } from 'maplibre-gl';
 export type DistrictProps = {
   id: number; ar: string; en: string; deals: number | null; val: number | null; med: number | null; med_prev: number | null;
   mom: number | null; dpq: number | null; act: number | null; score: number | null; cx?: number | null; cy?: number | null;
+  /** residential and commercial medians on their own; med mixes every class */
+  res?: number | null; com?: number | null; res_n?: number; com_n?: number;
 };
 type Geom = { type: 'Polygon' | 'MultiPolygon'; coordinates: number[][][] | number[][][][] };
 export type DistrictFC = { type: 'FeatureCollection'; features: { type: 'Feature'; id: number; geometry: Geom; properties: DistrictProps }[] };
@@ -32,7 +34,7 @@ export type QPoint = { q: string; label: string; deals: number | null; med: numb
 /** share of deal value by property class over the current period */
 export type MixRow = { cls: string; value: number; deals: number };
 
-type Metric = 'med' | 'mom' | 'dpq' | 'act' | 'score';
+type Metric = 'res' | 'com' | 'mom' | 'dpq' | 'act' | 'score';
 type Base = 'sat' | 'satl' | 'light' | 'real';
 type View = 'districts' | 'clean';
 const SEQ = ['#FFF1A8', '#FDC35A', '#F5863A', '#D9452B', '#8E1B2E'];
@@ -179,7 +181,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   const areas = useRef<{ ids: number[]; lv: TagLevels; ads: boolean } | null>(null);
   const hoverId = useRef<number | null>(null);
   const [ready, setReady] = useState(false), [failed, setFailed] = useState(false);
-  const [metric, setMetric] = useState<Metric>('med');
+  const [metric, setMetric] = useState<Metric>('res');
   const [view, setView] = useState<View>('districts');
   const [base, setBase] = useState<Base>('sat');
   const [opacity, setOpacity] = useState(0.4);
@@ -275,7 +277,8 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
   };
 
   const M: { k: Metric; l: string; div: boolean; fmt: (p: DistrictProps) => string; pin: (p: DistrictProps) => string; unit: string }[] = [
-    { k: 'med', l: ar ? 'الوسيط ر.س/م²' : 'Median SAR/m²', div: false, fmt: (p) => n0(p.med), pin: (p) => n0(p.med), unit: ar ? 'ر.س/م²' : 'SAR/m²' },
+    { k: 'res', l: ar ? 'سعر المتر السكني' : 'Residential SAR/m²', div: false, fmt: (p) => n0(p.res), pin: (p) => n0(p.res), unit: ar ? 'ر.س/م²' : 'SAR/m²' },
+    { k: 'com', l: ar ? 'سعر المتر التجاري' : 'Commercial SAR/m²', div: false, fmt: (p) => n0(p.com), pin: (p) => n0(p.com), unit: ar ? 'ر.س/م²' : 'SAR/m²' },
     { k: 'mom', l: ar ? 'تغير السعر' : 'Price change', div: true, fmt: (p) => pc(p.mom), pin: (p) => pc(p.mom), unit: '' },
     { k: 'dpq', l: ar ? 'السيولة' : 'Liquidity', div: false, fmt: (p) => (p.dpq == null ? '–' : `${p.dpq} ${ar ? 'صفقة/ربع' : 'deals/qtr'}`), pin: (p) => n0(p.dpq), unit: ar ? 'صفقة/ربع' : '/qtr' },
     { k: 'act', l: ar ? 'تغير النشاط' : 'Activity change', div: true, fmt: (p) => pc(p.act), pin: (p) => pc(p.act), unit: '' },
@@ -1058,8 +1061,9 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
           <button className="x" onClick={close} aria-label={ar ? 'إغلاق' : 'Close'}>×</button>
           <div className="fchip"><i />{ar ? 'صفقات وزارة العدل المسجلة' : 'Registered MoJ deeds'}</div>
           <h3>{name(s)}</h3>
-          <div className="fprice"><b>{n0(s.med)}</b> <span>{ar ? 'ر.س/م² الوسيط، كل الأنواع' : 'SAR/m² median, all types'}</span>
+          <div className="fprice"><b>{n0(s.res)}</b> <span>{ar ? 'ر.س/م² وسيط السكني' : 'SAR/m² residential median'}</span>
             <em className={(s.mom ?? 0) >= 0 ? 'pos' : 'neg'}><bdi dir="ltr">{pc(s.mom)}</bdi></em></div>
+          <div className="fsub">{s.com != null ? (ar ? `التجاري ${n0(s.com)} ر.س/م² من ${n0(s.com_n)} صفقة` : `Commercial ${n0(s.com)} SAR/m² from ${n0(s.com_n)} deals`) : (ar ? 'التجاري: أقل من 5 صفقات' : 'Commercial: fewer than 5 deals')}</div>
           <div className="fsub">{ar ? `${P} · مقابل ${PP}` : `${P} · vs ${PP}`}</div>
           <div className="fstats">
             <span><b>{n0(s.deals)}</b>{ar ? 'صفقة' : 'deals'}</span>
@@ -1099,7 +1103,8 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
                 </div>
               </div>
               <div className="kgrid">
-                <div className="k"><div className="l">{ar ? `وسيط السكني والتجاري معاً، ${P}` : `Median, homes and commercial together, ${P}`}</div><div className="v">{n0(s.med)}</div><div className="u">{ar ? 'ر.س/م²' : 'SAR/m²'}</div></div>
+                <div className="k"><div className="l">{ar ? `وسيط السكني، ${P}` : `Residential median, ${P}`}</div><div className="v">{n0(s.res)}</div><div className="u">{ar ? `ر.س/م² · ${n0(s.res_n)} صفقة` : `SAR/m² · ${n0(s.res_n)} deals`}</div></div>
+                <div className="k"><div className="l">{ar ? `وسيط التجاري، ${P}` : `Commercial median, ${P}`}</div><div className="v">{n0(s.com)}</div><div className="u">{ar ? `ر.س/م² · ${n0(s.com_n)} صفقة` : `SAR/m² · ${n0(s.com_n)} deals`}</div></div>
                 <div className="k"><div className="l">{ar ? `مقابل ${PP}` : `vs ${PP}`}</div><div className={`v ${(s.mom ?? 0) >= 0 ? 'pos' : 'neg'}`}><bdi dir="ltr">{pc(s.mom)}</bdi></div></div>
                 <div className="k"><div className="l">{ar ? `الصفقات، ${P}` : `Deals, ${P}`}</div><div className="v">{n0(s.deals)}</div></div>
                 <div className="k"><div className="l">{ar ? `القيمة، ${P}` : `Value, ${P}`}</div><div className="v">{mn(s.val)}</div><div className="u">{ar ? 'ر.س' : 'SAR'}</div></div>
@@ -1109,7 +1114,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
               <LandPrices land={land} did={s.id} at={null} ar={ar} open />
               <Src k="calc" ar={ar} how={ar ? 'النقاط منهجية المنصة وليست بيانات رسمية' : 'the points are a platform method, not official data'} via={via} />
               <div>
-                <div className="eyebrow" style={{ marginBottom: 6 }}>{ar ? 'الوسيط السنوي ر.س/م²' : 'Median by year, SAR/m²'}</div>
+                <div className="eyebrow" style={{ marginBottom: 6 }}>{ar ? 'الوسيط السنوي ر.س/م²، كل الأنواع' : 'Median by year, SAR/m², all types'}</div>
                 {trend == null ? <div className="skel" style={{ height: 96 }} /> : trend.length === 0 ? <p className="note">{ar ? 'لا صفقات مسجلة.' : 'No recorded deals.'}</p> : (
                   <div className="ybars" dir="ltr">
                     {trend.map((t) => (
@@ -1139,7 +1144,7 @@ export default function MapClient({ fc, ar, cur: P, prev: PP, q8 = [], mix = [],
               <div className="mact">
                 <Link className="btn" href={`/transactions?district=${s.id}`}>{ar ? 'الصفقات المقارنة' : 'Comparables'}</Link>
                 <Link className="btn ghost" href={`/opportunities?d=${s.id}`}>{ar ? 'تفاصيل النقاط' : 'Points in detail'}</Link>
-                {s.med != null && <Link className="btn ghost" href={`/feasibility?land=${s.med}&did=${s.id}`}>{ar ? 'دراسة جدوى' : 'Feasibility'}</Link>}
+                {(s.res ?? s.med) != null && <Link className="btn ghost" href={`/feasibility?land=${Math.round((s.res ?? s.med)!)}&did=${s.id}`}>{ar ? 'دراسة جدوى' : 'Feasibility'}</Link>}
               </div>
               <p className="note">{s.score == null
                 ? (ar ? 'لا نقاط لهذا الحي: إما أنه خارج أعلى 60 حياً قيمة، أو أن صفقاته المقارنة أقل من 50 في السنة.' : 'No points: the district is outside the top 60 by value, or has fewer than 50 comparable deals a year.')

@@ -14,7 +14,7 @@ import Ruler from './Ruler';
 import Throttle from './Throttle';
 import Where from './Where';
 
-export type FlyDistrict = { id: number; ar: string; en: string; deals: number | null; val: number | null; med: number | null; mom: number | null; lng: number; lat: number; rings: [number, number][][] };
+export type FlyDistrict = { id: number; ar: string; en: string; deals: number | null; val: number | null; med: number | null; res: number | null; com: number | null; com_n: number; mom: number | null; lng: number; lat: number; rings: [number, number][][] };
 type Mode = 'offers' | 'deals';
 /** what the person is looking for; shops are the commercial ads that are not offices or warehouses */
 type Want = 'all' | 'apartment' | 'building' | 'villa' | 'land' | 'shop';
@@ -60,7 +60,7 @@ export default function FalconClient({ ar, ds, cur, prev }: { ar: boolean; ds: F
     const t = (o: Offer): Target => { const k = typeOf(o), p = money(o.price_sar, ar), ppm = offerPpm(o); return { id: `o:${o.id}`, kind: 'offer', type: o.ptype, lot: o.ptype === 'apartment' || o.ptype === 'floor' ? o.area_ad : o.area_m2, lng: o.lng!, lat: o.lat!, color: k[0], label: p || (ar ? k[1] : k[2]), sub: [ar ? k[1] : k[2], ppm && o.ptype === 'land' ? `${n0(ppm)} ${ar ? 'ر.س/م²' : 'SAR/m²'}` : o.area_m2 && !areaDoubt(o) ? `${n0(o.area_m2)} ${ar ? 'م²' : 'm²'}` : ''].filter(Boolean).join(' · ') }; };
     return {
       every: pins.map(t), offers: pins.filter((o) => wanted(o, want)).map(t),
-      deals: ds.filter((d) => d.deals).map((d) => ({ id: `d:${d.id}`, kind: 'deals', lng: d.lng, lat: d.lat, color: '#7FD6A0', label: name(d), sub: `${n0(d.deals)} ${ar ? 'صفقة' : 'deals'} · ${n0(d.med)} ${ar ? 'ر.س/م²' : 'SAR/m²'}` })),
+      deals: ds.filter((d) => d.deals).map((d) => ({ id: `d:${d.id}`, kind: 'deals', lng: d.lng, lat: d.lat, color: '#7FD6A0', label: name(d), sub: `${n0(d.deals)} ${ar ? 'صفقة' : 'deals'} · ${ar ? 'سكني' : 'homes'} ${n0(d.res)} ${ar ? 'ر.س/م²' : 'SAR/m²'}` })),
     };
   }, [off.offers, ds, ar, name, want]);
 
@@ -274,7 +274,8 @@ function DealsCard({ d, ar, cur, prev, onClose }: { d: FlyDistrict; ar: boolean;
       <div className="fchip"><i />{T('صفقات وزارة العدل المسجلة', 'Registered MoJ deeds')}</div>
       <h3>{ar ? d.ar : d.en}</h3>
       <div className="pgrid">
-        <span><b>{n0(d.med)}</b>{T('ر.س/م² الوسيط، كل الأنواع', 'SAR/m² median, all types')}</span>
+        <span><b>{n0(d.res)}</b>{T('ر.س/م² وسيط السكني', 'SAR/m² residential median')}</span>
+        <span><b>{n0(d.com)}</b>{d.com == null ? T('التجاري: أقل من 5 صفقات', 'Commercial: fewer than 5 deals') : T(`ر.س/م² وسيط التجاري، ${n0(d.com_n)} صفقة`, `SAR/m² commercial median, ${n0(d.com_n)} deals`)}</span>
         <span><b dir="ltr">{pct(d.mom)}</b>{T(`مقابل ${prev}`, `vs ${prev}`)}</span>
         <span><b>{n0(d.deals)}</b>{T('صفقة', 'deals')}</span>
         <span><b>{mn(d.val)}</b>{T('مليون ر.س', 'SAR m')}</span>

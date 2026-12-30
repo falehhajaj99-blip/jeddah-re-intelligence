@@ -191,7 +191,7 @@ export default function MarketCharts({ o, movers, ar, cur, prev, via }: { o: Ove
           <div className="insight">{T(`أعلى سعر للمتر في فئة ${topMed.lbl} م² (${n0(topMed.median)} ر.س/م²). الوحدات الصغيرة غالباً شقق مبنية، والأراضي الكبيرة أرخص للمتر.`, `Highest price per m² is in the ${topMed.lbl} m² band (${n0(topMed.median)} SAR/m²). Small units are mostly built apartments; larger land is cheaper per m².`)}</div>
         <Src k="calc" ar={ar} via={via} /></More>
 
-      <More id="h-movers" className="ch" title={T(`أكثر الأحياء ارتفاعاً وانخفاضاً في سعر المتر، ${cur} مقابل ${prev}`, `Biggest risers and fallers in price per m², ${cur} vs ${prev}`)} hint={T(`${up} من ${mv.length} حياً ارتفع`, `${up} of ${mv.length} rose`)}>
+      <More id="h-movers" className="ch" title={T(`أكثر الأحياء ارتفاعاً وانخفاضاً في سعر المتر السكني، ${cur} مقابل ${prev}`, `Biggest risers and fallers in residential price per m², ${cur} vs ${prev}`)} hint={T(`${up} من ${mv.length} حياً ارتفع`, `${up} of ${mv.length} rose`)}>
         <Fit>{(W) => { const c = W / 2; return (<svg viewBox={`0 0 ${W} ${shown.length * 24 + 6}`} style={{ direction: 'ltr' }} onMouseLeave={() => setHE(null)}>
           <line x1={c} x2={c} y1={0} y2={shown.length * 24 + 6} stroke="#D1D1D6" />
           {shown.map((m, i) => {
@@ -207,7 +207,7 @@ export default function MarketCharts({ o, movers, ar, cur, prev, via }: { o: Ove
           })}
         </svg>); }}</Fit>
         <Readout hint={hint} text={hE != null ? (() => { const m = mv.find((x) => x.id === hE)!; return `${m.name}: ${n0(m.med_prev)} → ${n0(m.med_cur)} ${T('ر.س/م²', 'SAR/m²')} (${sg(m.chg)})، ${n0(m.deals_cur)} ${T(`صفقة في ${cur}`, `deals in ${cur}`)}`; })() : null} />
-        <p className="note">{T(`${up} من ${mv.length} حياً ارتفع وسيطها. يشمل فقط الأحياء التي لها 40 صفقة أو أكثر في ${cur}. التغير في الوسيط قد يعكس اختلاف نوع العقارات المباعة وليس السعر فقط.`, `${up} of ${mv.length} districts saw their median rise. Only districts with 40+ deals in ${cur}. A change in the median can reflect a different mix of properties sold, not only price.`)} <Link href="/map">{T('عرض على الخريطة', 'Open the map')}</Link></p>
+        <p className="note">{T(`${up} من ${mv.length} حياً ارتفع وسيطها. يشمل فقط الأحياء التي لها 40 صفقة سكنية أو أكثر في ${cur}. التغير في الوسيط قد يعكس اختلاف نوع العقارات المباعة وليس السعر فقط.`, `${up} of ${mv.length} districts saw their median rise. Only districts with 40+ residential deals in ${cur}. A change in the median can reflect a different mix of properties sold, not only price.`)} <Link href="/map">{T('عرض على الخريطة', 'Open the map')}</Link></p>
       <Src k="calc" ar={ar} via={via} /></More>
     </>
   );

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import More from '@/components/More';
 import { allDistricts, dataStatus, districtScores, q, type DistrictScore } from '@/lib/db';
+import { classMedians } from '@/lib/classMedians';
 import { getLang } from '@/lib/i18n';
 import { n0, pct, period } from '@/lib/format';
 import { DealsVsOffers, TwoDistricts } from './Compare';
@@ -11,6 +12,7 @@ type YearRow = { yr: number; quarters: number; deals: number; value_sar: number;
 export default async function Analyst({ searchParams }: { searchParams: Promise<{ q?: string; a?: string; b?: string; c?: string }> }) {
   const ar = (await getLang()) === 'ar'; const sp = await searchParams;
   const [scores, everyDistrict, ds] = await Promise.all([districtScores(), allDistricts(), dataStatus()]);
+  const cm = !['offers', 'two', 'rising', 'district'].includes(sp.q ?? '') ? await classMedians(ds.cur_quarters, ds.prev_quarters) : {};
   const districts = everyDistrict.filter((d) => d.name_ar !== 'أخرى'); // the Ministry's catch-all is not a place
   const P = period(ds.cur_from, ds.cur_to, ar), PP = period(ds.prev_from, ds.prev_to, ar);
   const name = (d: { name_ar: string; name_en: string | null }) => (ar ? d.name_ar : d.name_en ?? d.name_ar);
@@ -25,7 +27,7 @@ export default async function Analyst({ searchParams }: { searchParams: Promise<
 
   const T = (a: string, e: string) => (ar ? a : e);
   const Tag = ({ k }: { k: 'fact' | 'asm' | 'gap' }) => <span className={`pill ${k === 'fact' ? 'ok' : k === 'asm' ? 'wait' : 'no'}`}>{k === 'fact' ? T('حقيقة', 'FACT') : k === 'asm' ? T('افتراض', 'ASSUMPTION') : T('بيانات ناقصة', 'MISSING')}</span>;
-  const lead = chosen.length === 3 ? [...chosen].sort((a, b) => b.med_cur - a.med_cur)[0] : undefined;
+  const lead = chosen.length === 3 ? [...chosen].sort((a, b) => (cm[b.id]?.res ?? 0) - (cm[a.id]?.res ?? 0))[0] : undefined;
   const liq = chosen.length === 3 ? [...chosen].sort((a, b) => b.dpq_cur - a.dpq_cur)[0] : undefined;
   const opts = scores.map((s) => <option key={s.id} value={s.id}>{name(s)}</option>);
 
@@ -62,9 +64,10 @@ export default async function Analyst({ searchParams }: { searchParams: Promise<
       {mode !== 'offers' && mode !== 'two' && <article className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}><strong>{T('المحلل', 'Analyst')}</strong><span className="pill ok">{T('الثقة: B · بيانات رسمية، أنواع عقارات مختلطة', 'Confidence: B · official data, mixed property types')}</span></div>
         {mode === 'compare' && lead && liq && (<>
-          <p style={{ margin: 0, lineHeight: 1.6 }}>{T(`${name(lead)} الأعلى سعراً بين الثلاثة، و${name(liq)} الأعلى سيولة.`, `${name(lead)} is the most expensive of the three, and ${name(liq)} is the most liquid.`)}</p>
+          <p style={{ margin: 0, lineHeight: 1.6 }}>{T(`${name(lead)} الأعلى في سعر المتر السكني بين الثلاثة، و${name(liq)} الأعلى سيولة.`, `${name(lead)} has the highest residential price of the three, and ${name(liq)} is the most liquid.`)}</p>
           <table className="t"><thead><tr><th>{T('المؤشر', 'Indicator')}</th>{chosen.map((d) => <th key={d.id} className="num">{name(d)}</th>)}</tr></thead><tbody>
-            <tr><td>{T(`الوسيط ر.س/م²، ${P}`, `Median SAR/m², ${P}`)}</td>{chosen.map((d) => <td key={d.id} className="num">{n0(d.med_cur)}</td>)}</tr>
+            <tr><td>{T(`وسيط السكني ر.س/م²، ${P}`, `Residential median SAR/m², ${P}`)}</td>{chosen.map((d) => <td key={d.id} className="num">{n0(cm[d.id]?.res)}</td>)}</tr>
+            <tr><td>{T(`وسيط التجاري ر.س/م²، ${P}`, `Commercial median SAR/m², ${P}`)}</td>{chosen.map((d) => <td key={d.id} className="num">{n0(cm[d.id]?.com)}</td>)}</tr>
             <tr><td>{T(`تغير سعر المتر مقابل ${PP}، لنفس النوع وفئة المساحة`, `Price per m² change vs ${PP}, same type and size band`)}</td>{chosen.map((d) => <td key={d.id} className={`num ${d.price_mom >= 0 ? 'pos' : 'neg'}`}>{pct(d.price_mom)}</td>)}</tr>
             <tr><td>{T(`الصفقات للربع، ${P}`, `Deals per quarter, ${P}`)}</td>{chosen.map((d) => <td key={d.id} className="num">{n0(d.dpq_cur)}</td>)}</tr>
             <tr><td>{T(`الصفقات للربع مقابل ${PP}`, `Deals per quarter vs ${PP}`)}</td>{chosen.map((d) => <td key={d.id} className="num">{pct(d.activity_chg)}</td>)}</tr>
@@ -78,13 +81,13 @@ export default async function Analyst({ searchParams }: { searchParams: Promise<
         </>)}
         {mode === 'district' && one && (<>
           <p style={{ margin: 0, lineHeight: 1.6 }}>{T(`سجل صفقات ${name(one)} حسب السنة.`, `${name(one)} deal history by year.`)}{!byId.get(one.id) ? T(' هذا الحي خارج أعلى 60 حياً، لذا لا توجد له نقاط فرصة.', ' This district is outside the top 60, so it has no opportunity points.') : byId.get(one.id)!.ranked ? '' : T(' صفقاته المقارنة أقل من أن تعطي نقاط فرصة موثوقة.', ' It has too few comparable deals for reliable opportunity points.')}</p>
-          <table className="t"><thead><tr><th>{T('السنة', 'Year')}</th><th className="num">{T('الأرباع', 'Quarters')}</th><th className="num">{T('الصفقات', 'Deals')}</th><th className="num">{T('القيمة، مليون', 'SAR m')}</th><th className="num">{T('الوسيط ر.س/م²', 'Median SAR/m²')}</th></tr></thead>
+          <table className="t"><thead><tr><th>{T('السنة', 'Year')}</th><th className="num">{T('الأرباع', 'Quarters')}</th><th className="num">{T('الصفقات', 'Deals')}</th><th className="num">{T('القيمة، مليون', 'SAR m')}</th><th className="num">{T('الوسيط ر.س/م²، كل الأنواع', 'Median SAR/m², all types')}</th></tr></thead>
             <tbody>{hist.map((h) => <tr key={h.yr}><td>{h.yr}</td><td className="num">{h.quarters}</td><td className="num">{n0(h.deals)}</td><td className="num">{n0(h.value_sar / 1e6)}</td><td className="num">{n0(h.median_ppsm)}</td></tr>)}</tbody></table>
         </>)}
         <More id="a-basis" title={T('على ماذا تستند هذه الأرقام؟', 'What are these figures based on?')} hint={T('حقائق وافتراضات وحدود', 'Facts, assumptions, limits')}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, lineHeight: 1.5 }}>
           <div><Tag k="fact" /> {T(`محسوبة من صكوك البيع لوزارة العدل في جدة، آخر 12 شهراً متاحة (${P}) مقابل الـ12 شهراً السابقة (${PP}). ${ds.missing.length ? `أرباع غير متاحة: ${ds.missing.join('، ')}، لذلك تُستخدم المعدلات للربع.` : ''}`, `Computed from Ministry of Justice sale deeds for Jeddah: the latest 12 months available (${P}) against the 12 months before (${PP}). ${ds.missing.length ? `Quarters not available: ${ds.missing.join(', ')}, so per-quarter rates are used.` : ''}`)}</div>
-          <div><Tag k="asm" /> {T('الوسيط يجمع الأراضي والفلل والشقق؛ تغير نوع ما بيع قد يحرك الوسيط دون تغير في القيمة.', 'Medians mix land, villas and apartments. A shift in what sold can move the median without any change in value.')}</div>
+          <div><Tag k="asm" /> {T('الوسيط السكني يجمع الأراضي والفلل والشقق؛ تغير نوع ما بيع قد يحرك الوسيط دون تغير في القيمة.', 'The residential median mixes land, villas and apartments. A shift in what sold can move the median without any change in value.')}</div>
           <div><Tag k="gap" /> {T('هذه الإجابة لا تشمل الإيجارات (تجدها في صفحة الفرص) ولا أنظمة البناء والعرض الجديد.', 'This answer leaves out rents (see the opportunities page), zoning and permitted FAR, and new supply.')}</div>
         </div>
         <p className="note">{T('دعم قرار فقط. المحلل لا يتخذ قرارات استثمارية ومخرجاته ليست تقييماً أو استشارة مالية.', 'Decision support only. The analyst does not make investment decisions, and its output is not a valuation or financial advice.')}</p>
