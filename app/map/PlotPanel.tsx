@@ -16,12 +16,15 @@ const DOC_EN = 'Jeddah Local Plan Building Regulations, Jeddah Municipality, 144
 
 /** Plot check: the person picks the zone code (from the Local Plan Atlas) and enters area and street width;
  *  the panel shows what the general rules allow, each line with its article. */
-export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, onDraw, noLine }: {
+export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured: line, onDraw, noLine, own: mine }: {
   pick: PlotPick; ar: boolean; onClose: () => void; onOffer?: (z: { zone: ZoneKey | undefined; area: number | null; streetW: number | null }) => void;
   init?: { zone?: ZoneKey; area?: number | null; streetW?: number | null };
   measured?: Measured | null; onDraw?: () => void; noLine?: boolean;
+  /** the person's own measurement, shown beside the estimate and used in its place; null: the tool is there, nothing measured yet */
+  own?: Measured | null;
 }) {
   const T = (a: string, e: string) => (ar ? a : e);
+  const measured = mine?.area ? mine : line, est = mine?.area && line?.est ? line : null;
   const L = (x: { ar: string; en: string }) => (ar ? x.ar : x.en);
   const axes = pick.axes ?? [];
   const sea = axes.find((x) => corniche(x.k)) ?? null;
@@ -149,15 +152,16 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured, 
 
       {onDraw && (
         <button type="button" className="btn ghost pdraw" onClick={onDraw}>
-          {measured?.est ? T('حرّك الأركان على سور القطعة لضبط المساحة', 'Move the corners onto the plot\u2019s wall to correct the area') : measured ? T('عدّل القياس أو قِس من جديد', 'Edit the measurement or measure again') : T('قِس الأرض على صورة القمر الصناعي', 'Measure the plot on the satellite image')}
+          {mine === null ? T('قِس القطعة بنفسك', 'Measure the plot yourself') : mine && !mine.est ? T('عدّل قياسك أو قِس من جديد', 'Edit your measurement or measure again') : measured?.est ? T('حرّك الأركان على سور القطعة لضبط المساحة', 'Move the corners onto the plot\u2019s wall to correct the area') : measured ? T('عدّل القياس أو قِس من جديد', 'Edit the measurement or measure again') : T('قِس الأرض على صورة القمر الصناعي', 'Measure the plot on the satellite image')}
         </button>
       )}
       {noLine && !measured && <p className="note pz">{T('لا يوجد خط قطعة منفصل في هذا الموقع. قِس الأرض على الصورة أو أدخل مساحة الصك.', 'There is no separate plot line at this spot. Measure the plot on the image, or enter the deed area.')}</p>}
       {measured && (
         <div className="phint">
-          {measured.area != null && <span className="mres"><b>{measured.est ? T('المساحة من خط القطعة (تقديرية)', 'Area from the plot line (estimated)') : T('المساحة المقاسة', 'Measured area')}</b> <bdi dir="ltr">{measured.est ? n0(measured.area) : fmt(measured.area)}</bdi> {T('م²', 'm²')}</span>}
+          {measured.area != null && <span className="mres"><b>{measured.est ? T('المساحة من خط القطعة (تقديرية)', 'Area from the plot line (estimated)') : est ? T('قياسك', 'Your measurement') : T('المساحة المقاسة', 'Measured area')}</b> <bdi dir="ltr">{measured.est ? n0(measured.area) : fmt(measured.area)}</bdi> {T('م²', 'm²')}</span>}
           <span className="mres"><b>{measured.kind === 'area' ? T('المحيط', 'Perimeter') : T('الطول', 'Length')}</b> <bdi dir="ltr">{measured.est ? n0(measured.length) : fmt(measured.length)}</bdi> {T('م', 'm')}</span>
           {measured.sides.length > 1 && <span className="mres"><b>{T('الأضلاع', 'Sides')}</b> <bdi dir="ltr">{measured.sides.map(measured.est ? (v) => v.toFixed(1) : fmt).join(' · ')}</bdi> {T('م', 'm')}</span>}
+          {est?.area != null && measured.area != null && <span className="mres"><b>{T('تقديرنا من خط القطعة', 'Our estimate from the plot line')}</b> <bdi dir="ltr">{n0(est.area)}</bdi> {T('م²', 'm²')}{Math.round(measured.area) !== Math.round(est.area) && <> · {measured.area > est.area ? T('قياسك أكبر بـ', 'yours is larger by') : T('قياسك أصغر بـ', 'yours is smaller by')} <bdi dir="ltr">{n0(Math.abs(measured.area - est.area))}</bdi> {T('م²', 'm²')} (<bdi dir="ltr">{(Math.abs(measured.area / est.area - 1) * 100).toFixed(1)}%</bdi>)</>}</span>}
           {measured.kind === 'line' && measured.sides.length === 1 && <button type="button" onClick={() => setSw(String(Math.round(measured.length * 10) / 10))}>{T('استخدمه عرضاً للشارع', 'Use it as the street width')}</button>}
           <span>{measured.est ? T('الخط مقدّر من الشوارع والمباني وقد يبعد أمتاراً عن السور. اضبطه على الصورة أو أدخل مساحة الصك.', 'The line is estimated from streets and buildings and can be metres off the wall. Correct it on the image, or enter the deed area.') : T('تقديري من صورة القمر الصناعي. المساحة الرسمية في الصك أو الكروكي.', 'An estimate from the satellite image. The official area is on the deed or survey sketch.')}</span>
         </div>

@@ -1,4 +1,4 @@
-import { placeByDeed, readArea, twinAreas, type FactRow } from './adFacts';
+import { pinDoubt, placeByDeed, plotDims, readArea, twinAreas, type FactRow } from './adFacts';
 let bad = 0, n = 0;
 const eq = (name: string, a: unknown, b: unknown) => { n++; if (JSON.stringify(a) !== JSON.stringify(b)) { bad++; console.log('FAIL', name, a, '!=', b); } };
 const ad = (source: string, no: number, price: number, area: number, lng: number, lat: number, x: Partial<FactRow> = {}): FactRow => ({ id: String(no), source, source_url: `https://x/${no}${source === 'bayut' ? '.html' : ''}`, ptype: 'apartment', price_sar: price, area_m2: area, lng, lat, loc_kind: 'pin', ...x });
@@ -15,4 +15,7 @@ const q = [ad('bayut', 1, 500000, 900, 39.2, 21.6, { area_bad: true }), ad('aqar
 eq('twin', [twinAreas(q)[0].area_m2, twinAreas(q)[0].area_src, twinAreas(q)[0].area_bad], [121, 'twin', undefined]);
 eq('twins that differ', twinAreas([...q, ad('aqar', 4, 500000, 150, 39.2, 21.6)])[0].area_m2, 900);
 eq('another price', twinAreas([q[0], ad('aqar', 5, 501000, 120, 39.2, 21.6)])[0].area_m2, 900);
+eq('sides that give the area', [plotDims('الأبعاد: 25 × 36', 900), plotDims('الاطوال ١٦*٢٨ متر', 448)], [[25, 36], [16, 28]]);
+eq('sides that do not', [plotDims('20*31.25', 900), plotDims('شارع 32', 600)], [null, null]);
+eq('text and pin disagree', [pinDoubt(ad('aqar', 6691066, 950000, 900, 39.0661, 21.9011, { loc_kind: 'pin' })), pinDoubt(ad('bayut', 5, 1, 1, 39, 21, { loc_kind: 'pin' }))], ['الفيحاء', null]);
 console.log(bad ? `${bad} of ${n} failed` : `all ${n} passed`); process.exit(bad ? 1 : 0);

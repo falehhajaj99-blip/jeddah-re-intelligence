@@ -8,6 +8,22 @@ export type AreaSrc = 'text' | 'read' | 'list' | 'twin';
 const adNo = (o: FactRow) => Number(o.source_url?.match(/(\d{5,12})(?:\.html)?$/)?.[1] ?? 0);
 const metres = (a: { lng: number | null; lat: number | null }, lng: number, lat: number) => Math.hypot((a.lat! - lat) * 110_700, (a.lng! - lng) * 103_500);
 
+/** Ads whose own text names one district while their pin stands in another, 4 km or more away (all open ads compared, 30 Dec 2026, each read by hand).
+ *  Left out: ads whose other copies confirm the pin, spelling slips (البوادي for البوادر) and area names in common use (الحمدانية, النور). The value is the district the ad names. */
+const DOUBT: Record<number, string> = { 88100150: 'الروضة', 88100100: 'الروضة', 6691066: 'الفيحاء', 6999154: 'الربوة' };
+export const pinDoubt = (o: FactRow): string | null => (o.loc_kind === 'pin' ? DOUBT[adNo(o)] ?? null : null);
+
+/** The two sides of a plot as the ad states them ("20 × 30"), only when they multiply to the stated area within 4%. */
+export function plotDims(text: string, area: number | null): [number, number] | null {
+  if (!area) return null;
+  const t = text.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/٫/g, '.');
+  for (const m of t.matchAll(/(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:متر|م)?\s*[*×xX]\s*(\d{1,3}(?:[.,]\d{1,2})?)/g)) {
+    const a = Number(m[1].replace(',', '.')), b = Number(m[2].replace(',', '.'));
+    if (a >= 5 && b >= 5 && Math.abs((a * b) / Number(area) - 1) <= 0.04) return [a, b];
+  }
+  return null;
+}
+
 /** Areas read in the description of the ad itself (28 Dec 2026). */
 const READ: Record<number, number> = { 88032085: 116, 88071472: 109, 88040823: 98 };
 

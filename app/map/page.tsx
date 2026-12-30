@@ -1,5 +1,6 @@
 import { preload } from 'react-dom';
 import { cityQuarters, dataStatus, districtScores, q } from '@/lib/db';
+import { classMedians, resChange } from '@/lib/classMedians';
 import { period, qName, viaNote } from '@/lib/format';
 import { totalOf } from '@/lib/score';
 import { getLang } from '@/lib/i18n';
@@ -22,9 +23,10 @@ export default async function MapPage() {
   const [fc0, st, qs, mixRaw, scores] = await Promise.all([
     q<DistrictFC>('rpc/district_map'), dataStatus(), cityQuarters(), q<MixRow[] | null>('rpc/class_mix').catch(() => null), districtScores(),
   ]);
+  const cm = await classMedians(st.cur_quarters, st.prev_quarters);
   // one score everywhere: the map shows the same points as the opportunities page
   const sc = new Map(scores.filter((s) => s.ranked).map((s) => [s.id, totalOf(s)]));
-  const fc: DistrictFC = { ...fc0, features: fc0.features.map((f) => ({ ...f, properties: { ...f.properties, score: sc.get(f.properties.id) ?? null } })) };
+  const fc: DistrictFC = { ...fc0, features: fc0.features.map((f) => ({ ...f, properties: { ...f.properties, score: sc.get(f.properties.id) ?? null, mom: resChange(cm[f.properties.id]), res: cm[f.properties.id]?.res ?? null, com: cm[f.properties.id]?.com ?? null, res_n: cm[f.properties.id]?.res_n ?? 0, com_n: cm[f.properties.id]?.com_n ?? 0 } })) };
   // sales widget: the last 8 quarters ending at the latest loaded quarter; a quarter missing from the data stays a gap
   const byQ = new Map(qs.map((r) => [r.quarter, r]));
   const q8: QPoint[] = quartersBack(st.latest_quarter, 8).map((k) => {

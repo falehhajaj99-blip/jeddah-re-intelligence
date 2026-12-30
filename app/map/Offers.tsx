@@ -22,7 +22,7 @@ export type Offer = {
   /** set when matching ads (same type, price, area and spot) were folded into this one */
   repeats?: number; alt?: [string, string | null] | null;
   /** price or area as typed in the ad, when the ad's own text corrects it or it cannot be right */
-  price_ad?: number | null; area_ad?: number | null; area_bad?: boolean | null; price_bad?: boolean; loc_sure?: boolean | null; area_src?: AreaSrc | null;
+  price_ad?: number | null; area_ad?: number | null; area_bad?: boolean | null; price_bad?: boolean; loc_sure?: boolean | null; area_src?: AreaSrc | null; dim?: [number, number] | null; loc_doubt?: string | null;
   /** the plot's number, when the licence data in the ad names it and the pin was moved onto it */
   fix?: string | null;
   /** facts read from the ad text on the server, so lists do not need the text */
@@ -181,8 +181,8 @@ export function OfferForm({ ar, at, district, districtId, init, onSave, onClose 
   );
 }
 
-export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onCheck, onLocate }: {
-  o: Offer; ar: boolean; med: number | null; onClose: () => void; onStatus: (s: 'open' | 'closed') => void; onRemove: () => void; onCheck: () => void; onLocate?: () => void;
+export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onCheck, onLocate, readOnly }: {
+  o: Offer; ar: boolean; med: number | null; onClose: () => void; onStatus: (s: 'open' | 'closed') => void; onRemove: () => void; onCheck: () => void; onLocate?: () => void; readOnly?: boolean;
 }) {
   const T = (a: string, e: string) => (ar ? a : e);
   const o = useFull(base);
@@ -204,6 +204,7 @@ export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onChe
       </div>
       <div className="fact">
         {o.source_url && <a className="btn" href={o.source_url} target="_blank" rel="noreferrer">{T('فتح الإعلان ↗', 'Open ad ↗')}</a>}
+        {!readOnly && (locKind(o) === 'pin' || locKind(o) === 'manual') && <a className="btn ghost" href={`/falcon?o=${o.id}`}>{T('طِر إليه مع الصقر', 'Fly there')}</a>}
         <a className="btn ghost" href={`/report/${o.id}`} target="_blank" rel="noreferrer">{T('تقرير صفحة واحدة', 'One-page report')}</a>
       </div>
       {figureNotes(o, ar).map((x) => <p key={x} className="note">{x}</p>)}
@@ -230,13 +231,13 @@ export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onChe
         <button className="btn ghost" onClick={onCheck}>{T('نظام البناء هنا', 'Building rules here')}</button>
       </details>
       {o.source_url && <a className="src src-asm" href={o.source_url} target="_blank" rel="noreferrer"><i aria-hidden="true" />{T('المصدر: إعلان خارجي (سعر مطلوب، وليس صفقة مسجلة) ↗', 'Source: external ad (asking price, not a recorded deal) ↗')}</a>}
-      <details className="fdet"><summary>{T('إدارة العرض', 'Manage this offer')}</summary>
+      {!readOnly && <details className="fdet"><summary>{T('إدارة العرض', 'Manage this offer')}</summary>
       <div className="fact">
         {onLocate && <button className="btn ghost" onClick={onLocate}>{locKind(o) === 'pin' || locKind(o) === 'manual' ? T('تعديل الموقع', 'Move pin') : T('حدد الموقع بدقة', 'Pin exact spot')}</button>}
         <button className="btn ghost" onClick={() => onStatus(o.status === 'open' ? 'closed' : 'open')}>{o.status === 'open' ? T('إغلاق العرض', 'Mark closed') : T('إعادة فتح', 'Reopen')}</button>
         <button className="btn ghost" onClick={() => { if (window.confirm(T('حذف هذا العرض؟', 'Delete this offer?'))) onRemove(); }}>{T('حذف', 'Delete')}</button>
       </div>
-      </details>
+      </details>}
     </div>
   );
 }
@@ -283,6 +284,7 @@ export function locKind(o: Offer): 'pin' | 'street' | 'district' | 'manual' {
 }
 export function locNote(o: Offer, ar: boolean): string {
   const k = locKind(o);
+  if (o.loc_doubt) return ar ? `الموقع: نص الإعلان يذكر حي ${o.loc_doubt} بينما دبوسه في حي آخر بعيد عنه، لذلك لا يظهر على الخريطة حتى يتأكد` : `Location: the ad's text names ${o.loc_doubt} but its pin is in another district far from it, so it is not on the map until confirmed`;
   if (o.fix) return ar ? `الموقع: القطعة رقم ${o.fix} المذكورة في بيانات ترخيص المشروع، حددناها تقديرياً بأبعادها وشارعها. دبوس المعلن كان بعيداً عنها أو على طرفها` : `Location: plot ${o.fix}, named in the project's licence data and placed by its size and street (an estimate). The advertiser's pin was off it or at its edge`;
   if (k === 'pin' && o.loc_sure) return ar ? 'الموقع: أكده المعلن في الإعلان (علامة "موقع دقيق" في عقار)' : 'Location: confirmed by the advertiser (Aqar\'s "exact location" mark)';
   if (k === 'pin') return ar ? 'الموقع: النقطة التي حددها المعلن في الإعلان' : 'Location: the pin the advertiser set in the ad';
