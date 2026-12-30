@@ -82,3 +82,24 @@ function fixArea(text: string, t: string, price: number | null): Partial<Checked
   }
   return { area_bad: true };
 }
+
+/** The units an ad lists with a price each ("4 غرف بمساحة 130 السعر 320 الف"), as [price, area]. An entry with two different areas is left out. */
+export function unitList(raw: string): [number, number][] {
+  const text = latin(raw), marks: { i: number; p?: number; a?: number }[] = [];
+  for (const m of text.matchAll(new RegExp(`(?<![\\d.,])${NUM}\\s*(مليون(?:\\s*و\\s*(\\d{2,3})(?!\\d))?|[أا]لف|ريال|ر\\.?س)|(?:السعر|سعر|بسعر|بـ)[^\\d\\n]{0,14}${NUM}`, 'g'))) {
+    const line = text.slice(Math.max(0, m.index! - 40), m.index!).split('\n').pop()!;
+    if (/دخل|[إا]يجار|مؤجر|دفع[ةه]|عربون|قسط|خصم|توفير|سعي|المتر|السابق|كان|بدل/.test(line)) continue;
+    let v = val(m[1] ?? m[4]); if (m[2]?.startsWith('مليون')) v = v * 1e6 + (m[3] ? Number(m[3]) * 1e3 : 0); else if (v < 10_000) v *= 1e3;
+    if (v >= 100_000 && v < 2e7) marks.push({ i: m.index!, p: v });
+  }
+  for (const m of text.matchAll(new RegExp(`(?:مساح[ةه][^\\d\\n]{0,14})${NUM}|${NUM}\\s*(?:م²|م2|متر|م(?![\\u0621-\\u064A]))`, 'g'))) {
+    const before = text.slice(Math.max(0, m.index! - 18), m.index!), v = val(m[1] ?? m[2]);
+    if (/(?:شارع|عرض|طريق|طول|بعد|سطح|حوش|حديق[ةه]|واجه[ةه]|من|[إا]ل[ىي])[^\n\d]{0,10}$/.test(before) || /سطح|[أا]رض/.test(m[0])) continue;
+    if (v >= 30 && v <= 600) marks.push({ i: m.index!, a: v });
+  }
+  marks.sort((x, y) => x.i - y.i);
+  const areaFirst = marks[0]?.a != null, seq = areaFirst ? marks : [...marks].reverse(), out: [number, number][] = [];
+  let areas: number[] = [];
+  for (const k of seq) { if (k.a != null) areas.push(k.a); else { if (areas.length && Math.max(...areas) / Math.min(...areas) <= 1.03) out.push([k.p!, areas[0]]); areas = []; } }
+  return out;
+}
