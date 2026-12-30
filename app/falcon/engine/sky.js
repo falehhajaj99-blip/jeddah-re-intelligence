@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heavens } from './sun.js';
 import { MIRROR_PARS, mirrorUniforms } from './mirror.js';
 import { TRACE_PARS, traceUniforms } from './trace.js';
-import { laneUniforms, GLINT } from './lanes.js';
+import { laneUniforms } from './lanes.js';
 
 /** The hours the view offers. el/az: the sun's height and compass direction in degrees; night: how many windows and lamps are lit. */
 export const HOURS = {
@@ -115,14 +115,8 @@ const MIRROR = /* glsl */`#include <lights_fragment_maps>
 #define TRACED
 #endif
 {float k_=MIRK;if(k_>.01){vec3 r_m=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);
-#ifdef STREET
-if(wet_>.02)${GLINT}
-#endif
 vec3 m_=mirrored(vWP,r_m,radiance,MIRR,roughnessFactor*7.);
 #ifdef TRACED
-#ifdef STREET
-if(wet_>.02)
-#endif
 m_=traced(vWP,inverseTransformDirection(nonPerturbedNormal,viewMatrix),r_m,m_,radiance,length(vWP-cameraPosition));
 #endif
 radiance=mix(radiance,m_,k_);}}

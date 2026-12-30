@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { WORLD, tileSize, tileX, tileZ, tileOf, hash, clamp } from './geo.js';
 import { withAir, AIR_PARS } from './sky.js';
 import { withRelief, withSurface, ROOM } from './pbr.js';
-import { LANE_PARS, FILM } from './lanes.js';
+import { LANE_PARS } from './lanes.js';
 
 const IMG = (z, x, y) => `https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
 const CZ = 16, CS = tileSize(CZ); // a block of city is one zoom 16 tile, about 570 m wide
@@ -173,7 +173,7 @@ function groundMaterial(U, far) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, m.userData.u, { uTime: U.uTime, uPx: U.uPx }); if (!far) Object.assign(s.uniforms, U.lane); withAir(s, U); withRelief(s, U);
     s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\nuniform sampler2D uSat;uniform vec3 uOrg;uniform float uTime,uPx;${NOISE}
-${far ? '#define MIRK sea_\n#define MIRR 420.' : `#define STREET\n#define TRACED\n#define MIRK max(sea_,wet_)\n#define MIRR mix(170.,420.,sea_)\n${LANE_PARS}`}
+${far ? '#define MIRK sea_\n#define MIRR 420.' : `#define MIRK max(sea_,wet_)\n#define MIRR mix(170.,420.,sea_)\n${LANE_PARS}`}
       /* the sea: seven trains of waves running before the north-westerly, each at the speed its length gives it. What is too fine to draw becomes roughness instead.
          xy: slope, z: height, w: slope lost */
       /* open water in the picture: near black but never quite grey, or clearly blue-green */
@@ -202,16 +202,15 @@ ${far ? '' : STREETS}
         /* what the ground is made of, read from its colour: dark and grey is asphalt, green is planting, the rest sand */
         float grey_=1.-smoothstep(.02,.07,max(c_.r,max(c_.g,c_.b))-min(c_.r,min(c_.g,c_.b))),tar_=${far ? '' : 'st_.x>.5?1.:st_.y>.5?0.:'}grey_*smoothstep(.30,.14,lum_),leaf_=smoothstep(.01,.05,c_.g-max(c_.r,c_.b))*smoothstep(.34,.2,lum_);
         Relief r_=relief(vWP.xz/(tar_>.5?1.7:3.1),tar_>.5||leaf_>.5?2.:lum_>.42${far ? '' : '||st_.y>.5'}?0.:3.);float am_=(1.-sea_)*(1.-smoothstep(120.,420.,D_));
-        vec2 slope_=r_.n*mix(mix(.95,.55,tar_),1.3,leaf_)*am_${far ? '' : '*(1.-.86*wet_)*(1.-.6*st_.y)'};float open_=mix(1.,r_.o,am_);diffuseColor.rgb*=mix(1.,.45+.62*r_.o,am_${far ? '' : '*(1.-.5*max(st_.x,st_.y))'});`)
+        vec2 slope_=r_.n*mix(mix(.95,.55,tar_),1.3,leaf_)*am_${far ? '' : '*(1.-.6*st_.y)'};float open_=mix(1.,r_.o,am_);diffuseColor.rgb*=mix(1.,.45+.62*r_.o,am_${far ? '' : '*(1.-.5*max(st_.x,st_.y))'});`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor=mix(${far ? 'clamp(mix(.95,.74,tar_)+r_.r*.3*am_,.3,1.)' : 'clamp(mix(mix(.95,.74,tar_)+r_.r*.3*am_,ro_+r_.r*.06*am_,st_.x),.12,1.)'},clamp(sqrt(sqrt(.0016+sw_.w*1.6))*.62+foam_*.5,.07,.9),sea_);`)
-      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${far ? '' : FILM}`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{vec2 g_=sw_.xy*sea_;normal=normalize(normal+mat3(viewMatrix)*vec3(-g_.x,0.,-g_.y));}');
   };
   m.customProgramCacheKey = () => `ground${far ? 'F' : ''}`;
   return m;
 }
 
-/** the ground close by: what the picture is too coarse to show is laid by hand. st_: 1 on asphalt, 1 on paving; wet_: how much of a mirror it is */
+/** the ground close by: what the picture is too coarse to show is laid by hand. st_: 1 on asphalt, 1 on paving; wet_: the sheen on polished asphalt */
 const STREETS = /* glsl */`
         vec2 st_=vec2(0.);float wet_=0.,ro_=.9;{vec4 ln_=lane(vWP.xz);float on_=laneIn(vWP.xz)*(1.-smoothstep(420.,820.,D_))*(1.-sea_);
         if(on_>.002){
@@ -230,7 +229,7 @@ const STREETS = /* glsl */`
           c_=mix(c_,vec3(.47,.455,.42)*(.82+.25*n2_),kerb_*on_*.95);
           c_*=1.-.42*on_*side_*smoothstep(-.02-e_,.02,d_)*smoothstep(.34+e_,.0,d_);                                    /* the gutter */
           if(as_>.002)c_=mix(c_,tarmac(vWP.xz,max(d_,6.*step(d_,0.)*gy_),ln_.y*step(0.,d_),pp_,dm_,rr_),as_*on_);
-          st_=vec2(as_*on_,max(pave_,kerb_)*on_*(1.-as_));wet_=as_*on_*(.35+.65*dm_);ro_=rr_;
+          st_=vec2(as_*on_,max(pave_,kerb_)*on_*(1.-as_));wet_=as_*on_*sheen(dm_,vWP);ro_=rr_;
           lum_=dot(c_,vec3(.33));diffuseColor.rgb=c_;}}`;
 
 /* ---------- shapes shared by every building ---------- */

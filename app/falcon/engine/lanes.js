@@ -6,11 +6,11 @@ import { toWorld, hash, clamp } from './geo.js';
  * the surface, the pavements, the parked cars and the small lamps are typical of the city, not a survey of one street.
  * The streets around the falcon are drawn as a map of distances to the nearest kerb. The ground reads that map and lays asphalt, kerb and paving by it, so junctions join by themselves.
  */
-export const laneUniforms = () => ({ uLane: { value: null }, uLaneAt: { value: new THREE.Vector4(0, 0, 1, 0) }, uTurn: { value: 0 } });
+export const laneUniforms = () => ({ uLane: { value: null }, uLaneAt: { value: new THREE.Vector4(0, 0, 1, 0) } });
 
 /** lane(): x metres inside the kerb (below 0: outside), y half the width of the carriageway, z 1 beside a street with pavements, w 1 on a way for walking.
-    tarmac(): asphalt bleached by the sun, with its patches, tar lines, oil, covers and drifts of sand. damp: how much of a mirror it is. */
-export const LANE_PARS = /* glsl */`uniform sampler2D uLane;uniform vec4 uLaneAt;uniform float uTurn;
+    tarmac(): asphalt bleached by the sun, with its patches, tar lines, oil, covers and drifts of sand. damp: how far the tyres have polished it. */
+export const LANE_PARS = /* glsl */`uniform sampler2D uLane;uniform vec4 uLaneAt;
 float sq2(float x){return x*x;}
 float th(vec2 p){vec3 q=fract(mod(p,4096.).xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float tn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1,0)),f.x),mix(th(i+vec2(0,1)),th(i+vec2(1,1)),f.x),f.y);}
@@ -18,26 +18,22 @@ vec4 lane(vec2 p){vec2 q=(p-uLaneAt.xy)/uLaneAt.z+.5;vec2 e=abs(q-.5);if(uLaneAt
 float laneIn(vec2 p){vec2 e=abs(p-uLaneAt.xy)/uLaneAt.z;return uLaneAt.w*smoothstep(.49,.42,max(e.x,e.y));}
 vec3 tarmac(vec2 p,float d,float hw,float px,out float damp,out float ro){
   float fine=1.-smoothstep(.012,.06,px),big=tn(p*.043),mid=tn(p*.31+7.),sm=tn(p*1.9+3.);
-  vec3 c=vec3(.150,.147,.142)*(.76+.38*big)*(.86+.26*mid)*(.93+.14*sm);
+  vec3 c=vec3(.160,.152,.139)*(.84+.24*big)*(.86+.26*mid)*(.93+.14*sm);
   if(fine>.0)c*=1.+fine*(th(floor(p*42.))-.5)*.55;                                             /* the stones in it */
-  float w_=max(px*.18,.004),pt=tn(p*.115+31.)*.72+tn(p*.47+11.)*.28,pat=smoothstep(.635-w_,.635+w_,pt);c=mix(c,vec3(.082,.082,.084)*(.85+.3*sm),pat*.72);      /* a trench filled in, a newer piece */
+  float w_=max(px*.18,.004),pt=tn(p*.115+31.)*.72+tn(p*.47+11.)*.28,pat=smoothstep(.635-w_,.635+w_,pt);c=mix(c,vec3(.097,.093,.086)*(.85+.3*sm),pat*.42);      /* a trench filled in, a newer piece */
   if(px<.25){vec2 q=p+(vec2(tn(p*.8),tn(p*.8+9.))-.5)*1.7;float cr=min(abs(tn(q*.33+50.)-.5),abs(tn(q*.55+80.)-.47)+.012*step(.5,big));c*=1.-.62*smoothstep(.0085+px*.03,.002,cr)*(1.-smoothstep(.04,.25,px))*smoothstep(.35,.6,big);} /* cracks closed with tar */
   float t=max(hw-d,0.),trk=hw>.5?exp(-sq2((abs(t-hw*.48)-.78)/.34)):0.;c*=1.-.17*trk;c*=1.-.14*exp(-sq2((t-hw*.48)/.35))*step(.5,hw)*sm;
   float oil=smoothstep(.70,.86,tn(p*.9+17.))*smoothstep(.55,.8,tn(p*.21+61.));c*=1.-.45*oil;
   vec2 g=p/31.,i=floor(g);vec2 m=(fract(g)-.2-.6*vec2(th(i+3.),th(i+8.)))*31.;float r=length(m);if(px<.2&&d>.9){float disc=smoothstep(.36,.33,r);c=mix(c,vec3(.085,.08,.075)*(.75+.5*step(.5,fract(m.x*9.))*step(.5,fract(m.y*9.))),disc);c*=1.-.6*smoothstep(.05,.02,abs(r-.38));}
   float sand=d<1.5?smoothstep(1.5,.0,d)*smoothstep(.25,.75,tn(p*.42+5.)*.7+sm*.3):0.;c=mix(c,vec3(.33,.265,.19)*(.85+.3*sm),sand*.62);
   damp=clamp(smoothstep(.40,.62,tn(p*.062+3.)*.60+tn(p*.27+21.)*.30+sm*.10)+.34*trk+.25*oil+.18*pat,0.,1.)*(1.-sand*.8);
-  c*=1.-.34*damp;ro=mix(.46,.075,smoothstep(.1,.95,damp))+.03*sm+.3*sand;return c;}
+  c*=1.-.12*damp;ro=clamp(mix(.90,.60,smoothstep(.2,.95,damp))+.05*sm+.2*sand,.5,1.);return c;}
+/* dry asphalt is no mirror: only where it is polished, and only when looked at along the road, does it take on a soft sheen of what stands behind it */
+float sheen(float damp,vec3 p){vec3 v=cameraPosition-p;float l=length(v),g=1.-clamp(v.y/max(l,.1),0.,1.);g*=g;return .55*smoothstep(.25,.95,damp)*g*g*(1.-smoothstep(140.,420.,l));}
 /* paving stones: three common patterns, one to a stretch of street */
 vec3 paving(vec2 p,float px){float k=th(floor(p/83.)+2.);float s=k<.4?.4:.24;vec2 q=mat2(.95,.31,-.31,.95)*p/vec2(s,s*(k<.4?1.:.5));q.x+=.5*mod(floor(q.y),2.);vec2 f=abs(fract(q)-.5);
   float far=smoothstep(.05,.2,px),j=smoothstep(.46,.49,max(f.x,f.y))*(1.-far),one=mix(th(floor(q)),.5,far);vec3 a=k<.4?vec3(.40,.375,.335):k<.7?vec3(.36,.30,.245):vec3(.33,.225,.18),b=k<.4?vec3(.34,.325,.30):vec3(.42,.385,.33);
   vec3 c=mix(a,b,step(.72,one)*(1.-far)+.28*far)*(.86+.24*one)*(1.-.45*j);return c*(.76+.34*tn(p*.23))*(.88+.22*tn(p*1.7));}`;
-
-/** a reflected ray leaves a rough street a little to either side, another way in every frame: laid over each other they give the long soft streaks of real asphalt */
-export const GLINT = /* glsl */`{vec2 g_=gl_FragCoord.xy+uTurn*5.588238;float a_=fract(52.9829189*fract(dot(g_,vec2(.06711056,.00583715))))*6.2831853,b_=th(g_+uTurn*1.7);r_m=normalize(r_m+vec3(cos(a_),.0,sin(a_))*sqrt(b_)*roughnessFactor*roughnessFactor*.55);r_m.y=max(r_m.y,.006);}`;
-
-/** a film of damp and polish mirrors more than the stones under it */
-export const FILM = 'material.specularColor=mix(material.specularColor,vec3(.13),wet_*wet_);';
 
 const CELL = 200, REACH = 52;
 export function createLanes({ renderer, scene, U, hi, url, roofAt, known, covers = () => false, kit }) {

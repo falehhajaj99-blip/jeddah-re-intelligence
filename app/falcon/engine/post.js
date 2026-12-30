@@ -57,7 +57,7 @@ export function createPost(renderer, fine = true) {
       vec2 back=vUv;if(dn>keep){vec4 p=inv*vec4(vUv*2.-1.,dn*2.-1.,1.),q=prev*vec4(p.xyz/p.w,1.);back=q.xy/q.w*.5+.5;}
       bool lost=any(lessThan(back,vec2(0.)))||any(greaterThan(back,vec2(1.)));vec3 h=hist(back);
       vec3 lo=m1-sd*1.15,hi=m1+sd*1.15,mid=(lo+hi)*.5,ext=(hi-lo)*.5+1e-4,dl=h-mid,au=abs(dl/ext);float mx=max(au.x,max(au.y,au.z));if(mx>1.)h=mid+dl/mx;
-      float a=mix(.035,.16,best);if(dn<=keep)a=max(a,.13);if(lost||fresh>.5)a=1.;
+      float a=mix(.035,.16,best);if(dn<=keep)a=max(a,.13);a=max(a,.30*smoothstep(1.2,3.,mx));/* something else stands here now, a car that drove on: take the new picture sooner */if(lost||fresh>.5)a=1.;
       gl_FragColor=vec4(bad3(h)?now:mix(h,now,a),1.);}`,
   { t: v(null), dep: v(null), old: v(null), shade: v(null), inv: v(new THREE.Matrix4()), prev: v(new THREE.Matrix4()), px: v(new THREE.Vector2()), jit: v(new THREE.Vector2()), opx: v(new THREE.Vector2()), keep: v(0), fresh: v(1), useAo: v(1), scale: v(1) });
   const last = mat(`uniform sampler2D t,glow,rays,own;uniform vec4 box;uniform vec2 opx;uniform float ex,ray,time,asp;
@@ -113,7 +113,7 @@ export function createPost(renderer, fine = true) {
         mask.uniforms.t.value = main.texture; mask.uniforms.dep.value = main.depthTexture; mask.uniforms.sun.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5); mask.uniforms.asp.value = W / H; draw(mask, ray);
         shaft.uniforms.sun.value.copy(mask.uniforms.sun.value); shaft.uniforms.t.value = ray.texture; shaft.uniforms.len.value = 0.30; draw(shaft, ray2); shaft.uniforms.t.value = ray2.texture; shaft.uniforms.len.value = 0.85; draw(shaft, ray);
       }
-      const g = join.uniforms, from = hist[0], to = hist[1]; g.t.value = main.texture; g.dep.value = main.depthTexture; g.old.value = from.texture; g.shade.value = ao.texture; g.useAo.value = trace ? 1 : 0; g.inv.value.copy(vp).invert(); g.prev.value.copy(old); g.px.value.set(1 / W, 1 / H); g.opx.value.set(1 / OW, 1 / OH); g.jit.value.set(jx, jy); g.keep.value = keep; g.fresh.value = has ? 0 : 1; g.scale.value = Math.min(2.2, Math.max(1, OW / W)); draw(join, to); hist = [to, from]; has = true;
+      const g = join.uniforms, from = hist[0], to = hist[1]; g.t.value = main.texture; g.dep.value = main.depthTexture; g.old.value = from.texture; g.shade.value = ao.texture; g.useAo.value = trace ? 1 : 0; g.inv.value.copy(vp).invert(); g.prev.value.copy(old); g.px.value.set(1 / W, 1 / H); g.opx.value.set(1 / OW, 1 / OH); g.jit.value.set(jx, jy); g.keep.value = keep; g.fresh.value = has ? 0 : 1; g.scale.value = Math.min(1.5, Math.max(1, OW / W)); draw(join, to); hist = [to, from]; has = true;
       const u = last.uniforms; u.t.value = to.texture; u.glow.value = up[0].texture; u.rays.value = ray.texture; u.ray.value = k * 0.2; u.opx.value.set(1 / OW, 1 / OH); u.ex.value = exposure; u.time.value = time % 10; u.asp.value = W / H;
       draw(last, null); old.copy(vp);
     },

@@ -212,8 +212,8 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
   }
 
   /* ----- the loop ----- */
-  let W = 1, H = 1, shown = Math.min(devicePixelRatio || 1, hi || phone ? 2 : 1.25), top = Math.min(shown, phone ? 1.35 : hi ? 1.5 : 1.15), ratio = Math.min(top, hi ? 1.5 : phone ? 1 : 0.8), trace = true, shadeEvery = hi ? 1 : 3, stop = false, paused = false, prev = 0, tScan = 0, tCity = 0, tHud = 0, slow = 0, frames = 0, sum = 0, started = false, raf = 0, before = 0, held = 0, wasS = 0, wasW = 0, wasH = 0; const ms = [];
-  const low = phone ? 0.85 : hi ? 0.8 : 0.64;
+  let W = 1, H = 1, shown = Math.min(devicePixelRatio || 1, 2), top = Math.min(shown, phone ? 1.35 : hi ? 1.5 : 1.25), ratio = Math.min(top, hi ? 1.5 : 1), trace = true, shadeEvery = hi ? 1 : 3, stop = false, paused = false, prev = 0, tScan = 0, tCity = 0, tHud = 0, slow = 0, frames = 0, sum = 0, started = false, raf = 0, before = 0, held = 0, wasS = 0, wasW = 0, wasH = 0; const ms = [];
+  const low = phone ? 0.85 : hi ? 0.8 : 0.7; // showing at the full size of the screen costs about 2 ms, so that is never given up
   function fit() { W = Math.max(2, host.clientWidth); H = Math.max(2, host.clientHeight); const want = ruler ? Math.min(devicePixelRatio || 1, 2) : shown, s = Math.min(want, Math.max(1, Math.sqrt(4.2e6 / (W * H)))), r = Math.min(ruler ? 1.5 : ratio, s); U.uPx.value = r / s; if (s !== wasS || W !== wasW || H !== wasH) { wasS = s; wasW = W; wasH = H; renderer.setPixelRatio(s); renderer.setSize(W, H); } post.size(Math.round(W * r) & ~1, Math.round(H * r) & ~1, Math.round(W * s), Math.round(H * s)); camera.aspect = W / H; }
   const ro = new ResizeObserver(fit); ro.observe(host);
   function frame(now) {
@@ -223,7 +223,7 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     if (time > tScan) { tScan = time + 0.25; scan(); ways.scan(pos, onScreen, camera.position, mode === 'hold' && !!goal && goal.kind !== 'stop' && goal.kind !== 'place'); }
     roads.update(pos.x, pos.z, dt, time);
     const shade = frames % shadeEvery === 0 || frames < 5; // never the shadows and a side of the mirror in one frame: every frame then takes about as long
-    U.uStep.value = U.lane.uTurn.value = frames % 16; if (frames > 3 && !ruler && (hi || !shade || snapped)) { if (!trace3.step(pos, dt, city.count, snapped) || snapped) mirror.step(pos, dt, snapped); snapped = false; }
+    U.uStep.value = frames % 16; if (frames > 3 && !ruler && (hi || !shade || snapped)) { if (!trace3.step(pos, dt, city.count, snapped) || snapped) mirror.step(pos, dt, snapped); snapped = false; }
     // the shadow map follows the falcon in whole steps, so shadow edges stay still
     if (light.visible) { const s = SR * 2 / SM * 8, f = tmp.copy(FWD).applyQuaternion(q); const cx = Math.round((pos.x + f.x * SR * 0.55) / s) * s, cz = Math.round((pos.z + f.z * SR * 0.55) / s) * s; light.target.position.set(cx, 0, cz); light.position.copy(sky.dir).multiplyScalar(1300).add(light.target.position); }
     bird.shade(shade); if (shade) renderer.shadowMap.needsUpdate = true;
@@ -232,8 +232,8 @@ export async function createFlight({ host, tags, assets, start, on, ar = false, 
     post.render(scene, camera, { exposure: sky.hour.exposure, sunDir: sky.dir, sunUp: sky.hour.el > -0.3, bird: pos, reach: 0.86 * SCALE, time, trace: trace && !ruler }); if (!ruler) label();
     // hold the frame rate by drawing fewer dots, never by dropping things from the city
     if (raw < 0.5 && !ruler) { ms.push(raw * 1000); sum += raw; if (ms.length > 90) sum -= ms.shift() / 1000; } frames++;
-    if (frames % 45 === 0 && ms.length >= 45 && !ruler) { const m = [...ms].sort((a, b) => a - b)[ms.length >> 1]; slow = m; if (before && (hi || phone) && m > before * 0.93) { ratio = Math.min(top, ratio / 0.86); held = Infinity; before = 0; ms.length = sum = 0; fit(); } // fewer dots did not help (a phone saving power, say): keep the sharp picture and leave it so, as each change is felt
-      else if (m > 27 && ratio > low && time > held) { before = m; ratio = Math.max(low, ratio * 0.86); ms.length = 0; fit(); } else if (m > 34 && shown > 1 && ratio <= low) { shown = hi || phone ? Math.max(1, shown * 0.75) : 1; ms.length = 0; fit(); } else if ((before = 0, m < 17.5) && ratio < top && frames % 270 === 0) { ratio = Math.min(top, ratio * 1.1); ms.length = 0; fit(); } }
+    if (frames % 45 === 0 && ms.length >= 45 && !ruler) { const m = [...ms].sort((a, b) => a - b)[ms.length >> 1]; slow = m; if (before && m > before * 0.93) { ratio = Math.min(top, ratio / 0.86); held = Infinity; before = 0; ms.length = sum = 0; fit(); } // fewer dots did not help (a phone saving power, say): keep the sharp picture and leave it so, as each change is felt
+      else if (m > 27 && ratio > low && time > held) { before = m; ratio = Math.max(low, ratio * 0.86); ms.length = 0; fit(); } else if ((before = 0, m < 17.5) && ratio < top && frames % 270 === 0) { ratio = Math.min(top, ratio * 1.1); ms.length = 0; fit(); } }
     if (time > tHud) { tHud = time + 0.2; const [lng, lat] = toLngLat(pos.x, pos.z); on.hud?.({ kmh: Math.round(speed * 3.6), alt: Math.round(pos.y), lng, lat, mode, dist: goal ? Math.round(Math.hypot(goal.x - pos.x, goal.z - pos.z)) : null, head: ((-yaw * 180 / Math.PI) % 360 + 360) % 360, ...ways.under(pos.x, pos.z, mode === 'hold') }); }
     if (!started) { const s = city.state; if (warmed && shade) warmed++; // seen by the picture and by the shadows
       if ((s.near && s.ready >= s.near * 0.7 && !s.queue && roads.streets.ready && warmed > 3) || now - wake > 25000) { started = true; warm.visible = false; warmed = 9; if (!goal) begin(); on.ready?.(); } }
