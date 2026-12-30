@@ -176,7 +176,7 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured: 
         <>
           {r.floors != null && (
             <div className="pgrid">
-              {r.floorsMax === null ? <span><b>{T('بلا حد', 'No cap')}</b>{T('أقصى الطوابق', 'max floors')}</span>
+              {r.floorsMax === null ? <span><b>{T('بلا حد', 'No cap')}</b>{T(`أقصى الطوابق (${r.floors} بنسبة ${r.coverage}%)`, `max floors (${r.floors} at ${r.coverage}%)`)}</span>
                 : <span><b>{r.floors}{r.floorsMax && r.floorsMax !== r.floors ? `–${r.floorsMax}` : ''}</b>{T('طوابق', 'floors')}</span>}
               <span><b>{r.coverage}%</b>{T('نسبة البناء', 'coverage')}</span>
               <span><b>{r.far ?? '–'}</b>{T('معامل مسطح البناء', 'FAR')}</span>

@@ -32,7 +32,7 @@ export default function OfferRules({ o, ar }: { o: Offer; ar: boolean }) {
       <h4>{T('نظام البناء المصرح به', 'Permitted building rules')} <span className="muted">· {ax && g?.ax ? axisLabel(ax, ar) : zname(zone, ar)}{g ? T(' (تقدير)', ' (estimate)') : ''}</span></h4>
       {r.ok ? (
         <div className="pgrid">
-          {r.floorsMax === null ? <span><b>{T('بلا حد', 'No cap')}</b>{T('أقصى الطوابق', 'max floors')}</span>
+          {r.floorsMax === null ? <span><b>{T('بلا حد', 'No cap')}</b>{T(`أقصى الطوابق (${r.floors} بنسبة ${r.coverage}%)`, `max floors (${r.floors} at ${r.coverage}%)`)}</span>
             : <span><b>{r.floorsMax && r.floorsMax !== r.floors ? `${r.floors}–${r.floorsMax}` : r.floors}</b>{T('طوابق', 'floors')}</span>}
           <span><b>{r.coverage}%</b>{T('نسبة البناء', 'coverage')}</span>
           <span><b>{r.far ?? '–'}</b>{T('معامل مسطح البناء', 'FAR')}</span>
