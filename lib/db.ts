@@ -1,3 +1,4 @@
+import seaDistance from './seaDistance.json';
 // Read-only access to the public open-data tables through Supabase's REST API.
 // Row-level security allows anonymous SELECT on open data only.
 const URL_BASE = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -5,11 +6,13 @@ const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 // The free database plan cuts a query at 3 s when it is busy (for example during a data refresh). The same query
 // normally takes under 0.3 s, so a server-side failure is tried again before the page gives up.
+// Nobody waits during a build, so it is more patient: one busy moment must not stop a publish.
+const TRIES = process.env.NEXT_PHASE === 'phase-production-build' ? 6 : 3;
 async function get(path: string, init: RequestInit & { next?: { revalidate?: number; tags?: string[] } }): Promise<Response> {
   for (let i = 0; ; i++) {
     const res = await fetch(`${URL_BASE}/rest/v1/${path}`, init);
-    if (res.status < 500 || i >= 2) return res;
-    await new Promise((r) => setTimeout(r, 300 * (i + 1)));
+    if (res.status < 500 || i >= TRIES - 1) return res;
+    await new Promise((r) => setTimeout(r, 300 * (i + 1) * (TRIES > 3 ? 5 : 1)));
   }
 }
 
@@ -27,11 +30,16 @@ export type CityQuarter = { quarter: string; deals: number; value_sar: number; m
 export type DistrictScore = {
   id: number; name_ar: string; name_en: string | null;
   deals_cur: number; val_cur: number; med_cur: number; med_prev: number; deals_prev: number; val_prev: number;
-  dpq_cur: number; dpq_prev: number; price_mom: number; activity_chg: number; p_mom: number; p_liq: number; p_act: number;
-  /** null when the district has no reliable figure; the score then uses the factors it does have (n_factors) */
-  p_inc: number | null; p_loc: number | null; score: number; score3: number; n_factors: number;
+  /** deals per quarter and their change leave out bulk sales at one price; price_mom compares the same type and size band */
+  dpq_cur: number; dpq_prev: number; price_mom: number; activity_chg: number;
+  /** false when too few comparable deals are left: listed without a score, and p_* are null */
+  ranked: boolean; p_mom: number | null; p_liq: number | null; p_act: number | null;
+  /** null when the district has no reliable figure; it then counts as the average of the others, 50 at most */
+  p_inc: number | null; p_loc: number | null; score: number | null; n_factors: number | null; score_old: number | null;
+  deals_adj: number; deals_prev_adj: number; priced_cur: number; priced_prev: number; bulk_n: number; bulk_rate: number | null;
   gross_yield: number | null; rent_year: number | null; rent_m2: number | null; rent_n: number | null; apt_med: number | null; apt_n: number | null; rent_from: string | null; rent_to: string | null;
-  sea_km: number | null; road_km: number | null; hospital_km: number | null; mall_km: number | null;
+  /** sea_km: from the middle of the district's built-up part; sea_near_km: from its nearest edge */
+  sea_km: number | null; sea_near_km?: number | null; road_km: number | null; hospital_km: number | null; mall_km: number | null;
 };
 export type Deed = {
   ref: string; deal_date: string; property_class: string; property_type: string | null; area_m2: number; price_sar: number;
@@ -43,7 +51,14 @@ export type Dataset = { id: string; name_en: string; name_ar: string | null; sou
 export type IngestRun = { id: number; source_file: string; rows_read: number | null; rows_loaded: number | null; rows_flagged: number | null; status: string; message: string | null; run_at: string };
 
 export const cityQuarters = () => q<CityQuarter[]>('city_quarter_stats?select=*&order=quarter');
-export const districtScores = () => q<DistrictScore[]>('district_scores?select=*&order=val_cur.desc');
+export const districtScores = async () => (await q<DistrictScore[]>('district_scores_fair?select=*&order=val_cur.desc')).map(withSea);
+/** Distance to the sea in km, straight lines: [from the nearest edge, from the middle]. Checked against the Local Plan Atlas
+ *  1445H and the satellite picture; made by scripts/sea-distance.py, which says what was wrong in the stored figures. */
+const SEA = seaDistance as Record<string, number[]>;
+const withSea = (d: DistrictScore): DistrictScore => { const s = SEA[d.id]; return s ? { ...d, sea_near_km: s[0], sea_km: s[1] } : d; };
+/** The market figures behind the opportunity points as they stood `back` quarters ago, for today's districts. */
+export type FactsAt = { id: number; upto: string; price_mom: number; deals_adj: number; deals_prev_adj: number };
+export const factsAt = (back: number) => q<FactsAt[]>(`rpc/district_facts_at?back=${back}`);
 
 // Rolling periods worked out in the database from whatever is loaded: latest 4 quarters vs the 4 before.
 export type DataStatus = {

@@ -22,6 +22,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     { title: t(lang, 'intelligence'), items: [
       { href: '/', label: t(lang, 'dashboard'), icon: 'home' },
       { href: '/map', label: t(lang, 'map'), icon: 'map' },
+      { href: '/falcon', label: t(lang, 'falcon'), icon: 'falcon' },
       { href: '/offers', label: t(lang, 'offers'), icon: 'offers' },
       { href: '/transactions', label: t(lang, 'transactions'), icon: 'deals' },
       { href: '/opportunities', label: t(lang, 'opportunities'), icon: 'star' },
@@ -60,7 +61,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </aside>
           <main>{children}</main>
         </div>
-        <TabBar more={lang === 'ar' ? 'المزيد' : 'More'} items={groups[0].items.slice(0, 4).map((i) => ({ ...i, label: ({ '/': lang === 'ar' ? 'الرئيسية' : 'Home', '/map': lang === 'ar' ? 'الخريطة' : 'Map', '/offers': lang === 'ar' ? 'العروض' : 'Offers', '/transactions': lang === 'ar' ? 'الصفقات' : 'Deals' } as Record<string, string>)[i.href] }))} />
+        <TabBar more={lang === 'ar' ? 'المزيد' : 'More'} items={groups[0].items.filter((i) => i.href !== '/falcon').slice(0, 4).map((i) => ({ ...i, label: ({ '/': lang === 'ar' ? 'الرئيسية' : 'Home', '/map': lang === 'ar' ? 'الخريطة' : 'Map', '/offers': lang === 'ar' ? 'العروض' : 'Offers', '/transactions': lang === 'ar' ? 'الصفقات' : 'Deals' } as Record<string, string>)[i.href] }))} />
       </body>
     </html>
   );

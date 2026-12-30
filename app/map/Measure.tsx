@@ -5,7 +5,7 @@ import { area, crosses, distance, sides, type LL } from '@/lib/measure';
 
 /** open: still adding points; line: finished path; area: closed shape */
 export type Shape = { pts: LL[]; kind: 'open' | 'line' | 'area' };
-export type Measured = Shape & { area: number | null; length: number; sides: number[] };
+export type Measured = Shape & { area: number | null; length: number; sides: number[]; est?: boolean }; // est: our estimated plot line, not yet checked by the person
 export const EMPTY: Shape = { pts: [], kind: 'open' };
 export const measureOf = (s: Shape): Measured => {
   const sd = sides(s.pts, s.kind === 'area');

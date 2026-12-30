@@ -10,6 +10,7 @@ const D = {
   brand: { ar: 'منصة جدة للذكاء العقاري', en: 'Jeddah Real Estate Intelligence' },
   dashboard: { ar: 'الرئيسية', en: 'Home' },
   map: { ar: 'خريطة الأسعار', en: 'Jeddah map' },
+  falcon: { ar: 'تحليق الصقر', en: 'Falcon flight' },
   offers: { ar: 'العروض المتوفرة', en: 'Available offers' },
   transactions: { ar: 'سجل الصفقات', en: 'Transactions' },
   opportunities: { ar: 'الفرص الاستثمارية', en: 'Opportunities' },

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { allDistricts, dataStatus, deedQuery, deedStats, priceTrend, q, qCount, type Deed, type DeedFilter, type TrendRow } from '@/lib/db';
+import { allDistricts, dataStatus, deedQuery, deedStats, priceTrend, q, qCount, type Deed, type DeedFilter, type DeedStats, type TrendRow } from '@/lib/db';
 import PriceTrend from '@/components/PriceTrend';
 import More from '@/components/More';
 import { getLang, dname } from '@/lib/i18n';
@@ -20,10 +20,14 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
   const typeNA = !!cur.type && ((cur.from ?? '') > '2023-09-30' || (!!cur.to && cur.to < '2023-01-01'));
   const droppedType = typeNA ? cur.type : '';
   if (typeNA) delete cur.type;
-  const [districts, rows, last, stats, trend] = await Promise.all([
+  // homes and commercial deals differ in price, so a mixed median is always shown with each class's own median beside it
+  const picked = (cur.cls ?? '').split(',').filter(Boolean);
+  const split = ['residential', 'commercial'].filter((c) => picked.length !== 1 && (!picked.length || picked.includes(c)));
+  const [districts, rows, last, stats, trend, parts] = await Promise.all([
     allDistricts(), q<Deed[]>(deedQuery(cur, 200)), q<{ deal_date: string }[]>('deeds?select=deal_date&order=deal_date.desc&limit=1'),
     deedStats(cur),
     priceTrend(cur).catch(() => [] as TrendRow[]),
+    Promise.all(split.map(async (c) => ({ c, s: await deedStats({ ...cur, cls: c }) }))),
   ]);
   const init = cur;
   const total = stats.n;
@@ -58,6 +62,10 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
   const cls = { residential: ar ? 'سكني' : 'Residential', commercial: ar ? 'تجاري' : 'Commercial', agricultural: ar ? 'زراعي' : 'Agricultural', other: ar ? 'أخرى' : 'Other' } as Record<string, string>;
   const L = ar ? { eb: 'سجل الصفقات', h: 'ابحث عن صفقات مشابهة لعقارك', sub: 'صكوك البيع المسجلة في جدة لدى وزارة العدل. اختر الحي والمساحة ونوع العقار، فتظهر لك الصفقات المشابهة التي تستند إليها في المقارنة والتسعير.', d: 'الحي', all: 'كل الأحياء', c: 'التصنيف', min: 'أقل مساحة م²', max: 'أكبر مساحة م²', from: 'من تاريخ', go: 'بحث', csv: 'تصدير CSV', n: 'صفقات مطابقة', med: 'الوسيط ر.س/م²', iqr: 'الربيع الأدنى إلى الأعلى', ref: 'رقم الصك', date: 'التاريخ', area: 'المساحة م²', price: 'السعر ر.س', p: 'ر.س/م²', flag: 'مستبعد من التسعير', cap: 'يعرض أحدث 1,000 صفقة.' }
     : { eb: 'Transactions database', h: 'Comparable finder', sub: 'Ministry of Justice sale deeds for Jeddah. Filter by district and size to build an evidence set.', d: 'District', all: 'All districts', c: 'Class', min: 'Min area m²', max: 'Max area m²', from: 'From date', go: 'Search', csv: 'Export CSV', n: 'Matching deeds', med: 'Median SAR/m²', iqr: '25th to 75th percentile', ref: 'MoJ ref', date: 'Date', area: 'Area m²', price: 'Price SAR', p: 'SAR/m²', flag: 'Excluded from pricing', cap: 'Shows the latest 1,000 deeds.' };
+  const scope = picked.length === 1 ? cls[picked[0]] ?? '' : picked.length ? picked.map((c) => cls[c] ?? c).join(' + ') : (ar ? 'كل التصنيفات' : 'all classes');
+  const byClass = (v: (x: DeedStats) => React.ReactNode) => parts.filter((x) => x.s.n_valid > 0).map((x) => (
+    <Link key={x.c} className="kcls" href={href([], { cls: x.c })} scroll={false}><span>{cls[x.c]}</span><b>{v(x.s)}</b></Link>
+  ));
   return (
     <>
       <header><div className="eyebrow">{L.eb}</div><h1>{L.h}</h1><p className="sub">{L.sub}</p></header>
@@ -88,10 +96,11 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
         </div>
       )}
       <div className="grid3">
-        <div className="card kpi"><span className="l">{L.n}</span><span className="v">{n0(total)}</span></div>
-        <div className="card kpi"><span className="l">{L.med}</span><span className="v">{n0(stats.median)}</span><span className="note">n = {n0(stats.n_valid)}</span></div>
-        <div className="card kpi"><span className="l">{L.iqr}</span><span className="v sm"><bdi dir="ltr">{n0(stats.p25)} – {n0(stats.p75)}</bdi></span></div>
+        <div className="card kpi"><span className="l">{L.n}</span><span className="v">{n0(total)}</span>{byClass((x) => n0(x.n))}</div>
+        <div className="card kpi"><span className="l">{L.med} · {scope}</span><span className="v">{n0(stats.median)}</span>{byClass((x) => n0(x.median))}</div>
+        <div className="card kpi"><span className="l">{L.iqr}</span><span className="v sm"><bdi dir="ltr">{n0(stats.p25)} – {n0(stats.p75)}</bdi></span>{byClass((x) => <bdi dir="ltr">{n0(x.p25)} – {n0(x.p75)}</bdi>)}</div>
       </div>
+      {stats.n_valid !== total && <span className="note">{ar ? `الوسيط والنطاق محسوبان من ${n0(stats.n_valid)} صفقة صالحة للتسعير.` : `Median and range use the ${n0(stats.n_valid)} deals valid for pricing.`}</span>}
       <section className="card">
         <p className="note" style={{ margin: 0 }}>{ar ? 'اضغط على أي صفقة لعرض تفاصيلها ومقارنتها بالصفقات المشابهة وموقع الحي.' : 'Tap any deal to see its details, how it compares with similar deals, and where the district is.'}</p>
         <DealsTable key={deedQuery(cur)} rows={rows} total={total} query={deedQuery(cur, 200)} ar={ar} />

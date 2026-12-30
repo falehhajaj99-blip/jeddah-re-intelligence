@@ -1,13 +1,24 @@
 import { cleanOffers } from './cleanOffers';
+import { atlasReader } from './atlasGrid';
+import { atlasCode } from './atlasZones';
 import { positionOf } from './position';
+import { twinAreas } from './adFacts';
 import { FEED_COLS, enrich, type Feed } from './offersFeed';
 import type { Offer } from '@/app/map/Offers';
 
 /** Every fact worked out, the position (sea, main street, inside) included. */
-export const enrichFull = (o: Offer): Offer => { const x = enrich(o); return { ...x, gp: positionOf(x) }; };
+export const enrichFull = (o: Offer): Offer => { const x = enrich({ ...o, ga: zoneAt(o) }); return { ...x, gp: positionOf(x) }; };
+
+const read = atlasReader();
+/** The Atlas zone under a confirmed land pin. Without the grid the list still works, only less precisely. */
+function zoneAt(o: Offer): number | null {
+  if (o.ptype !== 'land' || o.lng == null || o.lat == null || (o.loc_kind !== 'pin' && o.loc_kind !== 'manual')) return null;
+  try { return atlasCode(read(o.lng, o.lat, Math.min(40, Math.max(10, Math.sqrt(o.area_m2 ?? 600) / 2)))) || null; }
+  catch (e) { console.error('atlas grid', e); return null; }
+}
 
 export function buildFeed(all: Offer[]): Feed {
-  const c = cleanOffers(all.map(enrichFull));
+  const c = cleanOffers(twinAreas(all.map(enrichFull)));
   const day = (s: unknown) => (typeof s === 'string' ? s.slice(0, 10) : null);
   const rows = c.shown.map((o) => FEED_COLS.map((k) => {
     if (k === 'created_at' || k === 'seen_at') return day(o[k]);

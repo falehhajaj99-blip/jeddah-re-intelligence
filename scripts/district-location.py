@@ -1,4 +1,5 @@
-"""Distances from each Jeddah district to the sea, main roads, hospitals and malls (Overture Maps, open data on S3).
+"""NOTE: the sea figures of 26 districts made by this file were too low; see scripts/sea-distance.py.
+Distances from each Jeddah district to the sea, main roads, hospitals and malls (Overture Maps, open data on S3).
 Needs: pip install pyarrow shapely, and districts.geojson from github.com/homaily/Saudi-Arabia-Regions-Cities-and-Districts saved as d.geojson.
 First run fetch() for the four layers, then this file. Points every 200 m (400 m in very large districts) that stand within 150 m of a street;
 the figure is the median straight-line distance. Result: public/geo/district-location.json, loaded into public.district_location."""

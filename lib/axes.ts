@@ -1,8 +1,8 @@
 /** Centre lines of the commercial axes and main commercial streets named in the Jeddah building-rules document, cut into
  *  the document's own segments. Lines: OpenStreetMap through Overture Maps. Cuts: the crossings the document names
  *  (Salam St, Taher Zamakhshari St, Prince Mohammed bin Abdulaziz St, Haramain Road, Palestine St, Al Amal St, the marine
- *  science roundabout). "ميدان فرس البحر" is on no open map: its place (21.6525 N) is where Figure 3 (p.34) starts drawing
- *  the Corniche axis, scaled from the crossings on that figure (within about 200 m). */
+ *  science roundabout). "ميدان فرس البحر" is on no open map: its place (21.6543 N) is read from the label on the
+ *  Al Shati map of the Local Plan Atlas 1445H, where the 10-floor strip starts (within about 100 m). */
 import DATA from './axes.json';
 import { AXIS, type AxisKey } from './zoning';
 

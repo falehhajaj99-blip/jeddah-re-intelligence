@@ -1,11 +1,12 @@
 'use client';
+import AdPicture from '@/components/AdPicture';
 import LandPrices, { useLand } from '@/components/LandPrices';
 import { compareWith, landDistrict, posName } from '@/lib/landPrices';
 import { ProjectList } from '@/app/map/Projects';
 import Link from 'next/link';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { sb } from '@/lib/supabaseClient';
-import { useOffers, factsLine, locKind, offerPpm, areaDoubt, areaText, figureNotes, type Offer } from '@/app/map/Offers';
+import { useOffers, factsLine, locKind, offerPpm, areaDoubt, areaText, figureNotes, locNote, type Offer } from '@/app/map/Offers';
 import { ZONES } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
 import Src from '@/components/Src';
@@ -19,6 +20,14 @@ type D = { id: number; ar: string; en: string; med: number | null; cx: number | 
 const fold = (s: string) => s.toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
 const num = (s: string) => { const v = Number(s.replace(/[,،\s]/g, '')); return s.trim() && v >= 0 ? v : null; };
 
+/** The platforms an offer is advertised on; anything not imported was added by the team. */
+const PLATFORMS: Record<string, [string, string]> = { aqar: ['عقار', 'Aqar'], bayut: ['بيوت', 'Bayut'], team: ['إضافة الفريق', 'Added by the team'] };
+const srcOf = (s: string | null | undefined) => (!s || s === 'manual' ? 'team' : s);
+const srcsOf = (o: Offer) => (o.alt ? [srcOf(o.source), o.alt[0]] : [srcOf(o.source)]);
+/** The ad's links, the chosen platform's first. */
+const linksOf = (o: Offer, first: string) => ([[srcOf(o.source), o.source_url], ...(o.alt ? [o.alt] : [])] as [string, string | null][])
+  .filter((x): x is [string, string] => !!x[1]).sort((a, b) => Number(b[0] === first) - Number(a[0] === first));
+
 export default function OffersClient({ ar, districts, per }: { ar: boolean; districts: D[]; per: string }) {
   const T = (a: string, e: string) => (ar ? a : e);
   const off = useOffers(), land = useLand();
@@ -31,7 +40,14 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
     for (const o of off.offers) { const id = o.map_district_id ?? o.district_id; if (id) n.set(id, (n.get(id) ?? 0) + 1); }
     return districts.filter((d) => n.has(d.id)).map((d) => ({ d, n: n.get(d.id)! })).sort((a, b) => b.n - a.n);
   }, [off.offers, districts]);
-  const [f, setF] = useState({ text: '', kind: '', status: 'open', ptype: '', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
+  const pname = (s: string) => (PLATFORMS[s] ? T(...PLATFORMS[s]) : s);
+  // the platforms that have ads now, with how many; a new platform shows up here by itself
+  const srcs = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const o of off.offers) for (const s of srcsOf(o)) n.set(s, (n.get(s) ?? 0) + 1);
+    return [...n].sort((a, b) => b[1] - a[1]);
+  }, [off.offers]);
+  const [f, setF] = useState({ src: '', text: '', kind: '', status: 'open', ptype: '', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((o) => ({ ...o, [k]: e.target.value }));
   const [shown, setShown] = useState(40);
   useEffect(() => { setShown(40); }, [f]);
@@ -59,7 +75,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
     const type = PTYPES.find((x) => x.k === u.get('ptype'))?.k, area = (k: string) => (/^\d+$/.test(u.get(k) ?? '') ? u.get(k)! : '');
     if (d || type) setF((o) => ({ ...o, district: d ? (ar ? d.ar : d.en) : o.district, ptype: type ?? o.ptype, amin: area('amin') || o.amin, amax: area('amax') || o.amax }));
   }, [byId, ar]);
-  const reset = () => setF({ text: '', kind: '', status: 'open', ptype: '', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
+  const reset = () => setF({ src: '', text: '', kind: '', status: 'open', ptype: '', zone: '', district: '', pmin: '', pmax: '', amin: '', amax: '', smin: '', smax: '', sort: 'new' });
 
   const { rows, inDistrict } = useMemo(() => {
     const f = df;
@@ -75,12 +91,13 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
     const words = fold(f.text).split(/\s+/).filter(Boolean), dq = normDistrict(f.district);
     const dIds = new Set(findDistricts(f.district, districts).map((d) => d.id));
     const pass = (o: Offer) => {
+      if (f.src && !srcsOf(o).includes(f.src)) return false;
       if (f.kind && o.kind !== f.kind) return false;
       if (f.status && o.status !== f.status) return false;
       if (f.zone && o.zone !== f.zone) return false;
       if (f.ptype && o.ptype !== f.ptype) return false;
       // every word must appear in the ad or its district name, in any order
-      if (adNo && /^(https?:\/\/\S+|\d+)$/.test(f.text.trim())) { if (!o.source_url?.includes(adNo)) return false; }
+      if (adNo && /^(https?:\/\/\S+|\d+)$/.test(f.text.trim())) { if (!o.source_url?.includes(adNo) && !o.alt?.[1]?.includes(adNo)) return false; }
       else if (words.length && !hits?.ids.has(o.id)) { const t = titles.get(o.id) ?? ''; if (!words.every((w) => t.includes(w))) return false; }
       return inR(o.price_sar, f.pmin, f.pmax) && inR(areaDoubt(o) ? null : o.area_m2, f.amin, f.amax) && inR(ppm(o), f.smin, f.smax);
     };
@@ -128,6 +145,13 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
             </select>
           </div>
         </div>
+        {srcs.length > 1 && <div className="ffield">
+          <span className="flab">{T('المنصة', 'Platform')}</span>
+          <div className="pills">
+            <button type="button" aria-pressed={!f.src} onClick={() => setF((o) => ({ ...o, src: '' }))}>{T('الكل', 'All')}</button>
+            {srcs.map(([s, n]) => <button key={s} type="button" aria-pressed={f.src === s} onClick={() => setF((o) => ({ ...o, src: s }))}>{pname(s)}{off.loaded && <> <bdi>{n0(n)}</bdi></>}</button>)}
+          </div>
+        </div>}
         <More id="of-filters" title={T('فلاتر أكثر', 'More filters')} hint={extra ? T(`${extra} مفعّلة`, `${extra} on`) : T('السعر والمساحة', 'Price and area')}>
           <div className="fgrid adv">
           <div className="ffield">
@@ -160,7 +184,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
           </div>
           </div>
         </More>
-        {(extra > 0 || f.text || f.district || f.ptype) && <div className="fact"><button type="button" className="btn ghost" onClick={reset}>{T('مسح الفلاتر', 'Clear filters')}</button></div>}
+        {(extra > 0 || f.src || f.text || f.district || f.ptype) && <div className="fact"><button type="button" className="btn ghost" onClick={reset}>{T('مسح الفلاتر', 'Clear filters')}</button></div>}
       </section>
 
       <div className="mores">
@@ -202,6 +226,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                 const fl = factsLine(o, ar), rl = rulesLine(o, ar), notes = figureNotes(o, ar);
                 return (
                   <li key={o.id} className="oc">
+                    <AdPicture o={o} ar={ar} />
                     <div className="och">
                       <b className="oct">{o.title}</b>
                       <span className="ocp">{o.price_sar ? n0(o.price_sar) : '–'} <small>{T('ر.س', 'SAR')}</small></span>
@@ -216,7 +241,7 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                     {diff != null && <span className={`ocd ${diff <= 0 ? 'good' : 'high'}`}><bdi dir="ltr">{`${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%`}</bdi> {cmp.kind === 'land' ? T('عن وسيط صفقات أراضي الحي', 'vs district land deals') : T('عن وسيط الحي', 'vs district median')}</span>}
                     {cmp.kind === 'front' && <span className="ocd">{T(`${posName(o.gp!, true)}: لا تُقارن بوسيط الحي`, `${posName(o.gp!, false)}: not compared with the district median`)}</span>}
                     <div className="oca">
-                      {o.source_url && <a className="btn" href={o.source_url} target="_blank" rel="noreferrer">{o.source === 'aqar' ? T('فتح الإعلان في عقار ↗', 'Open ad on Aqar ↗') : o.source === 'bayut' ? T('فتح الإعلان في بيوت ↗', 'Open ad on Bayut ↗') : T('فتح الإعلان ↗', 'Open ad ↗')}</a>}
+                      {linksOf(o, f.src).map(([p, url], i) => <a key={p} className={i ? 'btn ghost' : 'btn'} href={url} target="_blank" rel="noreferrer">{i ? T(`وفي ${pname(p)} ↗`, `Also on ${pname(p)} ↗`) : p === 'team' ? T('فتح الإعلان ↗', 'Open ad ↗') : T(`فتح الإعلان في ${pname(p)} ↗`, `Open ad on ${pname(p)} ↗`)}</a>)}
                       {(locKind(o) === 'pin' || locKind(o) === 'manual')
                         ? <Link className="btn ghost" href={`/map?mode=offers&offer=${o.id}`}>{T('على الخريطة', 'On map')}</Link>
                         : <Link className="btn ghost" href={`/map?mode=offers&locate=${o.id}`}>{T('حدد الموقع', 'Pin on map')}</Link>}
@@ -234,10 +259,11 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
                         {o.repeats ? <div><dt>{T('التكرار', 'Repeats')}</dt><dd>{T(`نُشر ${o.repeats} مرات`, `posted ${o.repeats} times`)}</dd></div> : null}
                       </dl>
                       {o.ptype === 'land' && <LandPrices land={land} did={landDistrict(o)} at={o.gp ?? null} ar={ar} />}
+                      {o.source && <p className="note">{locNote(o, ar)}</p>}
                       {notes.map((x) => <p key={x} className="note">{x}</p>)}
                       {fl && <div className="rl">{fl}</div>}
                       {rl && <div className="rl"><i>{T('نظام البناء (تقدير): ', 'Building rules (estimate): ')}</i>{rl}</div>}
-                      {o.source_url && <a className="src src-asm" href={o.source_url} target="_blank" rel="noreferrer"><i aria-hidden="true" />{o.source === 'aqar' ? T(`المصدر: إعلان في عقار، آخر ظهور ${o.seen_at?.slice(0, 10) ?? ''} ↗`, `Source: Aqar ad, last seen ${o.seen_at?.slice(0, 10) ?? ''} ↗`) : T('المصدر: إعلان خارجي ↗', 'Source: external ad ↗')}</a>}
+                      {o.source_url && <a className="src src-asm" href={o.source_url} target="_blank" rel="noreferrer"><i aria-hidden="true" />{o.source === 'aqar' ? T(`المصدر: إعلان في عقار، آخر ظهور ${o.seen_at?.slice(0, 10) ?? ''} ↗`, `Source: Aqar ad, last seen ${o.seen_at?.slice(0, 10) ?? ''} ↗`) : T(`المصدر: إعلان في ${pname(srcOf(o.source))} ↗`, `Source: ad on ${pname(srcOf(o.source))} ↗`)}</a>}
                       <div className="oca">
                         <Link className="btn ghost" href={`/report/${o.id}`} prefetch={false}>{T('تقرير', 'Report')}</Link>
                         <button type="button" className="btn ghost" onClick={() => off.setStatus(o.id, o.status === 'open' ? 'closed' : 'open')}>{o.status === 'open' ? T('إغلاق', 'Close') : T('إعادة فتح', 'Reopen')}</button>
@@ -252,12 +278,13 @@ export default function OffersClient({ ar, districts, per }: { ar: boolean; dist
           )}
         <details className="fdet"><summary>{T('كيف حُسبت الأرقام وما الذي استُبعد؟', 'How are figures worked out, and what is left out?')}</summary>
         {off.hidden && (() => { const h = off.hidden, bad = h.sold + h.rent + h.other_city + h.bad_price + h.broker; return h.duplicate + bad > 0 ? (
-          <p className="note">{T(`استُبعد ${n0(h.duplicate)} إعلاناً مكرراً (النوع والسعر والمساحة والموقع نفسها)، و${n0(bad)} إعلاناً غير صالح: ${n0(h.sold)} مباع، ${n0(h.rent)} عنوانه للإيجار، ${n0(h.bad_price)} بسعر مستحيل، ${n0(h.broker)} طلب تسويق للوسطاء فقط، ${n0(h.other_city)} خارج جدة.`,
-            `Left out: ${n0(h.duplicate)} repeated ads (same type, price, area and spot) and ${n0(bad)} invalid ones: ${n0(h.sold)} sold, ${n0(h.rent)} titled for rent, ${n0(h.bad_price)} with an impossible price, ${n0(h.broker)} requests open to brokers only, ${n0(h.other_city)} outside Jeddah.`)}</p>
+          <p className="note">{T(`استُبعد ${n0(h.duplicate)} إعلاناً مكرراً (النوع والسعر والمساحة نفسها في الحي الواحد)، و${n0(bad)} إعلاناً غير صالح: ${n0(h.sold)} مباع، ${n0(h.rent)} عنوانه للإيجار، ${n0(h.bad_price)} بسعر مستحيل، ${n0(h.broker)} طلب تسويق للوسطاء فقط، ${n0(h.other_city)} خارج جدة.`,
+            `Left out: ${n0(h.duplicate)} repeated ads (same type, price and area in one district) and ${n0(bad)} invalid ones: ${n0(h.sold)} sold, ${n0(h.rent)} titled for rent, ${n0(h.bad_price)} with an impossible price, ${n0(h.broker)} requests open to brokers only, ${n0(h.other_city)} outside Jeddah.`)}</p>
         ) : null; })()}
         <p className="note">{T(
           `ر.س/م² = السعر المطلوب ÷ المساحة. "عن وسيط الحي" = (ر.س/م² للعرض ÷ وسيط سعر المتر لصفقات الحي المسجلة ${per}) − 1، لكل أنواع العقار.`,
           `SAR/m² = asking price ÷ area. "vs district median" = (offer SAR/m² ÷ median SAR/m² of the district's recorded deals, ${per}) − 1, all property types.`)}</p>
+        <p className="note">{T('الصورة أعلى كل عرض صورة جوية لمكان دبوس المعلن، وقد تسبق البناء الجديد؛ ورسم القطعة من أبعاد الإعلان فقط. صور المعلن نفسها داخل الإعلان الأصلي. المصدر: Esri, Vantor, Earthstar Geographics.', 'The picture on each offer shows the advertiser’s pin from the air and can be older than a new building; the plot drawing uses only the sides in the ad. The advertiser’s own photos are in the original ad. Imagery: Esri, Vantor, Earthstar Geographics.')}</p>
         <Src k="calc" ar={ar} how={T('وسيط الحي فقط؛ أسعار العروض مطلوبة من المعلنين وليست صفقات', 'district median only; offer prices are asking prices, not deals')} />
         </details>
       </section>

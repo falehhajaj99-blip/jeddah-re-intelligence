@@ -39,6 +39,23 @@ export function area(pts: LL[]): number {
   return (Math.abs(s) * A * A) / 4;
 }
 
+/** The real corners of an outline: points that sit within `tol` metres of a straight side are dropped. */
+export function corners(pts: LL[], tol = 1): LL[] {
+  const p = [...pts];
+  while (p.length > 4) {
+    const k = 111320 * Math.cos(p[0][1] * R), xy = p.map(([lo, la]) => [(lo - p[0][0]) * k, (la - p[0][1]) * 110574]);
+    let at = -1, low = tol;
+    xy.forEach(([x, y], i) => {
+      const [a, b] = xy[(i + p.length - 1) % p.length], [c, d] = xy[(i + 1) % p.length], l = Math.hypot(c - a, d - b);
+      const off = l ? Math.abs((c - a) * (b - y) - (a - x) * (d - b)) / l : 0;
+      if (off < low) { low = off; at = i; }
+    });
+    if (at < 0) break;
+    p.splice(at, 1);
+  }
+  return p;
+}
+
 /** True when two sides cross: the area of such a shape means nothing. */
 export function crosses(pts: LL[]): boolean {
   const n = pts.length, t = (a: LL, b: LL, c: LL) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));

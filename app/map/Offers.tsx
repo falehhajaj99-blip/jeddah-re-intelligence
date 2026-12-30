@@ -1,10 +1,12 @@
 'use client';
+import { atlasCode } from '@/lib/atlasZones';
 import { useEffect, useState } from 'react';
 import { sb } from '@/lib/supabaseClient';
 import { ZONES, type ZoneKey } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
 import { PTYPES, adFeatures, type PType } from '@/lib/listing';
 import type { HideReason } from '@/lib/cleanOffers';
+import type { AreaSrc } from '@/lib/adFacts';
 import { enrich, readFeed, type Feed } from '@/lib/offersFeed';
 import { refreshOffers } from '@/app/offers/actions';
 import { compareWith, landDistrict, posName, type Pos } from '@/lib/landPrices';
@@ -18,11 +20,15 @@ export type Offer = {
   source_url: string | null; contact: string | null; notes: string | null; status: 'open' | 'closed'; created_at: string;
   ptype?: PType | null; map_district_id?: number | null; loc_approx?: boolean; loc_kind?: 'pin' | 'street' | 'district' | 'manual' | null; source?: string | null; land_use?: string | null; seen_at?: string | null;
   /** set when matching ads (same type, price, area and spot) were folded into this one */
-  repeats?: number;
+  repeats?: number; alt?: [string, string | null] | null;
   /** price or area as typed in the ad, when the ad's own text corrects it or it cannot be right */
-  price_ad?: number | null; area_ad?: number | null; area_bad?: boolean | null; price_bad?: boolean; loc_sure?: boolean | null;
+  price_ad?: number | null; area_ad?: number | null; area_bad?: boolean | null; price_bad?: boolean; loc_sure?: boolean | null; area_src?: AreaSrc | null; dim?: [number, number] | null; loc_doubt?: string | null;
+  /** the plot's number, when the licence data in the ad names it and the pin was moved onto it */
+  fix?: string | null;
   /** facts read from the ad text on the server, so lists do not need the text */
   feat?: { w: number | null; f: string[]; s: number | null; c: boolean } | null; gz?: string | null; gx?: string | null;
+  /** what the Local Plan Atlas shows at the pin (lib/atlasZones.ts) */
+  ga?: number | null;
   /** on the sea or Corniche, on a main street, behind one, or inside the district (commercial or residential); null without a confirmed pin */
   gp?: Pos | null; lite?: boolean;
 };
@@ -47,7 +53,9 @@ export const areaText = (o: Offer, ar: boolean) => (!o.area_m2 ? '–' : areaDou
 /** Says when a figure comes from the ad's text, or why the typed one is not used. */
 export function figureNotes(o: Offer, ar: boolean): string[] {
   const out: string[] = [];
-  if (o.area_ad && areaDoubt(o)) out.push(ar ? `كتب المعلن المساحة ${n0(o.area_ad)} م²، ولا تناسب السعر ونوع العقار (غالباً مساحة أرض المشروع)، فلا نستخدمها.` : `The advertiser typed ${n0(o.area_ad)} m², which does not fit the price and type (usually the project's land), so it is not used.`);
+  if (o.area_ad && areaDoubt(o)) out.push(ar ? `كتب المعلن المساحة ${n0(o.area_ad)} م²، ولا تناسب السعر ونوع العقار (غالباً مساحة أرض المشروع)، فلا نستخدمها.${o.source === 'bayut' ? ' قد يذكر وصف الإعلان مساحة الوحدة نفسها، فافتح الإعلان للتأكد.' : ''}` : `The advertiser typed ${n0(o.area_ad)} m², which does not fit the price and type (usually the project's land), so it is not used.${o.source === 'bayut' ? ' The description may give the unit\'s own area: open the ad to check.' : ''}`);
+  else if (o.area_ad && o.area_src === 'twin') out.push(ar ? `المساحة ${n0(o.area_m2)} م² من إعلان في عقار بالسعر نفسه وفي المكان نفسه، والأرجح أنه للشقة نفسها. خانة المساحة هنا تذكر ${n0(o.area_ad)} م²، وغالباً هي مساحة الأرض.` : `Area ${n0(o.area_m2)} m² is from an Aqar ad with the same price at the same spot, most likely the same flat. The area field here says ${n0(o.area_ad)} m², usually the land.`);
+  else if (o.area_ad && (o.area_src === 'read' || o.area_src === 'list')) out.push(ar ? `المساحة ${n0(o.area_m2)} م² من ${o.area_src === 'read' ? 'وصف الإعلان في بيوت' : 'قائمة وحدات المشروع في إعلان آخر له'}. خانة المساحة تذكر ${n0(o.area_ad)} م²، وهي مساحة الأرض.` : `Area ${n0(o.area_m2)} m² is from ${o.area_src === 'read' ? 'the ad\'s description on Bayut' : 'the project\'s unit list in another of its ads'}. The area field says ${n0(o.area_ad)} m², which is the land.`);
   else if (o.area_ad) out.push(ar ? `المساحة ${n0(o.area_m2)} م² من نص الإعلان؛ خانة المساحة فيه تذكر ${n0(o.area_ad)} م².` : `Area ${n0(o.area_m2)} m² is from the ad's text; its area field says ${n0(o.area_ad)} m².`);
   if (o.price_ad) out.push(ar ? `السعر ${n0(o.price_sar)} من نص الإعلان؛ خانة السعر فيه تذكر ${n0(o.price_ad)}.` : `Price ${n0(o.price_sar)} is from the ad's text; its price field says ${n0(o.price_ad)}.`);
   return out;
@@ -60,8 +68,11 @@ let loading: Promise<void> | null = null;
 const subs = new Set<(s: Store) => void>();
 const put = (s: Partial<Store>) => { store = { ...store, ...s }; subs.forEach((f) => f(store)); };
 
+/** The Atlas zone under a pin; the offer still works when it can't be read. */
+const zoneAt = async (lng: number, lat: number) => { try { return (await import('@/lib/atlas')).atlasAt(lng, lat).then((h) => atlasCode(h) || null, () => null); } catch { return null; } };
+
 /** The position needs the coast line, so it is loaded only when the team's own pins have to be placed. */
-const placed = async (row: Offer): Promise<Offer> => { const o = enrich(row); return { ...o, gp: (await import('@/lib/position')).positionOf(o) }; };
+const placed = async (row: Offer): Promise<Offer> => { const o = enrich({ ...row, ga: row.ptype === 'land' && row.lng != null && row.lat != null && (row.loc_kind === 'pin' || row.loc_kind === 'manual') ? await zoneAt(row.lng, row.lat) : null }); return { ...o, gp: (await import('@/lib/position')).positionOf(o) }; };
 
 /** The checked list (/api/offers) plus, read live, whatever the team added, pinned or closed. */
 async function loadOffers() {
@@ -70,7 +81,7 @@ async function loadOffers() {
     if (!res.ok) throw new Error(String(res.status));
     const feed = (await new Response(res.body!.pipeThrough(new DecompressionStream('gzip'))).json()) as Feed;
     const m = new Map(readFeed(feed).map((o) => [o.id, o]));
-    for (const o of (mine.data ?? []) as Offer[]) m.set(o.id, { ...(await placed(o)), repeats: m.get(o.id)?.repeats });
+    for (const o of (mine.data ?? []) as Offer[]) m.set(o.id, { ...(await placed(o)), repeats: m.get(o.id)?.repeats, alt: m.get(o.id)?.alt });
     put({ offers: [...m.values()], hidden: feed.hidden, loaded: true, err: '' });
   } catch (e) { put({ loaded: true, err: e instanceof Error ? e.message : String(e) }); }
 }
@@ -96,7 +107,7 @@ export function useOffers() {
   /** Pin an offer by hand at the exact spot (kept through later imports). */
   const setLoc = async (id: string, lng: number, lat: number) => {
     const { error } = await sb().from('offers').update({ lng, lat, loc_kind: 'manual', loc_approx: false }).eq('id', id);
-    if (!error) { const was = store.offers.find((o) => o.id === id); const at = { lng, lat, loc_kind: 'manual' as const, loc_approx: false, ...(was?.ptype === 'land' ? { gx: (await import('@/lib/axes')).offerAxis({ ...was, lng, lat }) } : {}) };
+    if (!error) { const was = store.offers.find((o) => o.id === id); const at = { lng, lat, loc_kind: 'manual' as const, loc_approx: false, ...(was?.ptype === 'land' ? { gx: (await import('@/lib/axes')).offerAxis({ ...was, lng, lat }), ga: await zoneAt(lng, lat), gz: null } : {}) };
       patch(id, was ? { ...at, gp: (await import('@/lib/position')).positionOf({ ...was, ...at }) } : at); void refreshOffers(); }
     return error?.message ?? '';
   };
@@ -170,8 +181,8 @@ export function OfferForm({ ar, at, district, districtId, init, onSave, onClose 
   );
 }
 
-export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onCheck, onLocate }: {
-  o: Offer; ar: boolean; med: number | null; onClose: () => void; onStatus: (s: 'open' | 'closed') => void; onRemove: () => void; onCheck: () => void; onLocate?: () => void;
+export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onCheck, onLocate, readOnly }: {
+  o: Offer; ar: boolean; med: number | null; onClose: () => void; onStatus: (s: 'open' | 'closed') => void; onRemove: () => void; onCheck: () => void; onLocate?: () => void; readOnly?: boolean;
 }) {
   const T = (a: string, e: string) => (ar ? a : e);
   const o = useFull(base);
@@ -193,6 +204,7 @@ export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onChe
       </div>
       <div className="fact">
         {o.source_url && <a className="btn" href={o.source_url} target="_blank" rel="noreferrer">{T('فتح الإعلان ↗', 'Open ad ↗')}</a>}
+        {!readOnly && (locKind(o) === 'pin' || locKind(o) === 'manual') && <a className="btn ghost" href={`/falcon?o=${o.id}`}>{T('طِر إليه مع الصقر', 'Fly there')}</a>}
         <a className="btn ghost" href={`/report/${o.id}`} target="_blank" rel="noreferrer">{T('تقرير صفحة واحدة', 'One-page report')}</a>
       </div>
       {figureNotes(o, ar).map((x) => <p key={x} className="note">{x}</p>)}
@@ -208,7 +220,7 @@ export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onChe
         {o.ptype && <li>{T('نوع العقار', 'Property type')}: {(() => { const x = PTYPES.find((y) => y.k === o.ptype); return x ? (ar ? x.ar : x.en) : o.ptype; })()}</li>}
         <li className="muted">{locNote(o, ar)}</li>
         {z && <li>{T('النطاق', 'Zone')}: {z.code} · {ar ? z.ar : z.en}{o.street_w ? T(` · شارع ${o.street_w} م`, ` · ${o.street_w} m street`) : ''}</li>}
-        {o.repeats ? <li>{T(`نُشر ${o.repeats} مرات بالنوع والسعر والمساحة والموقع نفسها، ونعرضه مرة واحدة (قد تكون وحدات متطابقة في المبنى نفسه)`, `Posted ${o.repeats} times with the same type, price, area and spot; shown once (these may be identical units in one building)`)}</li> : null}
+        {o.repeats ? <li>{T(`نُشر ${o.repeats} مرات بالنوع والسعر والمساحة نفسها في الحي، ونعرضه مرة واحدة (قد تكون وحدات متطابقة في مشروع واحد)`, `Posted ${o.repeats} times with the same type, price and area in this district; shown once (these may be identical units in one project)`)}</li> : null}
         {o.contact && <li>{T('التواصل', 'Contact')}: {o.contact}</li>}
         {o.notes && <li className="onotes" dir="auto">{o.notes}</li>}
         <li className="muted">{T('أُضيف', 'Added')} <bdi dir="ltr">{o.created_at.slice(0, 10)}</bdi></li>
@@ -219,13 +231,13 @@ export function OfferCard({ o: base, ar, med, onClose, onStatus, onRemove, onChe
         <button className="btn ghost" onClick={onCheck}>{T('نظام البناء هنا', 'Building rules here')}</button>
       </details>
       {o.source_url && <a className="src src-asm" href={o.source_url} target="_blank" rel="noreferrer"><i aria-hidden="true" />{T('المصدر: إعلان خارجي (سعر مطلوب، وليس صفقة مسجلة) ↗', 'Source: external ad (asking price, not a recorded deal) ↗')}</a>}
-      <details className="fdet"><summary>{T('إدارة العرض', 'Manage this offer')}</summary>
+      {!readOnly && <details className="fdet"><summary>{T('إدارة العرض', 'Manage this offer')}</summary>
       <div className="fact">
         {onLocate && <button className="btn ghost" onClick={onLocate}>{locKind(o) === 'pin' || locKind(o) === 'manual' ? T('تعديل الموقع', 'Move pin') : T('حدد الموقع بدقة', 'Pin exact spot')}</button>}
         <button className="btn ghost" onClick={() => onStatus(o.status === 'open' ? 'closed' : 'open')}>{o.status === 'open' ? T('إغلاق العرض', 'Mark closed') : T('إعادة فتح', 'Reopen')}</button>
         <button className="btn ghost" onClick={() => { if (window.confirm(T('حذف هذا العرض؟', 'Delete this offer?'))) onRemove(); }}>{T('حذف', 'Delete')}</button>
       </div>
-      </details>
+      </details>}
     </div>
   );
 }
@@ -272,6 +284,8 @@ export function locKind(o: Offer): 'pin' | 'street' | 'district' | 'manual' {
 }
 export function locNote(o: Offer, ar: boolean): string {
   const k = locKind(o);
+  if (o.loc_doubt) return ar ? `الموقع: نص الإعلان يذكر حي ${o.loc_doubt} بينما دبوسه في حي آخر بعيد عنه، لذلك لا يظهر على الخريطة حتى يتأكد` : `Location: the ad's text names ${o.loc_doubt} but its pin is in another district far from it, so it is not on the map until confirmed`;
+  if (o.fix) return ar ? `الموقع: القطعة رقم ${o.fix} المذكورة في بيانات ترخيص المشروع، حددناها بأبعادها وشارعها (الخط تقديري). دبوس المعلن كان بعيداً عنها أو على طرفها.` : `Location: plot ${o.fix}, named in the project's licence data and found by its size and street (the line is an estimate). The advertiser's pin was off it or at its edge.`;
   if (k === 'pin' && o.loc_sure) return ar ? 'الموقع: أكده المعلن في الإعلان (علامة "موقع دقيق" في عقار)' : 'Location: confirmed by the advertiser (Aqar\'s "exact location" mark)';
   if (k === 'pin') return ar ? 'الموقع: النقطة التي حددها المعلن في الإعلان' : 'Location: the pin the advertiser set in the ad';
   if (k === 'street') return ar ? 'الموقع: على الشارع المذكور في الإعلان داخل الحي (موقع القطعة على الشارع غير معلن)' : 'Location: on the street the ad names, inside the district (plot position on the street not given)';

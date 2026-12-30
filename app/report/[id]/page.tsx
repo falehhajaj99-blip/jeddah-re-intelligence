@@ -3,6 +3,7 @@ import { q } from '@/lib/db';
 import { getLang } from '@/lib/i18n';
 import type { Offer } from '@/app/map/Offers';
 import { enrichFull } from '@/lib/buildFeed';
+import { twinAreas } from '@/lib/adFacts';
 import { landData } from '@/lib/bandData';
 import ReportClient, { type Quarter } from './ReportClient';
 
@@ -14,7 +15,12 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
   const ar = (await getLang()) === 'ar';
   const [row] = await q<Offer[]>(`offers?select=*&org_id=is.null&gone=is.null&id=eq.${id}`, 60);
   if (!row) notFound();
-  const o = enrichFull(row);
+  let o = enrichFull(row);
+  // the same flat on Aqar gives the area, as in the lists
+  if (o.area_bad && o.source === 'bayut' && o.lng != null && o.lat != null && o.price_sar) {
+    const near = await q<Offer[]>(`offers?select=*&org_id=is.null&gone=is.null&source=eq.aqar&ptype=eq.apartment&price_sar=eq.${Number(o.price_sar)}&lng=gte.${o.lng - 0.0006}&lng=lte.${o.lng + 0.0006}&lat=gte.${o.lat - 0.00055}&lat=lte.${o.lat + 0.00055}&limit=50`, 3600).catch(() => []);
+    [o] = twinAreas([o, ...near.map(enrichFull)]);
+  }
   const land = o.ptype === 'land' ? await landData().catch(() => null) : null;
   const cls = o.ptype === 'commercial' ? 'commercial' : 'residential';
   const [ds, tr] = o.district_id ? await Promise.all([
