@@ -3,6 +3,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { Deed } from '@/lib/db';
+import { dealPath, officialFile, quarterOf } from '@/lib/mojFiles';
 
 const SUPA = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -21,7 +22,8 @@ export default function DealsTable({ rows: first, total, query, ar }: { rows: De
       const next: Deed[] = await r.json(); setRows((x) => [...x, ...next.filter((d) => !x.some((y) => y.ref === d.ref))]); setMore('');
     } catch { setMore('err'); }
   };
-  const [open, setOpen] = useState<Deed | null>(null);
+  // a link to one deal (its full reference number) opens that deal's card at once
+  const [open, setOpen] = useState<Deed | null>(first.length === 1 && query.includes(`ref=like.${first[0].ref}*`) ? first[0] : null);
   const T = (a: string, e: string) => (ar ? a : e);
   const cls: Record<string, string> = { residential: T('سكني', 'Residential'), commercial: T('تجاري', 'Commercial'), agricultural: T('زراعي', 'Agricultural'), other: T('أخرى', 'Other') };
   const dn = (d: Deed) => (d.districts ? (ar ? d.districts.name_ar : d.districts.name_en ?? d.districts.name_ar) : '–');
@@ -31,7 +33,7 @@ export default function DealsTable({ rows: first, total, query, ar }: { rows: De
     <>
       <div className="scroll">
         <table className="t deals">
-          <thead><tr><th>{T('التاريخ', 'Date')}</th><th>{T('الحي', 'District')}</th><th>{T('التصنيف', 'Class')}</th><th className="num">{T('المساحة م²', 'Area m²')}</th><th className="num">{T('السعر ر.س', 'Price SAR')}</th><th className="num">{T('ر.س/م²', 'SAR/m²')}</th><th aria-label={T('تفاصيل', 'Details')} /></tr></thead>
+          <thead><tr><th>{T('التاريخ', 'Date')}</th><th>{T('الحي', 'District')}</th><th>{T('التصنيف', 'Class')}</th><th className="num">{T('المساحة م²', 'Area m²')}</th><th className="num">{T('السعر ر.س', 'Price SAR')}</th><th className="num">{T('ر.س/م²', 'SAR/m²')}</th><th>{T('المرجع', 'Reference')}</th><th aria-label={T('تفاصيل', 'Details')} /></tr></thead>
           <tbody>{rows.map((r) => {
             const p = ppsmOf(r); const multi = (r.property_count ?? 1) > 1;
             return (
@@ -42,6 +44,7 @@ export default function DealsTable({ rows: first, total, query, ar }: { rows: De
                 <td className="num" data-l={T('المساحة م²', 'Area m²')}>{n0(r.area_m2)}</td>
                 <td className="num" data-l={T('السعر ر.س', 'Price SAR')}>{n0(r.price_sar)}</td>
                 <td className="num" data-l={T('ر.س/م²', 'SAR/m²')}>{n0(p)}{!r.is_valid_for_pricing && <span className="pill tiny no" title={T('خارج الإحصاءات', 'Left out of statistics')}>!</span>}</td>
+                <td className="dref" data-l={T('المرجع الرسمي', 'Official reference')}><a href={officialFile(r.deal_date)} target="_blank" rel="noopener noreferrer" title={T('ملف وزارة العدل لهذا الربع', 'The Ministry of Justice file for this quarter')} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}><bdi dir="ltr">{r.ref}</bdi> <span aria-hidden="true">↗</span></a></td>
                 <td className="chev">›</td>
               </tr>
             );
@@ -144,6 +147,8 @@ function DealSheet({ d, ar, cls, dn, onClose }: { d: Deed; ar: boolean; cls: Rec
           {(d.plan_no || d.plot_no) && <p className="note">{T('رقم المخطط', 'Plan no.')}: <b>{d.plan_no ?? '–'}</b> · {T('رقم القطعة', 'Plot no.')}: <b>{d.plot_no ?? '–'}</b></p>}
         </section>
 
+        <DealRef d={d} ar={ar} />
+
         <details className="fdet"><summary>{T('بيانات السجل', 'Record')}</summary>
           <table className="t kv"><tbody>
             <tr><th>{T('رقم الصك المرجعي', 'MoJ reference')}</th><td className="mono">{d.ref}</td></tr>
@@ -159,6 +164,25 @@ function DealSheet({ d, ar, cls, dn, onClose }: { d: Deed; ar: boolean; cls: Rec
         </div>
       </aside>
     </div>
+  );
+}
+
+/** Where this deal can be checked: its number, the Ministry's own file, and a lasting link to this card. */
+function DealRef({ d, ar }: { d: Deed; ar: boolean }) {
+  const T = (a: string, e: string) => (ar ? a : e);
+  const [done, setDone] = useState<'' | 'ref' | 'link'>('');
+  const copy = (k: 'ref' | 'link', text: string) => { navigator.clipboard?.writeText(text).then(() => setDone(k), () => {}); };
+  return (
+    <section className="dsec">
+      <h3>{T('مرجع الصفقة', 'Deal reference')}</h3>
+      <p className="dref-n"><span>{T('الرقم المرجعي لدى وزارة العدل', 'Ministry of Justice reference')}</span> <b className="mono" dir="ltr">{d.ref}</b></p>
+      <div className="mact">
+        <a className="btn" href={officialFile(d.deal_date)} target="_blank" rel="noopener noreferrer">{T('الملف الرسمي', 'Official file')} <bdi dir="ltr">{quarterOf(d.deal_date)}</bdi> ↗</a>
+        <button className="btn ghost" onClick={() => copy('ref', d.ref)}>{done === 'ref' ? T('نُسخ الرقم', 'Number copied') : T('نسخ الرقم', 'Copy number')}</button>
+        <button className="btn ghost" onClick={() => copy('link', location.origin + dealPath(d))}>{done === 'link' ? T('نُسخ الرابط', 'Link copied') : T('نسخ رابط الصفقة', 'Copy deal link')}</button>
+      </div>
+      <p className="note">{T('الوزارة تنشر ملفاً لكل ربع سنة وليس صفحة لكل صفقة: حمّل الملف وابحث فيه عن الرقم. سجل الصفقات في البورصة العقارية لا يفتح إلا بتسجيل الدخول عبر النفاذ الوطني.', 'The Ministry publishes one file per quarter, not a page per deal: download the file and search it for the number. Deal records on the Real Estate Market platform open only after a Nafath sign-in.')}</p>
+    </section>
   );
 }
 

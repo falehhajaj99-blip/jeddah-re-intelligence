@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { dealPath } from '@/lib/mojFiles';
 import { useEffect, useState } from 'react';
 import { sb } from '@/lib/supabaseClient';
 import { median, n0, quantile } from '@/lib/format';
@@ -71,7 +72,7 @@ export default function SimilarDeals({ o, ar }: { o: Offer; ar: boolean }) {
     {gap != null && <p className={`note ${gap <= 0 ? 'up' : 'down'}`}>{Math.abs(gap) < 1 ? T('السعر المطلوب يساوي وسيط الصفقات المشابهة تقريباً.', 'The asking price is about the median of similar deals.')
       : T(`السعر المطلوب ${gap > 0 ? 'أعلى' : 'أقل'} من وسيط الصفقات المشابهة بنسبة ${Math.abs(gap).toFixed(0)}%.`, `Asking price is ${Math.abs(gap).toFixed(0)}% ${gap > 0 ? 'above' : 'below'} the median of similar deals.`)}</p>}
     <table className="t"><thead><tr><th>{T('التاريخ', 'Date')}</th><th className="num">{T('م²', 'm²')}</th><th className="num">{T('السعر', 'Price')}</th><th className="num">{T('ر.س/م²', 'SAR/m²')}</th></tr></thead>
-      <tbody>{deals.slice(0, 5).map((d) => <tr key={d.ref}><td><bdi dir="ltr">{d.deal_date}</bdi></td><td className="num">{n0(d.area_m2)}</td><td className="num">{n0(d.price_sar)}</td><td className="num">{n0(d.price_per_m2)}</td></tr>)}</tbody></table>
+      <tbody>{deals.slice(0, 5).map((d) => <tr key={d.ref}><td><bdi dir="ltr">{d.deal_date}</bdi><small><Link href={dealPath(d)}>{T('المرجع', 'Ref.')} <bdi dir="ltr">{d.ref}</bdi></Link></small></td><td className="num">{n0(d.area_m2)}</td><td className="num">{n0(d.price_sar)}</td><td className="num">{n0(d.price_per_m2)}</td></tr>)}</tbody></table>
     <p className="note muted">{crit}. {priced ? T('السعر الاسترشادي = وسيط سعر المتر × مساحة الإعلان. ', 'Indicative price = median SAR/m² × the ad’s area. ') : ''}
       {T('الصكوك لا تحدد نوع العقار، فقد تختلط الأراضي بالشقق والفلل. ليس تقييماً معتمداً.', 'The deeds do not state property type, so plots, flats and villas may be mixed. Not a certified valuation.')}</p>
     <Link className="btn ghost" href={`/transactions?district=${o.district_id}&cls=${cls}&min=${lo}&max=${hi}&from=${st.from}`}>{T('عرض كل الصفقات المشابهة', 'See all similar deals')}</Link>

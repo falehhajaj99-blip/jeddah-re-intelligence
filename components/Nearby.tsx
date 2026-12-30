@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { dealPath } from '@/lib/mojFiles';
 import { useEffect, useMemo, useState } from 'react';
 import { sb } from '@/lib/supabaseClient';
 import { n0 } from '@/lib/format';
@@ -78,7 +79,7 @@ export default function Nearby({ lng, lat, did, district, area, pos, ax, ar }: {
           <div className="ph">{g.cls === 'commercial' ? T(`الصفقات التجارية المسجلة في ${where}`, `Recorded commercial deals in ${where}`) : T(`الصفقات السكنية المسجلة في ${where}`, `Recorded residential deals in ${where}`)}</div>
           {!g.deals.length ? <p className="note">{T(`لا توجد صفقة بين ${n0(lo)} و${n0(hi)} م² منذ ${now.from}.`, `No deal of ${n0(lo)}–${n0(hi)} m² since ${now.from}.`)}</p>
             : <table className="t lpt"><thead><tr><th>{T('التاريخ', 'Date')}</th><th className="num">{T('المساحة م²', 'Area m²')}</th><th className="num">{T('سعر الصفقة', 'Deal price')}</th></tr></thead>
-              <tbody>{g.deals.map((d) => <tr key={d.ref}><td><bdi dir="ltr">{d.deal_date}</bdi>{plots(d.property_count) && <small>{plots(d.property_count)}</small>}<small><Link href={`/transactions?ref=${d.ref}&from=${d.deal_date}`}>{T('المرجع', 'Ref.')} <bdi dir="ltr">{d.ref}</bdi></Link></small></td><td className="num">{n0(d.area_m2)}</td><td className="num"><b>{n0(d.price_per_m2)}</b></td></tr>)}</tbody></table>}
+              <tbody>{g.deals.map((d) => <tr key={d.ref}><td><bdi dir="ltr">{d.deal_date}</bdi>{plots(d.property_count) && <small>{plots(d.property_count)}</small>}<small><Link href={dealPath(d)}>{T('المرجع', 'Ref.')} <bdi dir="ltr">{d.ref}</bdi></Link></small></td><td className="num">{n0(d.area_m2)}</td><td className="num"><b>{n0(d.price_per_m2)}</b></td></tr>)}</tbody></table>}
           {g.n > g.deals.length && <Link className="btn ghost" href={`/transactions?district=${did}&cls=${g.cls}&min=${lo}&max=${hi}&from=${now.from}`}>{T('عرض كل هذه الصفقات', 'See all of these deals')}</Link>}
         </div>)}
       {pos !== 'b' && <p className="note">{pos === 'i'
