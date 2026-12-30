@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AXIS, ZONES, axisLabel, plotRules, type AxisKey, type ZoneKey, type StreetHint } from '@/lib/zoning';
+import { AXIS, FAR_AREA, TOWER_GUIDE, ZONES, axisLabel, plotRules, type AxisKey, type ZoneKey, type StreetHint } from '@/lib/zoning';
 import { ATLAS_AREA, ATLAS_STRIP, atlasGap, atlasText, atlasZone, type AtlasHit } from '@/lib/atlasZones';
 import { n0 } from '@/lib/format';
 import { POS, posName, type Pos } from '@/lib/landPrices';
@@ -176,19 +176,21 @@ export default function PlotPanel({ pick, ar, onClose, onOffer, init, measured: 
         <>
           {r.floors != null && (
             <div className="pgrid">
-              <span><b>{r.floors}{r.floorsMax === null ? '+' : r.floorsMax && r.floorsMax !== r.floors ? `–${r.floorsMax}` : ''}</b>{T('طوابق', 'floors')}</span>
+              {r.floorsMax === null ? <span><b>{T('بلا حد', 'No cap')}</b>{T(`أقصى الطوابق (${r.floors} بنسبة ${r.coverage}%)`, `max floors (${r.floors} at ${r.coverage}%)`)}</span>
+                : <span><b>{r.floors}{r.floorsMax && r.floorsMax !== r.floors ? `–${r.floorsMax}` : ''}</b>{T('طوابق', 'floors')}</span>}
               <span><b>{r.coverage}%</b>{T('نسبة البناء', 'coverage')}</span>
               <span><b>{r.far ?? '–'}</b>{T('معامل مسطح البناء', 'FAR')}</span>
-              <span><b>{r.gfa != null ? n0(r.gfa) : '–'}</b>{T('م² مسطحات', 'm² built')}</span>
+              <span><b>{r.gfa != null ? n0(r.gfa) : '–'}</b>{r.far != null ? T('م² محسوبة في المعامل', 'm² counted in FAR') : T('م² مسطحات', 'm² built')}</span>
             </div>
           )}
+          {r.far != null && r.gfa != null && <p className="note">{L(FAR_AREA)}{r.floorsMax === null ? ` ${L(TOWER_GUIDE)}` : ''}</p>}
           {r.floors == null && r.notes[0] && <p className="note">{L(r.notes[0])}</p>}
           {r.floors != null && rx && <p className="note">{axisLabel(rx, ar)}{r.floorsText ? `: ${L(r.floorsText)}` : ''}.</p>}
           <details className="fdet"><summary>{T('تفاصيل النظام: الارتدادات والمواقف والملاحظات', 'Rule details: setbacks, parking, notes')}</summary>
           <ul className="plist">
             {r.floorsText && <li>{L(r.floorsText)}</li>}
             {r.coverageUpper != null && r.coverageUpper !== r.coverage && <li>{T(`الطوابق المتكررة حتى ${r.coverageUpper}% من مساحة الأرض.`, `Repeated floors up to ${r.coverageUpper}% of the plot.`)}</li>}
-            {r.far != null && r.gfa != null && <li>{T(`المسطحات القصوى = ${r.far} × ${n0(a)} م² = ${n0(r.gfa)} م².`, `Max built area = ${r.far} × ${n0(a)} m² = ${n0(r.gfa)} m².`)}</li>}
+            {r.far != null && r.gfa != null && <li>{T(`المسطحات المحسوبة في المعامل = ${r.far} × ${n0(a)} م² = ${n0(r.gfa)} م².`, `Area counted in the FAR = ${r.far} × ${n0(a)} m² = ${n0(r.gfa)} m².`)}</li>}
             {r.gfaNote && <li>{L(r.gfaNote)} ≈ {n0(r.gfa)} {T('م²', 'm²')}</li>}
             {r.annex && <li>{L(r.annex)}</li>}
           </ul>

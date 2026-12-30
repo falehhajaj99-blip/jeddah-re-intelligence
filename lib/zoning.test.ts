@@ -33,6 +33,10 @@ import { axisDistance, offerAxis, plotAxes } from './axes';
 // The person's plot on the Corniche (Al Shati): main axis, Table 1, not the apartment zone
 const spot = plotAxes(39.11025, 21.60967); assert.equal(spot[0].k, 'cor_t1');
 r = plotRules('th1', 20000, 52, 'cor_t1'); assert.deepEqual([r.floors, r.floorsMax, r.coverage, r.far, r.gfa], [10, null, 60, 6, 120000]); assert.ok(r.refs[0].includes('ص 37'));
+// 4,780 m² on the same stretch: the table's 3,000 to 5,000 row; 5,000 m² moves to the next row
+r = plotRules('th1', 4780, 65, 'cor_t1'); assert.deepEqual([r.floors, r.floorsMax, r.far, r.gfa], [9, null, 5.4, 25812]);
+assert.ok(r.notes[0].ar.includes('28,680') && r.notes[0].ar.includes('5.4')); // the Atlas label beside the document's row
+r = plotRules('th1', 5000, 65, 'cor_t1'); assert.equal(r.far, 6); assert.ok(!r.notes.some((n) => n.ar.includes('ت ح1 / 10')));
 // Table 2/1: other stretches of the North Corniche
 assert.equal(offerAxis({ lng: 39.1046, lat: 21.6575, area_m2: 1000 }), 'cor_2f');
 r = plotRules('th1', 20000, null, 'cor_2f'); assert.deepEqual([r.floors, r.far, r.gfa], [2, 1.2, 24000]);

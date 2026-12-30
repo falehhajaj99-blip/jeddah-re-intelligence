@@ -20,6 +20,13 @@ export const ZONES: { k: ZoneKey; code: string; ar: string; en: string }[] = [
   { k: 'other', code: '…', ar: 'أخرى (المنطقة المركزية، التنمية الخاصة، المشاريع المتميزة، التاريخية، الصناعية، الإقليمية، مراكز الخدمات)', en: 'Other (central, special development, featured projects, historic, industrial, regional, service centres)' },
 ];
 
+/** What the FAR area leaves out (Art. 1/10 and 22/5), so it is not read as a project's whole built area. */
+export const FAR_AREA = { ar: 'هذه المساحة هي المحسوبة في المعامل فقط، وليست كل ما يُبنى. لا يدخل فيها البدروم وطوابق المواقف والخدمات الميكانيكية والدرج والمصاعد والملاحق ضمن الحدود المذكورة في الوثيقة (1/10، ص 23–24 و22/5، ص 107)، فقد يكون إجمالي مساحة المشروع المعلن أكبر.',
+  en: 'This is only the area counted in the FAR, not everything that gets built. Basements, parking floors, mechanical areas, stairs, lifts and annexes are left out within the limits set by the document (1/10, p.23–24 and 22/5, p.107), so a project\u2019s announced total area can be larger.' };
+/** For plots with no cap on floors: the guide that decides towers is a separate document we do not hold. */
+export const TOWER_GUIDE = { ar: 'المباني فوق 12 طابقاً لها «دليل المباني العالية»، وهو وثيقة منفصلة غير متوفرة لدينا. اعتمد رخصة البناء أو قرار الأمانة للقطعة.',
+  en: 'Buildings above 12 floors follow the high-rise guide, a separate document we do not have. Rely on the building permit or the municipality\u2019s decision for the plot.' };
+
 export type Rule = {
   ok: boolean;
   floors?: number;          // floors at the base coverage
@@ -125,6 +132,8 @@ export function plotRules(zone: ZoneKey, area: number, streetW: number | null, a
     case 'cor_2f': return two(60, 1.2, [a.ref], [t('هذا الجزء من الكورنيش طابقان لجميع المساحات.', 'This stretch of the Corniche is two floors for every plot size.')]);
     case 'cor_m2': return { ...two(60, 1.2, [a.ref], [t('المعامل 1.2 محسوب من طابقين × 60%؛ الوثيقة لا تكتبه لهذا الجزء.', 'FAR 1.2 is worked out from two floors × 60%; the document does not state it for this stretch.')]), annex: t('ملحق (28/1-2)', 'Annex (28/1-2)') };
     case 'layth': return { ...two(65, 1.3, [a.ref], [t('هذا الجدول للأراضي المتأثرة بتوسعة الطريق ضمن مخططات تقسيمية؛ الارتدادات الخاصة بها: أمامي 3 إلى 5.5 م وجانبي 2 م.', 'This table is for plots affected by the road widening inside subdivision plans; their setbacks: front 3 to 5.5 m, sides 2 m.')]), floorsText: t('أرضي + ميزانين + أول + ملحق علوي', 'Ground + mezzanine + first + roof annex'), setbacks: [] };
+    case 'cor_t1': return { ...g, refs: [a.ref, ...g.refs], notes: area >= 400 && area < 5000
+      ? [t(`أطلس 1445هـ يكتب على هذا المحور «ت ح1 / 10 / 60%»، أي 10 طوابق بنسبة 60% ومعامل 6 (${Math.round(6 * area).toLocaleString('en-US')} م²)، دون تفصيل حسب المساحة. وثيقة 1447هـ الأحدث تعطي هذه المساحة ${g.far}، وتجعل المعامل 6 للأراضي من 5,000 م² فأكثر.`, `The 1445H Atlas labels this axis "10 / 60%": 10 floors at 60%, which is FAR 6 (${Math.round(6 * area).toLocaleString('en-US')} m²), whatever the plot size. The newer 1447H document gives this size ${g.far} and keeps FAR 6 for plots of 5,000 m² or more.`), ...notes] : notes };
     case 'cor_gap': return none(t('جداول الوثيقة لا تذكر هذا الجزء من الكورنيش ضمن المحاور التجارية. والأطلس لا يرسم فيه شريطاً تجارياً: على البحر ت ب وخلفه فيلات س ف.', 'The document\u2019s tables don\u2019t list this stretch of the Corniche among the commercial axes. The Atlas draws no commercial strip there either: seafront zone on the sea and villas behind.'));
     case 'ka_mid': return none(t('حسب مشروع الكورنيش الأوسط: من شارع الأمير محمد بن عبدالعزيز إلى شارع يحيى المالكي خمسة طوابق متعددة الاستعمالات، ومنه إلى شارع الحمراء فيلات طابقان، مع الرجوع إلى اللجنة الأمنية. حدد موقع القطعة من شارع يحيى المالكي.', 'Under the Middle Corniche project: five mixed-use floors from Prince Mohammed bin Abdulaziz St to Yahya Al Maliki St, then two-floor villas down to Hamra St, subject to the security committee. Check which side of Yahya Al Maliki St the plot is on.'));
     case 'cor_z': {
