@@ -5,7 +5,7 @@ import { sb } from '@/lib/supabaseClient';
 import { ZONES, type ZoneKey } from '@/lib/zoning';
 import { n0 } from '@/lib/format';
 import { PTYPES, adFeatures, type PType } from '@/lib/listing';
-import type { HideReason } from '@/lib/cleanOffers';
+import { invalidReason, type HideReason } from '@/lib/cleanOffers';
 import type { AreaSrc } from '@/lib/adFacts';
 import { enrich, readFeed, type Feed } from '@/lib/offersFeed';
 import { refreshOffers } from '@/app/offers/actions';
@@ -25,6 +25,8 @@ export type Offer = {
   price_ad?: number | null; area_ad?: number | null; area_bad?: boolean | null; price_bad?: boolean; loc_sure?: boolean | null; area_src?: AreaSrc | null; dim?: [number, number] | null; loc_doubt?: string | null;
   /** the unit is sold before it is finished (lib/offPlan.ts) */
   op?: number | null;
+  /** units the ad's text lists with a price each, on the server only */
+  units?: [number, number][];
   /** the plot's number, when the licence data in the ad names it and the pin was moved onto it */
   fix?: string | null;
   /** facts read from the ad text on the server, so lists do not need the text */
@@ -83,7 +85,7 @@ async function loadOffers() {
     if (!res.ok) throw new Error(String(res.status));
     const feed = (await new Response(res.body!.pipeThrough(new DecompressionStream('gzip'))).json()) as Feed;
     const m = new Map(readFeed(feed).map((o) => [o.id, o]));
-    for (const o of (mine.data ?? []) as Offer[]) m.set(o.id, { ...(await placed(o)), repeats: m.get(o.id)?.repeats, alt: m.get(o.id)?.alt });
+    for (const o of (mine.data ?? []) as Offer[]) { const x = await placed(o); if (invalidReason(x) !== 'area_unsure') m.set(o.id, { ...x, repeats: m.get(o.id)?.repeats, alt: m.get(o.id)?.alt }); }
     put({ offers: [...m.values()], hidden: feed.hidden, loaded: true, err: '' });
   } catch (e) { put({ loaded: true, err: e instanceof Error ? e.message : String(e) }); }
 }

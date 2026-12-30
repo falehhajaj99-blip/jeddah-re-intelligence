@@ -18,4 +18,8 @@ eq('another price', twinAreas([q[0], ad('aqar', 5, 501000, 120, 39.2, 21.6)])[0]
 eq('sides that give the area', [plotDims('الأبعاد: 25 × 36', 900), plotDims('الاطوال ١٦*٢٨ متر', 448)], [[25, 36], [16, 28]]);
 eq('sides that do not', [plotDims('20*31.25', 900), plotDims('شارع 32', 600)], [null, null]);
 eq('text and pin disagree', [pinDoubt(ad('aqar', 6691066, 950000, 900, 39.0661, 21.9011, { loc_kind: 'pin' })), pinDoubt(ad('bayut', 5, 1, 1, 39, 21, { loc_kind: 'pin' }))], ['الفيحاء', null]);
+eq('read by hand, price unchanged', readArea(ad('aqar', 7015405, 275000, 810, 39, 21), ad('aqar', 7015405, 275000, 810, 39, 21)), { area: 77, src: 'text' });
+eq('read by hand, price changed since', readArea(ad('aqar', 7015405, 385000, 810, 39, 21), ad('aqar', 7015405, 385000, 810, 39, 21)), null);
+eq('same spot, a unit list', twinAreas([q[0], ad('aqar', 6, 300000, 80, 39.2, 21.6, { units: [[500000, 132], [300000, 80]] })])[0].area_m2, 132);
+eq('same spot, too far', twinAreas([q[0], ad('bayut', 7, 500000, 131, 39.2005, 21.6)])[0].area_m2, 900);
 console.log(bad ? `${bad} of ${n} failed` : `all ${n} passed`); process.exit(bad ? 1 : 0);

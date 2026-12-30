@@ -2,9 +2,9 @@
  *  the original rows stay in the database and the rules can be changed at any time. */
 export type CleanRow = {
   id: string; source?: string | null; source_url?: string | null; title: string; notes: string | null; ptype?: string | null; status?: string;
-  op?: boolean | number | null; price_bad?: boolean; area_src?: string | null; price_sar: number | null; area_m2: number | null; lat: number | null; lng: number | null; loc_kind?: string | null; district_id: number | null;
+  op?: boolean | number | null; price_bad?: boolean; area_bad?: boolean | null; area_src?: string | null; price_sar: number | null; area_m2: number | null; lat: number | null; lng: number | null; loc_kind?: string | null; district_id: number | null;
 };
-export type HideReason = 'duplicate' | 'sold' | 'rent' | 'other_city' | 'bad_price' | 'broker';
+export type HideReason = 'duplicate' | 'sold' | 'rent' | 'other_city' | 'bad_price' | 'broker' | 'area_unsure';
 
 /** Above this a plot's SAR/m² can only be a typing error (SAR/m² multiplied twice, extra zeros). */
 export const MAX_LAND_PPM = 100_000;
@@ -29,11 +29,13 @@ export function invalidReason(o: CleanRow): Exclude<HideReason, 'duplicate'> | n
   if (o.source === 'aqar' && notes.includes('طلب تسويق') && notes.includes('باقات الوسطاء')) return 'broker';
   if (o.price_bad) return 'bad_price';
   if (o.ptype === 'land' && o.price_sar && o.area_m2 && o.price_sar / o.area_m2 > MAX_LAND_PPM) return 'bad_price';
+  // the area cannot be confirmed (user rule: every area shown is correct); the ad returns by itself once its area is read
+  if (o.area_bad && (o.source === 'aqar' || o.source === 'bayut')) return 'area_unsure';
   return null;
 }
 
 export function cleanOffers<T extends CleanRow>(all: T[]): { shown: (T & Extra)[]; hidden: Record<HideReason, number> } {
-  const hidden: Record<HideReason, number> = { duplicate: 0, sold: 0, rent: 0, other_city: 0, bad_price: 0, broker: 0 };
+  const hidden: Record<HideReason, number> = { duplicate: 0, sold: 0, rent: 0, other_city: 0, bad_price: 0, broker: 0, area_unsure: 0 };
   const out: (T & Extra)[] = [];
   const seen = new Map<string, T & Extra>();
   const grid = new Map<string, T[]>(); // Bayut ads by type|price|area, to match the same property on Aqar

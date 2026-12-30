@@ -40,4 +40,6 @@ const m = ad({ loc_kind: 'manual' }); r = cleanOffers([m, ad({}), ad({})]); eq('
 r = cleanOffers([ad({ source: null }), ad({ source: null })]); eq('team offers untouched', r.shown.length, 2);
 r = cleanOffers([ad({ area_src: 'twin', source_url: 'https://www.bayut.sa/x-1.html' }), ad({ source: 'aqar', source_url: 'https://sa.aqar.fm/x-6900003' })]);
 eq('the ad that states its area is kept over the one that borrowed it', r.shown.map((x) => [x.source, x.alt?.[0]].join()).join(';'), 'aqar,bayut');
+r = cleanOffers([ad({ area_bad: true }), ad({ price_sar: 777000 }), ad({ area_bad: true, source: null })]);
+eq('unconfirmed area is hidden, team offers are not', [r.shown.length, r.hidden.area_unsure].join(), '2,1');
 console.log(bad ? `${bad} of ${n} failed` : `all ${n} passed`); process.exit(bad ? 1 : 0);
