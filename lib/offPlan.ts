@@ -1,5 +1,7 @@
 /** Is the unit sold before it is finished (off-plan or under construction)? Read from the ad's own words.
  *  Words that only look like it are left out: "on the map" for the location, "plugs" (وافياش), a mosque or park being built nearby. */
+/** Aqar ads whose text does not say so, confirmed off-plan by the owner on 30 Dec 2026. */
+export const OFF_PLAN_ADS = new Set(['6593618', '6753340']);
 const PLACE = /(?:موقع|الموقع|موقعنا|لوكيشن)[^\n]{0,25}على ال(?:خارطة|خريطة|خارطه|خريطه)/gu;
 const NEAR = /(?:مسجد|جامع|حديقة|حديقه|مدرسة|مدارس|مول|ممشى|مستشفى|طريق|جسر|محطة|منتزه|كوبري)[^\n،,.]{0,30}(?:تحت|قيد) ?(?:ال)?(?:إنشاء|انشاء|إنشاءات|انشاءات|تنفيذ)/gu;
 const SELLS = [

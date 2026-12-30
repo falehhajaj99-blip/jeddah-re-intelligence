@@ -7,14 +7,14 @@ const url = (z: number, x: number, y: number) => `https://services.arcgisonline.
 /** Where the closest zoom has no photo the server answers with one small "no data" tile of this size. */
 const NO_PHOTO = 2521;
 
-/** The picture on an offer card. A home or building shows the ad's own picture, loaded from Aqar and linked to the ad (nothing is copied here);
- *  a unit sold off-plan without one says so instead of showing the empty plot. Land shows the site from the air, or the plot drawn from its stated sides. */
+/** The picture on an offer card. The site from the air, or a plot drawn from the sides the ad states.
+ *  A unit sold off-plan says so and links to the ad's pictures, instead of showing an empty plot. The advertisers' own photos are not copied or shown here. */
 export default function AdPicture({ o, ar }: { o: Offer; ar: boolean }) {
   const T = (a: string, e: string) => (ar ? a : e);
   const k = locKind(o), pinned = (k === 'pin' || k === 'manual') && o.lng != null && o.lat != null;
   const [plan, setPlan] = useState(!pinned && !!o.dim);
-  const [noImg, setNoImg] = useState(false), [air, setAir] = useState(false);
-  const built = o.ptype !== 'land', photo = built && !!o.img && !noImg, own = photo || (built && !!o.op); // own: the project, not the site
+  const [air, setAir] = useState(false);
+  const built = o.ptype !== 'land', own = built && !!o.op; // own: the project, not the site
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<Aerial | null>(null);
   useEffect(() => {
@@ -37,13 +37,7 @@ export default function AdPicture({ o, ar }: { o: Offer; ar: boolean }) {
 
   return (
     <div className="apic" ref={box}>
-      {own && !air ? (photo
-        ? <a className="apad" href={o.source === 'aqar' ? o.source_url ?? undefined : o.alt?.[1] ?? undefined} target="_blank" rel="noreferrer">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`https://images.aqar.fm/webp/750x0/props/${o.img}`} alt={o.title} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setNoImg(true)} />
-          <span className="apcap">{o.op ? T('بيع على الخارطة · صورة المعلن في عقار', 'Off-plan · advertiser’s picture on Aqar') : T('صورة المعلن في عقار', 'Advertiser’s picture on Aqar')}</span>
-        </a>
-        : <a className="apno apop" href={o.source_url ?? undefined} target="_blank" rel="noreferrer">
+      {own && !air ? (<a className="apno apop" href={o.source_url ?? undefined} target="_blank" rel="noreferrer">
           <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M4 21V9l8-5 8 5v12M4 21h16M9 21v-5h6v5M9 11h.01M15 11h.01" /></svg>
           <b>{T('بيع على الخارطة أو تحت الإنشاء', 'Off-plan or under construction')}</b><span>{T('صور المشروع في الإعلان ↗', 'Project pictures are in the ad ↗')}</span>
         </a>)
