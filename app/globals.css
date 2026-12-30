@@ -1016,3 +1016,6 @@ main>header{margin-bottom:8px}
   .fgas{right:10px;bottom:226px}.fgas .bar{height:128px}
   .fbtns{display:grid;grid-template-columns:repeat(2,1fr);width:100%;gap:6px}.fbtns .btn{padding:0 4px;font-size:13.5px;justify-content:center;white-space:nowrap}.fbtns.two{grid-template-columns:1fr 1fr}.fbtns.two .btn:first-child{grid-column:auto!important}.fbtns .btn:first-child{grid-column:1/-1}
 }
+
+/* running quarter on the home page */
+.qsf{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.qsf .card{background:var(--fill)}

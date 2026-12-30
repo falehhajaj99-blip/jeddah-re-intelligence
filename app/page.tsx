@@ -8,6 +8,8 @@ import QuarterChart from '@/components/QuarterChart';
 import JeddahHero from '@/components/JeddahHero';
 import MarketCharts, { type Overview } from '@/components/MarketCharts';
 import More from '@/components/More';
+import QuarterSoFar from '@/components/QuarterSoFar';
+import { SO_FAR } from '@/lib/quarterSoFar';
 import Icon from '@/components/Icon';
 import SearchField from '@/components/SearchField';
 import { q } from '@/lib/db';
@@ -100,6 +102,8 @@ export default async function Dashboard() {
 
       <h2 className="sech">{T('التفاصيل', 'Details')}</h2>
       <div className="mores">
+        {/* gone by itself once the deeds of that quarter are loaded */}
+        {last.quarter < SO_FAR.quarter && <More id="h-sofar" title={T('الربع الرابع 2026 حتى 29 نوفمبر (غير مكتمل)', 'Q4 2026 up to 29 November (incomplete)')} hint={T('متوسطات من تقرير وزارة العدل', 'Averages from the Ministry\u2019s report')}><QuarterSoFar ar={ar} /></More>}
         <More id="h-quarters" title={ar ? 'الأداء الفصلي' : 'Quarterly performance'} hint={T('القيمة والعدد والوسيط', 'Value, count and median')}><QuarterChart data={qs} missing={missing} label={L.chart} /><Src k="moj" ar={ar} via={via} /></More>
         <More id="h-top" title={L.top} hint={ds[0] ? `${T('الأول', 'First')}: ${dname(lang, ds[0])}` : ''}>
           <Link href="/map">{L.open}</Link>
