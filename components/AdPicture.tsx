@@ -44,7 +44,7 @@ export default function AdPicture({ o, ar }: { o: Offer; ar: boolean }) {
           </div>}
           <i className="appin" aria-hidden="true" />
           <span className="apcap">{k === 'manual' ? T('صورة جوية للموقع', 'The site from the air') : T('صورة جوية عند دبوس المعلن', 'From the air, at the advertiser’s pin')}</span>
-          <span className="apcr" dir="ltr">© Esri, Vantor</span>
+          <span className="apcr"><bdi dir="ltr">© Esri, Vantor</bdi></span>
         </>}
       {pinned && o.dim && <div className="apsw">
         <button type="button" aria-pressed={!plan} onClick={() => setPlan(false)}>{T('جوية', 'Aerial')}</button>
@@ -55,12 +55,12 @@ export default function AdPicture({ o, ar }: { o: Offer; ar: boolean }) {
 }
 
 function Plot({ o, ar }: { o: Offer; ar: boolean }) {
-  const [a, b] = o.dim!, s = Math.min(190 / Math.max(a, b), 92 / Math.min(a, b)), w = Math.max(a, b) * s, h = Math.min(a, b) * s, x = (320 - w) / 2, y = (180 - h) / 2 - 4;
+  const [a, b] = o.dim!, s = Math.min(170 / Math.max(a, b), 82 / Math.min(a, b)), w = Math.max(a, b) * s, h = Math.min(a, b) * s, x = (320 - w) / 2, y = (180 - h) / 2 + 4;
   const m = ar ? 'م' : 'm';
   const street = o.street_w ?? o.feat?.w;
   const cap = [ar ? 'رسم من أبعاد الإعلان' : 'Drawn from the sides in the ad', street ? (ar ? `شارع ${street} م` : `${street} m street`) : '', ar && o.feat?.f.length ? `واجهة ${o.feat.f.join(' و ')}` : ''].filter(Boolean).join(' · ');
   return <>
-    <svg className="applot" viewBox="0 0 320 180" role="img" aria-label={`${a} × ${b} ${m}`}>
+    <svg className="applot" direction={ar ? 'rtl' : 'ltr'} viewBox="0 0 320 180" role="img" aria-label={`${a} × ${b} ${m}`}>
       <rect x={x} y={y} width={w} height={h} rx="2" />
       <text x="160" y={y - 7}>{Math.max(a, b)} {m}</text>
       <text x={x - 10} y={y + h / 2} transform={`rotate(-90 ${x - 10} ${y + h / 2})`}>{Math.min(a, b)} {m}</text>

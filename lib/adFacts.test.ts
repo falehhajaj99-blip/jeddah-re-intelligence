@@ -17,5 +17,5 @@ eq('twins that differ', twinAreas([...q, ad('aqar', 4, 500000, 150, 39.2, 21.6)]
 eq('another price', twinAreas([q[0], ad('aqar', 5, 501000, 120, 39.2, 21.6)])[0].area_m2, 900);
 eq('sides that give the area', [plotDims('الأبعاد: 25 × 36', 900), plotDims('الاطوال ١٦*٢٨ متر', 448)], [[25, 36], [16, 28]]);
 eq('sides that do not', [plotDims('20*31.25', 900), plotDims('شارع 32', 600)], [null, null]);
-eq('text and pin disagree', [pinDoubt(ad('bayut', 88144125, 1200000, 300, 39.2242, 21.8401, { loc_kind: 'pin' })), pinDoubt(ad('bayut', 5, 1, 1, 39, 21, { loc_kind: 'pin' }))], ['الحمراء', null]);
+eq('text and pin disagree', [pinDoubt(ad('aqar', 6691066, 950000, 900, 39.0661, 21.9011, { loc_kind: 'pin' })), pinDoubt(ad('bayut', 5, 1, 1, 39, 21, { loc_kind: 'pin' }))], ['الفيحاء', null]);
 console.log(bad ? `${bad} of ${n} failed` : `all ${n} passed`); process.exit(bad ? 1 : 0);
