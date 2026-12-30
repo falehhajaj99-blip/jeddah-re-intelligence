@@ -677,6 +677,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 .apcap{position:absolute;inset-inline-start:10px;bottom:9px;font-size:12px;line-height:1.4;color:#fff;background:rgba(0,0,0,.55);border-radius:7px;padding:3px 8px;max-width:calc(100% - 110px)}.apcap.soft{background:none;color:var(--muted);max-width:calc(100% - 20px);padding:0}
 .apcr{position:absolute;inset-inline-end:8px;bottom:9px;font-size:10.5px;color:#fff;text-shadow:0 0 3px #000}
 .apno{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:13px;color:var(--muted)}
+.apad,.apad img{position:absolute;inset:0;width:100%;height:100%;display:block}.apad img{object-fit:cover}.apno.apop{color:var(--muted);text-decoration:none;gap:6px}.apno.apop b{color:var(--ink);font-size:14.5px;font-weight:600}.apno.apop span{color:var(--teal)}
 .apsw{position:absolute;top:9px;inset-inline-end:9px;display:flex;background:rgba(255,255,255,.94);border-radius:9px;padding:2px}.apsw button{border:0;background:none;font:inherit;font-size:12.5px;padding:6px 11px;border-radius:7px;color:var(--ink);cursor:pointer}.apsw button[aria-pressed=true]{background:var(--teal);color:#fff}
 .applot{position:absolute;inset:0;width:100%;height:100%}.applot rect{fill:var(--teal-l);stroke:var(--teal);stroke-width:2}.applot text{font-size:13px;fill:var(--ink);text-anchor:middle;font-variant-numeric:tabular-nums}.applot .big{font-size:17px;font-weight:700}
 @media (prefers-reduced-motion:reduce){.aptiles{animation:none}}
